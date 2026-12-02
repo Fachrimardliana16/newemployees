@@ -89,11 +89,39 @@ class Index extends Component
 
     public ?int $deletingId = null;
 
+    #[Url]
+    public ?int $edit = null;
+
+    #[Url]
+    public bool $create = false;
+
+    #[Url(except: '')]
+    public string $interviewTab = '';
+
+    #[Url(except: '')]
+    public string $interviewResultFilter = '';
+
+    public bool $showInterviewResult = false;
+    public ?int $interviewResultId = null;
+    public bool $showInterviewView = false;
+    public ?int $viewInterviewId = null;
+    /** @var array<string, mixed> */
+    public array $interviewResultForm = [];
+
+    /** @var array<int, int|string> */
+    public array $selected = [];
+
     public function mount(string $module): void
     {
         $this->module = $module;
         $this->meta();
         $this->authorizeModule('view_any');
+
+        if ($this->create) {
+            $this->openCreate();
+        } elseif ($this->edit !== null) {
+            $this->openEdit($this->edit);
+        }
     }
 
     public function updatedSearch(): void
@@ -101,9 +129,19 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function updatedInterviewTab(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedInterviewResultFilter(): void
+    {
+        $this->resetPage();
+    }
+
     public function resetFilters(): void
     {
-        $this->reset('search');
+        $this->reset('search', 'interviewTab', 'interviewResultFilter');
         $this->resetPage();
     }
 
@@ -262,6 +300,7 @@ class Index extends Component
         }
 
         if ($record && $this->module === 'interview') {
+            $this->syncInterviewSchedule($record);
             $this->syncInterviewOutcome($record);
         }
 
@@ -287,6 +326,39 @@ class Index extends Component
         return $paths;
     }
 
+    private function syncInterviewSchedule(Model $record): void
+    {
+        if (
+            $record->status !== 'scheduled'
+            || ! $record->jobApplication
+            || $record->jobApplication->archive()->exists()
+        ) {
+            return;
+        }
+
+        $application = $record->jobApplication;
+
+        if (in_array($application->status, ['accepted', 'rejected', 'archived'], true)) {
+            return;
+        }
+
+        $status = in_array($application->status, ['submitted', 'reviewed'], true)
+            ? 'interview_scheduled'
+            : $application->status;
+
+        $application->update([
+            'status' => $status,
+            'interview_schedule' => [
+                'datetime' => trim(($record->interview_date?->format('Y-m-d') ?? '').' '.($record->interview_time ?? '')),
+                'location' => $record->interview_location,
+                'notes' => $record->notes,
+                'interviewer_name' => $record->interviewer_name,
+                'scheduled_by' => Auth::id(),
+                'scheduled_at' => now()->toIso8601String(),
+            ],
+        ]);
+    }
+
     private function syncInterviewOutcome(Model $record): void
     {
         if (
@@ -298,9 +370,19 @@ class Index extends Component
             return;
         }
 
-        $record->jobApplication->update([
+        $application = $record->jobApplication;
+
+        $application->update([
             'status' => 'interviewed',
             'interview_at' => $record->interview_date,
+            'interview_results' => array_merge($application->interview_results ?? [], [
+                'last_stage' => $record->interview_stage,
+                'last_type' => $record->interview_type,
+                'last_result' => $record->result,
+                'last_score' => $record->score,
+                'last_feedback' => $record->feedback,
+                'updated_at' => now()->toIso8601String(),
+            ]),
         ]);
     }
 
@@ -382,6 +464,114 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function openInterviewView(int $id): void
+    {
+        $this->authorizeModule('view_any');
+        $this->viewInterviewId = $id;
+        $this->showInterviewView = true;
+    }
+
+    public function closeInterviewView(): void
+    {
+        $this->reset(['showInterviewView', 'viewInterviewId']);
+    }
+
+    public function openInterviewResult(int $id): void
+    {
+        $this->authorizeModule('update');
+        $this->abortIfReadOnly();
+
+        $record = $this->findRecord($id);
+
+        $this->interviewResultId = $id;
+        $this->interviewResultForm = [
+            'result' => in_array($record->result, ['passed', 'failed'], true) ? $record->result : 'passed',
+            'score' => $record->score,
+            'feedback' => $record->feedback,
+        ];
+        $this->resetValidation();
+        $this->showInterviewResult = true;
+    }
+
+    public function saveInterviewResult(): void
+    {
+        $this->authorizeModule('update');
+        $this->abortIfReadOnly();
+        abort_unless($this->interviewResultId !== null, 404);
+
+        $this->validate([
+            'interviewResultForm.result' => ['required', 'in:passed,failed'],
+            'interviewResultForm.score' => ['nullable', 'numeric'],
+            'interviewResultForm.feedback' => ['nullable', 'string'],
+        ]);
+
+        $record = $this->findRecord($this->interviewResultId);
+        $this->abortIfApplied($record);
+
+        $record->update([
+            'result' => $this->interviewResultForm['result'],
+            'score' => $this->interviewResultForm['score'] !== '' ? $this->interviewResultForm['score'] : null,
+            'feedback' => $this->interviewResultForm['feedback'] ?: null,
+            'status' => 'completed',
+        ]);
+
+        $this->syncInterviewOutcome($record);
+        $this->closeInterviewResult();
+        session()->flash('success', 'Hasil interview berhasil diperbarui.');
+    }
+
+    public function closeInterviewResult(): void
+    {
+        $this->reset(['showInterviewResult', 'interviewResultId', 'interviewResultForm']);
+        $this->resetValidation();
+    }
+
+    public function bulkDelete(): void
+    {
+        $this->authorizeModule('delete');
+        $this->abortIfReadOnly();
+
+        if ($this->selected === []) {
+            return;
+        }
+
+        $model = $this->meta()['model'];
+        $records = $model::query()->whereIn('id', $this->selected)->get();
+
+        foreach ($records as $record) {
+            $this->abortIfApplied($record);
+            $record->delete();
+        }
+
+        $this->selected = [];
+        session()->flash('success', 'Data terpilih berhasil dihapus.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function interviewViewFields(?Model $record): array
+    {
+        if (! $record) {
+            return [];
+        }
+
+        return [
+            'Pelamar' => $record->jobApplication?->name,
+            'Tahap' => $record->interview_stage,
+            'Jenis' => \App\Models\InterviewProcess::getInterviewTypeOptions()[$record->interview_type] ?? $record->interview_type,
+            'Status' => \App\Models\InterviewProcess::getStatusOptions()[$record->status] ?? $record->status,
+            'Tanggal' => $record->interview_date?->translatedFormat('d M Y'),
+            'Jam' => $record->interview_time,
+            'Lokasi' => $record->interview_location,
+            'Pewawancara' => $record->interviewer_name ?: ($record->interviewer?->name ?? null),
+            'Hasil' => \App\Models\InterviewProcess::getResultOptions()[$record->result] ?? $record->result,
+            'Nilai' => $record->score,
+            'Catatan Internal' => $record->notes,
+            'Feedback' => $record->feedback,
+        ];
+    }
+
     private function hasModulePermission(string $action): bool
     {
         $resource = self::MODULE_PERMISSIONS[$this->module] ?? null;
@@ -453,6 +643,20 @@ class Index extends Component
         $meta = $this->meta();
         $readOnly = in_array($this->module, self::READ_ONLY_MODULES, true);
 
+        $interviewStats = [];
+
+        if ($this->module === 'interview') {
+            $model = $meta['model'];
+            $interviewStats = [
+                ['label' => 'Terjadwal', 'value' => $model::query()->where('status', 'scheduled')->count(), 'hint' => 'Interview akan datang', 'icon' => 'calendar'],
+                ['label' => 'Selesai', 'value' => $model::query()->where('status', 'completed')->count(), 'hint' => 'Sudah dilaksanakan', 'icon' => 'check'],
+                ['label' => 'Lulus', 'value' => $model::query()->where('result', 'passed')->count(), 'hint' => 'Lolos tahap', 'icon' => 'users'],
+                ['label' => 'Tidak Lulus', 'value' => $model::query()->where('result', 'failed')->count(), 'hint' => 'Tidak lolos', 'icon' => 'x'],
+            ];
+        }
+
+        $viewInterview = $this->viewInterviewId !== null ? $this->findRecord($this->viewInterviewId) : null;
+
         return view('livewire.panel.staff-crud.index', [
             'meta' => $meta,
             'items' => $this->listQuery()
@@ -466,6 +670,9 @@ class Index extends Component
                 && in_array($this->module, self::APPLY_MODULES, true)
                 && $this->hasModulePermission('update'),
             'readOnly' => $readOnly,
+            'interviewStats' => $interviewStats,
+            'viewInterview' => $viewInterview,
+            'viewInterviewFields' => $this->interviewViewFields($viewInterview),
         ]);
     }
 
@@ -494,7 +701,18 @@ class Index extends Component
     {
         $meta = $this->meta();
 
-        return $this->baseQuery()
+        $query = $this->baseQuery();
+
+        if ($this->module === 'interview') {
+            $query
+                ->when($this->interviewTab === 'scheduled', fn (Builder $query) => $query->where('status', 'scheduled'))
+                ->when($this->interviewTab === 'passed', fn (Builder $query) => $query->where('result', 'passed'))
+                ->when($this->interviewTab === 'failed', fn (Builder $query) => $query->where('result', 'failed'))
+                ->when($this->interviewTab === 'pending', fn (Builder $query) => $query->where('result', 'pending'))
+                ->when($this->interviewResultFilter !== '', fn (Builder $query) => $query->where('result', $this->interviewResultFilter));
+        }
+
+        return $query
             ->when($this->search !== '', function (Builder $query) use ($meta): void {
                 $term = '%'.$this->search.'%';
 

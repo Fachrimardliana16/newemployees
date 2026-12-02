@@ -679,9 +679,14 @@ class StaffCrudRegistry
                 'columns' => [
                     ['field' => 'jobApplication.name', 'label' => 'Pelamar', 'primary' => true],
                     ['field' => 'interview_stage', 'label' => 'Tahap'],
+                    ['field' => 'interview_type', 'label' => 'Jenis'],
                     ['field' => 'interview_date', 'label' => 'Tanggal', 'type' => 'date'],
+                    ['field' => 'interview_time', 'label' => 'Jam'],
+                    ['field' => 'interview_location', 'label' => 'Lokasi'],
+                    ['field' => 'interviewer_name', 'label' => 'Pewawancara'],
                     ['field' => 'status', 'label' => 'Status', 'type' => 'map', 'map' => InterviewProcess::getStatusOptions()],
                     ['field' => 'result', 'label' => 'Hasil', 'type' => 'map', 'map' => InterviewProcess::getResultOptions()],
+                    ['field' => 'score', 'label' => 'Nilai'],
                 ],
                 'fields' => [
                     self::selectModel('job_application_id', 'Pelamar', JobApplication::class),
@@ -812,7 +817,7 @@ class StaffCrudRegistry
         // Recruitment is handled by the dedicated recruitment components. The
         // generic CRUD path must not create archives/applications directly
         // because it bypasses snapshots and the decision workflow.
-        unset($modules['lamaran-kerja'], $modules['arsip-lamaran']);
+        unset($modules['arsip-lamaran']);
 
         return $modules;
     }

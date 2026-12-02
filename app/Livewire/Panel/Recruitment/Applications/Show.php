@@ -241,7 +241,16 @@ class Show extends Component
             'educationLevel:id,name',
             'interviewProcesses' => fn ($query) => $query->with('interviewer:id,name')->latest('interview_date'),
             'archive.employeeAgreement',
+            'archive.proposedAgreementType:id,name',
+            'archive.proposedEmploymentStatus:id,name',
+            'archive.proposedGrade:id,name,basic_salary',
+            'archive.proposedNonPermanentSalary:id,name,amount',
         ]);
+
+        $archive = $this->application->archive;
+        $agreement = $archive?->employeeAgreement;
+        $employee = $agreement?->employee
+            ?? Employee::query()->where('email', $this->application->email)->first();
 
         $agreementId = (int) $this->proposed_agreement_type_id;
 
@@ -264,6 +273,18 @@ class Show extends Component
                 ? MasterEmployeeGrade::orderBy('name')->get(['id', 'name', 'basic_salary'])
                 : collect(),
             'canDecide' => $this->canDecide(),
+            'archive' => $archive,
+            'agreement' => $agreement,
+            'employee' => $employee,
+            'canEdit' => PanelContext::allows(Auth::user(), 'update_job_application'),
+            'printProfileUrl' => route('job-applications.print', $this->application->id),
+            'printInterviewUrl' => route('job-applications.print-interview-result', $this->application->id),
+            'editUrl' => PanelContext::route('staff.index', ['module' => 'lamaran-kerja', 'edit' => $this->application->id]),
+            'contractUrl' => $agreement ? PanelContext::route('staff.index', ['module' => 'kontrak', 'edit' => $agreement->id]) : null,
+            'employeeUrl' => $employee ? PanelContext::route('employees.show', $employee->id) : null,
+            'documents' => is_array($this->application->documents)
+                ? $this->application->documents
+                : array_filter([$this->application->documents]),
         ]);
     }
 }

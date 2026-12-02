@@ -9,33 +9,87 @@
         @endif
     </div>
 
+    @if ($module === 'interview' && ! empty($interviewStats))
+        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            @foreach ($interviewStats as $stat)
+                <div class="panel-card p-4 sm:p-5">
+                    <div class="flex items-center justify-between gap-3">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">{{ $stat['label'] }}</p>
+                        <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                            <x-panel.icon :name="$stat['icon']" class="h-4 w-4" />
+                        </span>
+                    </div>
+                    <p class="mt-2 text-2xl font-bold tracking-tight text-slate-900">{{ $stat['value'] }}</p>
+                    <p class="mt-1 text-xs text-slate-500">{{ $stat['hint'] }}</p>
+                </div>
+            @endforeach
+        </div>
+    @endif
+
     @if ($readOnly)
         <div class="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
             Modul ini hanya dapat dilihat. Proses payroll dihitung oleh sistem dan tidak boleh diubah manual.
         </div>
     @endif
 
+    @if ($module === 'interview')
+        <div class="flex flex-wrap gap-2">
+            @foreach (['' => 'Semua', 'scheduled' => 'Terjadwal', 'passed' => 'Lulus', 'failed' => 'Tidak Lulus', 'pending' => 'Menunggu'] as $key => $label)
+                <button type="button" wire:click="$set('interviewTab', '{{ $key }}')" @class([
+                    'rounded-xl px-3 py-1.5 text-xs font-semibold transition',
+                    'bg-brand-700 text-white' => $interviewTab === $key,
+                    'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50' => $interviewTab !== $key,
+                ])>{{ $label }}</button>
+            @endforeach
+        </div>
+    @endif
+
     <x-panel.filter
-        :active="filled($search) ? 1 : 0"
+        :active="filled($search) + filled($interviewResultFilter)"
         :summary="'Menampilkan '.$items->count().' dari '.$items->total().' data'"
     >
-        <label class="panel-label" for="staff-search">Cari</label>
-        <div class="relative">
-            <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
-                <x-panel.icon name="search" class="h-5 w-5" />
-            </span>
-            <input id="staff-search" type="search" wire:model.live.debounce.400ms="search" class="panel-input pl-10" placeholder="Nama pegawai atau kata kunci…">
+        <div class="grid gap-3 sm:grid-cols-2">
+            <div>
+                <label class="panel-label" for="staff-search">Cari</label>
+                <div class="relative">
+                    <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
+                        <x-panel.icon name="search" class="h-5 w-5" />
+                    </span>
+                    <input id="staff-search" type="search" wire:model.live.debounce.400ms="search" class="panel-input pl-10" placeholder="Nama pegawai atau kata kunci…">
+                </div>
+            </div>
+            @if ($module === 'interview')
+                <div>
+                    <label class="panel-label" for="interview-result-filter">Hasil</label>
+                    <select id="interview-result-filter" wire:model.live="interviewResultFilter" class="panel-input">
+                        <option value="">Semua hasil</option>
+                        <option value="pending">Menunggu</option>
+                        <option value="passed">Lulus</option>
+                        <option value="failed">Gagal</option>
+                    </select>
+                </div>
+            @endif
         </div>
         <div class="mt-3 flex flex-wrap items-center gap-3 text-sm">
             <button type="button" wire:click="resetFilters" class="font-semibold text-brand-700 hover:text-brand-800">Reset</button>
         </div>
     </x-panel.filter>
 
+    @if (count($selected) > 0)
+        <div class="flex flex-wrap items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm">
+            <span class="font-semibold text-brand-800">{{ count($selected) }} data dipilih</span>
+            @if ($canDelete)
+                <button type="button" wire:click="bulkDelete" wire:confirm="Hapus data terpilih?" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white">Hapus terpilih</button>
+            @endif
+        </div>
+    @endif
+
     <div class="panel-card overflow-hidden">
         <div class="overflow-x-auto">
-            <table class="panel-table w-full min-w-[780px] text-left text-sm">
+            <table class="panel-table w-full min-w-[1080px] text-left text-sm">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                     <tr>
+                        <th class="w-10 px-4 py-3"></th>
                         @foreach ($meta['columns'] as $column)
                             <th class="px-5 py-3 font-semibold">{{ $column['label'] }}</th>
                         @endforeach
@@ -46,6 +100,9 @@
                     @forelse ($items as $row)
                         @php($recordId = $row->getKey())
                         <tr wire:key="{{ $meta['label'] }}-{{ $recordId }}" class="hover:bg-slate-50/70">
+                            <td class="px-4 py-3">
+                                <input type="checkbox" wire:model.live="selected" value="{{ $recordId }}" class="h-4 w-4 rounded border-slate-300 text-brand-700 focus:ring-brand-500">
+                            </td>
                             @foreach ($meta['columns'] as $column)
                                 @php($value = data_get($row, $column['field']))
                                 <td class="px-5 py-3" data-label="{{ $column['label'] }}">
@@ -72,6 +129,16 @@
                             @endforeach
                             <td class="px-5 py-3 text-right" data-label="Aksi">
                                 <div class="inline-flex flex-wrap justify-end gap-1">
+                                    @if ($module === 'interview')
+                                        <button type="button" wire:click="openInterviewView({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Lihat</button>
+                                        @if ($canUpdate)
+                                            <button type="button" wire:click="openInterviewResult({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Update Hasil</button>
+                                        @endif
+                                        @if (($row->status ?? null) === 'completed')
+                                            <a href="{{ route('job-applications.print-interview-result', $row->job_application_id) }}" target="_blank" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Cetak</a>
+                                        @endif
+                                    @endif
+
                                     @if ($canApply && ! (bool) ($row->is_applied ?? false))
                                         <button type="button" wire:click="apply({{ $recordId }})" wire:confirm="Terapkan data ini ke profil pegawai?" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">
                                             Terapkan
@@ -88,7 +155,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ count($meta['columns']) + 1 }}" class="px-5 py-12 text-center text-sm text-slate-400">
+                            <td colspan="{{ count($meta['columns']) + 2 }}" class="px-5 py-12 text-center text-sm text-slate-400">
                                 Belum ada data {{ $meta['label'] }}.
                             </td>
                         </tr>
@@ -161,6 +228,57 @@
                         <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled">{{ $editingId ? 'Simpan perubahan' : 'Simpan' }}</button>
                     </div>
                 </form>
+            </div>
+        </div>
+    @endif
+
+    @if ($showInterviewResult)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+            <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+                <h3 class="text-lg font-bold text-slate-900">Update Hasil Interview</h3>
+                <form wire:submit="saveInterviewResult" class="mt-4 space-y-4">
+                    <div>
+                        <label class="panel-label">Hasil</label>
+                        <select wire:model="interviewResultForm.result" class="panel-input">
+                            <option value="passed">Lulus</option>
+                            <option value="failed">Gagal</option>
+                        </select>
+                        @error('interviewResultForm.result') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="panel-label">Nilai</label>
+                        <input type="number" wire:model="interviewResultForm.score" class="panel-input">
+                        @error('interviewResultForm.score') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="panel-label">Feedback / Catatan</label>
+                        <textarea wire:model="interviewResultForm.feedback" rows="3" class="panel-input"></textarea>
+                        @error('interviewResultForm.feedback') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" wire:click="closeInterviewResult" class="panel-btn-secondary">Batal</button>
+                        <button type="submit" class="panel-btn-primary">Simpan Hasil</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    @if ($showInterviewView && $viewInterview)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+            <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+                <h3 class="text-lg font-bold text-slate-900">Detail Proses Interview</h3>
+                <dl class="mt-4 grid gap-4 sm:grid-cols-2">
+                    @foreach ($viewInterviewFields as $label => $value)
+                        <div class="{{ in_array($label, ['Catatan Internal', 'Feedback'], true) ? 'sm:col-span-2' : '' }}">
+                            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">{{ $label }}</dt>
+                            <dd class="mt-1 whitespace-pre-line text-sm font-medium text-slate-900">{{ filled($value) ? $value : '—' }}</dd>
+                        </div>
+                    @endforeach
+                </dl>
+                <div class="mt-6 flex justify-end">
+                    <button type="button" wire:click="closeInterviewView" class="panel-btn-secondary">Tutup</button>
+                </div>
             </div>
         </div>
     @endif

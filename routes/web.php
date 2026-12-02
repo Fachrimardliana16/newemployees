@@ -46,6 +46,7 @@ use App\Livewire\Panel\PersonalData\Index as PanelPersonalDataIndex;
 use App\Livewire\Panel\Profile as PanelProfile;
 use App\Livewire\Panel\Recruitment\Applications\Index as PanelRecruitmentApplications;
 use App\Livewire\Panel\Recruitment\Applications\Show as PanelRecruitmentApplicationShow;
+use App\Livewire\Panel\Recruitment\Archives\Show as PanelRecruitmentArchiveShow;
 use App\Livewire\Panel\RecordAttendance as PanelRecordAttendance;
 use App\Livewire\Panel\Roles\Index as PanelRolesIndex;
 use App\Livewire\Panel\StaffCrud\Index as PanelStaffCrud;
@@ -733,6 +734,7 @@ Route::prefix('panel')->name('panel.')->group(function () {
                     Route::get('/surat-staf/{type}', PanelStaffLetters::class)->name('staff-letters.index');
                     Route::get('/rekrutmen/lamaran', PanelRecruitmentApplications::class)->name('recruitment.applications.index');
                     Route::get('/rekrutmen/lamaran/{application}', PanelRecruitmentApplicationShow::class)->name('recruitment.applications.show');
+                    Route::get('/rekrutmen/arsip/{archive}', PanelRecruitmentArchiveShow::class)->name('recruitment.archives.show')->withTrashed();
 
                     Route::get('/pegawai', PanelEmployeeIndex::class)->name('employees.index');
                     Route::get('/pegawai/template/{format}', function (string $format) {
