@@ -73,9 +73,9 @@ class PanelMenu
                 self::internal($panel, 'Dashboard', 'dashboard', 'dashboard'),
             ]),
             self::group('Rekrutmen & Seleksi', [
-                self::internalParams($panel, 'Lamaran Kerja', 'recruitment.applications.index', 'users', [], 'recruitment.*', $badges['applications'] ?? null),
+                self::internalParams($panel, 'Lamaran Kerja', 'recruitment.applications.index', 'users', [], 'recruitment.applications.*', $badges['applications'] ?? null, null, [], ['archived' => '']),
                 self::internalParams($panel, 'Proses Interview', 'staff.index', 'chat-bubble-left-right', ['module' => 'interview'], 'staff.*', $badges['interview'] ?? null),
-                self::internalParams($panel, 'Arsip Lamaran', 'recruitment.applications.index', 'folder-open', ['archived' => 1], 'recruitment.*'),
+                self::internalParams($panel, 'Arsip Lamaran', 'recruitment.applications.index', 'folder-open', ['archived' => 1], 'recruitment.*', null, null, [], ['archived' => '1']),
             ]),
             self::group('Manajemen Pegawai', [
                 self::internal($panel, 'Pegawai', 'employees.index', 'user-group', 'employees.*'),
@@ -239,12 +239,15 @@ class PanelMenu
         string $active = 'master.*',
         ?int $badge = null,
         ?string $permission = null,
+        ?array $matchParams = null,
+        array $activeQuery = [],
     ): array {
         return [
             'label' => $label,
             'route' => "panel.$panel.$suffix",
             'params' => $params,
-            'match_params' => array_keys($params),
+            'match_params' => $matchParams ?? array_keys($params),
+            'active_query' => $activeQuery,
             'icon' => $icon,
             'active' => "panel.$panel.$active",
             'badge' => $badge,

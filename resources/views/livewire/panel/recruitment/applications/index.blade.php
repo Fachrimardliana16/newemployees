@@ -246,7 +246,7 @@
                                 <div class="inline-flex flex-wrap justify-end gap-1">
                                     @if ($archiveMode)
                                         @if ($archive)
-                                            <a href="{{ \App\Support\PanelContext::route('recruitment.archives.show', $archive->id) }}" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">Detail Arsip</a>
+                                            <a href="{{ \App\Support\PanelContext::route('recruitment.archives.show', ['archive' => $archive->id, 'archived' => 1]) }}" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">Detail Arsip</a>
                                             @if ($archive->employeeAgreement)
                                                 <a href="{{ \App\Support\PanelContext::route('staff.index', ['module' => 'kontrak', 'edit' => $archive->employeeAgreement->id]) }}" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Kontrak</a>
                                             @endif

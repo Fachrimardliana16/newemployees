@@ -44,6 +44,15 @@
                                     }
                                 }
                             }
+
+                            if ($active && ! empty($item['active_query'])) {
+                                foreach ($item['active_query'] as $param => $expected) {
+                                    if ((string) request()->query($param, '') !== (string) $expected) {
+                                        $active = false;
+                                        break;
+                                    }
+                                }
+                            }
                         @endphp
                         <li>
                             <a
