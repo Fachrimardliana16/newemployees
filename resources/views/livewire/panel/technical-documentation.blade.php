@@ -8,7 +8,7 @@
         <h2 class="text-lg font-bold text-slate-900">🏗️ Arsitektur & Stack</h2>
         <ul class="mt-3 list-disc space-y-1 pl-5">
             <li><strong>Framework:</strong> Laravel 12, PHP 8.2+.</li>
-            <li><strong>Panel:</strong> Livewire 3 + Blade (panel utama) dan Filament 3 (panel lama yang masih berjalan berdampingan).</li>
+            <li><strong>Panel:</strong> Livewire 3 + Blade (panel utama aplikasi).</li>
             <li><strong>Styling:</strong> Tailwind CSS 4 via Vite, font Plus Jakarta Sans self-hosted.</li>
             <li><strong>Paket utama:</strong> Spatie Permission, Activity Log, Media Library, <code>spatie/laravel-backup</code>; barryvdh DomPDF.</li>
             <li><strong>Database:</strong> SQLite untuk pengembangan; produksi disarankan MySQL/PostgreSQL.</li>

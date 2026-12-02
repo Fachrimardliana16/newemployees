@@ -12,7 +12,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Angka badge sidebar, mengikuti logika badge navigasi Filament.
+ * Angka badge sidebar, mengikuti logika badge navigasi panel.
  */
 class PanelBadges
 {

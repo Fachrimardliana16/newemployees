@@ -24,7 +24,7 @@ use App\Models\MasterStandarHargaSatuan;
 use App\Models\MasterSubDepartment;
 
 /**
- * Daftar modul master data yang sudah dipindahkan dari Filament ke panel
+ * Daftar modul master data yang sudah dipindahkan ke panel
  * Livewire. Setiap entri mendeskripsikan model, batasan query, kolom tabel,
  * dan field form; komponen App\Livewire\Panel\MasterData\Index membaca
  * konfigurasi ini sehingga modul baru cukup ditambah di sini.

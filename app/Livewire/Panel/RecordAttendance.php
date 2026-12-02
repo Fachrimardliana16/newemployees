@@ -19,7 +19,7 @@ use Livewire\WithFileUploads;
 
 /**
  * Rekam kehadiran mandiri dengan validasi GPS dan foto, memakai
- * AttendanceService yang sama dengan layar Filament dan mobile.
+ * AttendanceService yang sama dengan layar panel dan mobile.
  */
 #[Layout('layouts.panel')]
 #[Title('Rekam Kehadiran')]

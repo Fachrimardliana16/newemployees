@@ -2,7 +2,7 @@
 
 namespace App\Livewire\Panel\Employees;
 
-use App\Filament\Employee\Resources\EmployeeResource;
+use App\Support\EmployeeImportExport;
 use App\Models\Employee;
 use App\Models\MasterDepartment;
 use App\Models\MasterEmployeePosition;
@@ -101,7 +101,7 @@ class Index extends Component
         $user = Auth::user();
         abort_unless(PanelContext::allows($user, 'view_any_employee'), 403);
 
-        $execution = EmployeeResource::getEmployeeImportExecutionPayload((int) $user->id);
+        $execution = EmployeeImportExport::getEmployeeImportExecutionPayload((int) $user->id);
 
         if (in_array($execution['status'] ?? null, ['queued', 'processing'], true)) {
             $this->showImportProgress = true;
@@ -183,7 +183,7 @@ class Index extends Component
 
         $this->selectionMessage = '';
 
-        return EmployeeResource::employeeExportCsvResponse($ids);
+        return EmployeeImportExport::employeeExportCsvResponse($ids);
     }
 
     public function confirmDelete(int $employeeId): void
@@ -344,7 +344,7 @@ class Index extends Component
         }
 
         try {
-            $result = EmployeeResource::prepareEmployeeImportPreview(
+            $result = EmployeeImportExport::prepareEmployeeImportPreview(
                 Storage::disk('local')->path($storedPath),
                 (int) Auth::id()
             );
@@ -374,7 +374,7 @@ class Index extends Component
         $this->authorizeImport();
 
         $userId = (int) Auth::id();
-        $previewPayload = EmployeeResource::getEmployeeImportPreviewPayload($userId);
+        $previewPayload = EmployeeImportExport::getEmployeeImportPreviewPayload($userId);
         $processedData = $previewPayload['processed_data'] ?? [];
 
         if ($processedData === []) {
@@ -383,7 +383,7 @@ class Index extends Component
             return;
         }
 
-        $execution = EmployeeResource::getEmployeeImportExecutionPayload($userId);
+        $execution = EmployeeImportExport::getEmployeeImportExecutionPayload($userId);
         if (in_array($execution['status'] ?? null, ['queued', 'processing'], true)) {
             $this->importMessage = 'Import sebelumnya masih diproses. Mohon tunggu hingga selesai.';
 
@@ -392,7 +392,7 @@ class Index extends Component
 
         $totalRows = count($processedData);
 
-        EmployeeResource::setEmployeeImportExecutionPayload([
+        EmployeeImportExport::setEmployeeImportExecutionPayload([
             'status' => 'processing',
             'driver' => 'livewire',
             'queued_at' => now()->toIso8601String(),
@@ -415,7 +415,7 @@ class Index extends Component
 
     public function pollImportProgress(): void
     {
-        $execution = EmployeeResource::getEmployeeImportExecutionPayload((int) Auth::id());
+        $execution = EmployeeImportExport::getEmployeeImportExecutionPayload((int) Auth::id());
 
         if (($execution['driver'] ?? null) === 'livewire' && in_array($execution['status'] ?? null, ['queued', 'processing'], true)) {
             $this->processImportChunk();
@@ -429,7 +429,7 @@ class Index extends Component
     public function processImportChunk(): void
     {
         $userId = (int) Auth::id();
-        $execution = EmployeeResource::getEmployeeImportExecutionPayload($userId);
+        $execution = EmployeeImportExport::getEmployeeImportExecutionPayload($userId);
 
         if (($execution['driver'] ?? null) !== 'livewire' || ($execution['status'] ?? null) !== 'processing') {
             $this->refreshImportStatus();
@@ -437,7 +437,7 @@ class Index extends Component
             return;
         }
 
-        $previewPayload = EmployeeResource::getEmployeeImportPreviewPayload($userId);
+        $previewPayload = EmployeeImportExport::getEmployeeImportPreviewPayload($userId);
         $processedData = $previewPayload['processed_data'] ?? [];
 
         if ($processedData === []) {
@@ -451,7 +451,7 @@ class Index extends Component
         $chunk = array_slice($processedData, $offset, 25);
 
         if ($chunk === []) {
-            EmployeeResource::setEmployeeImportExecutionPayload([
+            EmployeeImportExport::setEmployeeImportExecutionPayload([
                 'status' => 'completed',
                 'driver' => 'livewire',
                 'queued_at' => $execution['queued_at'] ?? null,
@@ -465,7 +465,7 @@ class Index extends Component
                 'warning_count' => count($previewPayload['warnings'] ?? []),
             ], $userId);
 
-            Cache::forget(EmployeeResource::getEmployeeImportPreviewCacheKey($userId));
+            Cache::forget(EmployeeImportExport::getEmployeeImportPreviewCacheKey($userId));
             $this->refreshImportStatus();
 
             return;
@@ -474,7 +474,7 @@ class Index extends Component
         @set_time_limit(120);
 
         $meta = [];
-        $ok = EmployeeResource::runEmployeeImportCommit(
+        $ok = EmployeeImportExport::runEmployeeImportCommit(
             $chunk,
             [],
             ['suppress_notifications' => true, 'user_id' => $userId],
@@ -490,7 +490,7 @@ class Index extends Component
         $processedRows = min($totalRows, $offset + count($chunk));
         $isDone = $processedRows >= $totalRows;
 
-        EmployeeResource::setEmployeeImportExecutionPayload([
+        EmployeeImportExport::setEmployeeImportExecutionPayload([
             'status' => $isDone ? 'completed' : 'processing',
             'driver' => 'livewire',
             'queued_at' => $execution['queued_at'] ?? null,
@@ -505,7 +505,7 @@ class Index extends Component
         ], $userId);
 
         if ($isDone) {
-            Cache::forget(EmployeeResource::getEmployeeImportPreviewCacheKey($userId));
+            Cache::forget(EmployeeImportExport::getEmployeeImportPreviewCacheKey($userId));
         }
 
         $this->refreshImportStatus();
@@ -514,9 +514,9 @@ class Index extends Component
     private function failImport(string $message): void
     {
         $userId = (int) Auth::id();
-        $execution = EmployeeResource::getEmployeeImportExecutionPayload($userId);
+        $execution = EmployeeImportExport::getEmployeeImportExecutionPayload($userId);
 
-        EmployeeResource::setEmployeeImportExecutionPayload(array_merge($execution, [
+        EmployeeImportExport::setEmployeeImportExecutionPayload(array_merge($execution, [
             'status' => 'failed',
             'driver' => 'livewire',
             'finished_at' => now()->toIso8601String(),
@@ -528,7 +528,7 @@ class Index extends Component
 
     public function refreshImportStatus(): void
     {
-        $execution = EmployeeResource::getEmployeeImportExecutionPayload((int) Auth::id());
+        $execution = EmployeeImportExport::getEmployeeImportExecutionPayload((int) Auth::id());
 
         $this->importStatus = $execution['status'] ?? null;
         $this->importTotal = (int) ($execution['total_rows'] ?? 0);
@@ -648,7 +648,7 @@ class Index extends Component
             : max(1, (int) $this->perPage);
 
         $importPreview = $this->showImportPreview
-            ? EmployeeResource::getEmployeeImportPreviewViewData((int) Auth::id())
+            ? EmployeeImportExport::getEmployeeImportPreviewViewData((int) Auth::id())
             : null;
 
         $stats = Cache::remember('employee_stats_overview', now()->addMinutes(30), function (): array {

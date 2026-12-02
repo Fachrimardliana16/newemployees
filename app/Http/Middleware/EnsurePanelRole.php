@@ -12,7 +12,7 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsurePanelRole
 {
     /**
-     * Restrict a panel to the same panel permission used by Filament.
+     * Restrict a panel to the same panel permission used by the panel.
      * Superadmin has every panel permission via the seeder.
      */
     public function handle(Request $request, Closure $next, string $panel): Response

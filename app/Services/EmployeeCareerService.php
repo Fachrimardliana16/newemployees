@@ -22,7 +22,7 @@ use RuntimeException;
  * Applies approved career/employment records to the employee profile.
  *
  * The generic staff CRUD only stores the proposal. This service is the single
- * place that performs the realisation so the panel and Filament cannot drift.
+ * place that performs the realisation so the panel and legacy flows cannot drift.
  */
 class EmployeeCareerService
 {

@@ -1,7 +1,7 @@
 <?php
 
-use App\Filament\Employee\Resources\EmployeeResource;
-use App\Filament\Pages\Auth\Login;
+use App\Support\EmployeeImportExport;
+use App\Support\EmployeeReport;
 use App\Http\Controllers\AdmsController;
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Mobile\MobileAttendanceController;
@@ -82,10 +82,10 @@ Route::get('/image-view/{path}', SecureFileController::class)
     ->middleware(['auth', 'signed'])
     ->name('image-view');
 
-// Redirect root to user panel
-Route::redirect('/', '/user');
+// Redirect root to the main panel
+Route::redirect('/', '/panel');
 
-Route::get('/login', Login::class)->name('login');
+Route::get('/login', PanelLogin::class)->name('login');
 Route::redirect('/admin/login', '/login');
 Route::redirect('/employee/login', '/login');
 Route::redirect('/user/login', '/login');
@@ -181,7 +181,7 @@ Route::middleware(['auth'])->group(function () {
 
         abort_unless($allowed, 404);
 
-        return view('filament.print.attendance-slip', ['record' => $record]);
+        return view('print.attendance-slip', ['record' => $record]);
     })->name('attendance.print');
 
     Route::get('/attendance-report', function (Request $request) {
@@ -281,7 +281,7 @@ Route::middleware(['auth'])->group(function () {
 
         $locationName = $request->filled('office_location_id') ? MasterOfficeLocation::find($request->office_location_id)?->name : null;
 
-        return view('filament.print.attendance-report', [
+        return view('print.attendance-report', [
             'records' => $records,
             'startDate' => $request->from_date,
             'endDate' => $request->to_date,
@@ -550,7 +550,7 @@ Route::middleware(['auth'])->group(function () {
             ]);
         }
 
-        return view('filament.print.attendance-summary', [
+        return view('print.attendance-summary', [
             'summaries' => $summaries,
             'startDate' => $request->from_date,
             'endDate' => $request->to_date,
@@ -588,7 +588,7 @@ Route::middleware(['auth'])->group(function () {
         $records = $query->orderBy('daily_report_date', 'asc')->get();
         $employeeName = $request->filled('employee_id') ? Employee::find($request->employee_id)?->name : null;
 
-        return view('filament.print.daily-report', [
+        return view('print.daily-report', [
             'records' => $records,
             'startDate' => $request->from_date,
             'endDate' => $request->to_date,
@@ -662,7 +662,7 @@ Route::middleware(['auth'])->group(function () {
             $log->hari_indonesia = $dayMap[$dayEng] ?? $dayEng;
         });
 
-        return view('filament.print.attendance-logs', [
+        return view('print.attendance-logs', [
             'records' => $records->sortByDesc('timestamp'), // Re-sort for display
             'startDate' => $request->from_date,
             'endDate' => $request->to_date,
@@ -685,7 +685,7 @@ Route::any('/iclock/devicecmd', [AdmsController::class, 'devicecmd']);
 |--------------------------------------------------------------------------
 | Livewire + Blade Panel (/panel)
 |--------------------------------------------------------------------------
-| Panel alternatif yang berjalan berdampingan dengan Filament. Semua akses
+| Panel utama aplikasi (Livewire + Blade). Semua akses
 | memakai user, role, permission, dan aturan bisnis yang sama.
 */
 Route::prefix('panel')->name('panel.')->group(function () {
@@ -740,8 +740,8 @@ Route::prefix('panel')->name('panel.')->group(function () {
                         abort_unless(PanelContext::allows(auth()->user(), 'import_employee_data'), 403);
 
                         return $format === 'csv'
-                            ? EmployeeResource::employeeImportTemplateCsv()
-                            : EmployeeResource::employeeImportTemplateExcel();
+                            ? EmployeeImportExport::employeeImportTemplateCsv()
+                            : EmployeeImportExport::employeeImportTemplateExcel();
                     })->name('employees.import-template');
                     Route::get('/pegawai/keluarga/template/{format}', function (string $format) {
                         abort_unless(in_array($format, ['csv', 'xlsx'], true), 404);
@@ -754,7 +754,7 @@ Route::prefix('panel')->name('panel.')->group(function () {
                     Route::get('/pegawai/report-pdf', function (Request $request) {
                         abort_unless(PanelContext::allows(auth()->user(), 'report_employee_data'), 403);
 
-                        return EmployeeResource::generateFilteredPDFReport(
+                        return EmployeeReport::generateFilteredPDFReport(
                             $request->filled('department') ? (int) $request->query('department') : null,
                             $request->filled('position') ? (int) $request->query('position') : null,
                             $request->filled('status') ? (int) $request->query('status') : null,

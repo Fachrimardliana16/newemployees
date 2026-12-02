@@ -8,7 +8,7 @@ class PanelMenu
 {
     /**
      * Setiap panel memakai halaman Livewire. Angka badge mengikuti logika
-     * badge navigasi Filament.
+     * badge navigasi panel.
      *
      * @return array<int, array{label: string, items: array<int, array<string, mixed>>}>
      */

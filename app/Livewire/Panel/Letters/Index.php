@@ -21,7 +21,7 @@ use Livewire\WithPagination;
 /**
  * Daftar surat resmi milik pegawai: surat tugas dan perjalanan dinas.
  * Hanya surat yang sudah ditandatangani yang ditampilkan, sama seperti
- * layar Filament pasangannya.
+ * layar panel pasangannya.
  */
 #[Layout('layouts.panel')]
 #[Title('Surat Resmi')]
