@@ -58,6 +58,10 @@ class MachineLogs extends Component
     /** @var array<string, mixed> */
     public array $reportForm = [];
 
+    public bool $showLogPrint = false;
+    /** @var array<string, mixed> */
+    public array $logPrintForm = [];
+
     public function mount(): void
     {
         abort_unless(PanelContext::allows(Auth::user(), 'view_any_attendance_machine_log'), 403);
@@ -158,16 +162,20 @@ class MachineLogs extends Component
         $this->reset('showReport');
     }
 
-    public function printRawLogs(): void
+    public function openLogPrint(): void
     {
-        $params = array_filter([
+        $this->logPrintForm = [
             'from_date' => $this->dateFrom ?: now()->startOfMonth()->toDateString(),
             'to_date' => $this->dateTo ?: now()->toDateString(),
-            'employee_id' => $this->employeeId,
+            'employee_ids' => $this->employeeId !== '' ? [(int) $this->employeeId] : [],
             'attendance_machine_id' => $this->machineId,
-        ], fn ($value) => $value !== null && $value !== '');
+        ];
+        $this->showLogPrint = true;
+    }
 
-        $this->dispatch('open-url', url: route('attendance.logs.report.pdf', $params));
+    public function closeLogPrint(): void
+    {
+        $this->reset('showLogPrint', 'logPrintForm');
     }
 
     public function runReport()

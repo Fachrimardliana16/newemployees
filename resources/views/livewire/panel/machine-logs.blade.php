@@ -13,7 +13,7 @@
                 <x-panel.icon name="printer" class="h-4 w-4" />
                 Cetak Laporan
             </button>
-            <button type="button" wire:click="printRawLogs" class="panel-btn-secondary px-3 py-2 text-xs">
+            <button type="button" wire:click="openLogPrint" class="panel-btn-secondary px-3 py-2 text-xs">
                 <x-panel.icon name="document-text" class="h-4 w-4" />
                 Cetak Log
             </button>
@@ -230,6 +230,60 @@
                     <div class="flex justify-end gap-2">
                         <button type="button" wire:click="closeCleanup" class="panel-btn-secondary">Batal</button>
                         <button type="submit" class="panel-btn-primary bg-rose-600 hover:bg-rose-700" wire:confirm="Hapus permanen log lama? Tindakan ini tidak dapat dibatalkan.">Hapus Log</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    @if ($showLogPrint)
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+                <h3 class="text-lg font-bold text-slate-900">Cetak Log Mentah</h3>
+                <p class="mt-1 text-sm text-slate-500">Cetak data log mentah dari mesin. Persempit filter untuk menghindari data terlalu besar.</p>
+
+                <form method="get" action="{{ route('attendance.logs.report.pdf') }}" target="_blank" class="mt-5 space-y-4">
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label class="panel-label">Dari tanggal</label>
+                            <input type="date" name="from_date" wire:model="logPrintForm.from_date" class="panel-input" required>
+                        </div>
+                        <div>
+                            <label class="panel-label">Sampai tanggal</label>
+                            <input type="date" name="to_date" wire:model="logPrintForm.to_date" class="panel-input" required>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="panel-label">Pegawai <span class="font-normal text-slate-400">(opsional, bisa lebih dari satu)</span></label>
+                        <select name="employee_id[]" wire:model="logPrintForm.employee_ids" multiple size="8" class="panel-input min-h-[190px]">
+                            @foreach ($employees as $id => $name)
+                                <option value="{{ $id }}">{{ $name }}</option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 text-xs text-slate-400">Tahan Ctrl / Cmd untuk memilih lebih dari satu pegawai.</p>
+                    </div>
+
+                    <div>
+                        <label class="panel-label">Mesin</label>
+                        <select name="attendance_machine_id" wire:model="logPrintForm.attendance_machine_id" class="panel-input">
+                            <option value="">Semua mesin</option>
+                            @foreach ($machines as $id => $name)
+                                <option value="{{ $id }}">{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <p class="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
+                        Cetak dibatasi maksimal 5.000 baris. Jika data lebih banyak, persempit rentang tanggal, pegawai, atau mesin.
+                    </p>
+
+                    <div class="sticky bottom-0 z-10 -mx-6 -mb-6 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4">
+                        <button type="button" wire:click="closeLogPrint" class="panel-btn-secondary">Batal</button>
+                        <button type="submit" class="panel-btn-primary">
+                            <x-panel.icon name="printer" class="h-4 w-4" />
+                            Cetak Log
+                        </button>
                     </div>
                 </form>
             </div>

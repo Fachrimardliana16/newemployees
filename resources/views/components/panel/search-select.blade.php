@@ -122,12 +122,15 @@
         x-on:click="toggle()"
         x-on:keydown.down.prevent="move(1)"
         x-on:keydown.up.prevent="move(-1)"
-        class="panel-input flex w-full items-center justify-between gap-3 pr-5 text-left" style="padding-right: 1.25rem;"
+        class="panel-input relative flex w-full items-center text-left"
+        style="padding-right: 2.75rem;"
         aria-haspopup="listbox"
         x-bind:aria-expanded="open"
     >
         <span class="truncate" x-text="label || @js($placeholder)"></span>
-        <x-panel.icon name="chevron-down" class="h-4 w-4 shrink-0 text-slate-400 transition-transform" x-bind:class="open ? 'rotate-180' : ''" />
+        <span class="pointer-events-none absolute inset-y-0 right-4 flex items-center">
+            <x-panel.icon name="chevron-down" class="h-4 w-4 shrink-0 text-slate-400 transition-transform" x-bind:class="open ? 'rotate-180' : ''" />
+        </span>
     </button>
 
     <div
