@@ -270,7 +270,7 @@
 
     @if ($showForm)
         <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" style="max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto;">
                 <h3 class="text-lg font-bold text-slate-900">{{ $editingId ? 'Ubah' : 'Tambah' }} {{ $meta['label'] }}</h3>
 
                 <form wire:submit="save" class="mt-4 grid gap-4 sm:grid-cols-2">
@@ -366,7 +366,7 @@
 
     @if ($showInterviewView && $viewInterview)
         <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" style="max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto;">
                 <h3 class="text-lg font-bold text-slate-900">Detail Proses Interview</h3>
                 <dl class="mt-4 grid gap-4 sm:grid-cols-2">
                     @foreach ($viewInterviewFields as $label => $value)
@@ -476,7 +476,7 @@
 
     @if ($showDetail)
         <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" style="max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto;">
                 <h3 class="text-lg font-bold text-slate-900">Detail {{ $meta['label'] }}</h3>
                 <dl class="mt-4 grid gap-4 sm:grid-cols-2">
                     @foreach ($detailFields as $label => $value)
@@ -495,7 +495,7 @@
 
     @if ($showMachineCommands && $machineCommandId)
         <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" style="max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto;">
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <h3 class="text-lg font-bold text-slate-900">Perintah Mesin</h3>
@@ -543,7 +543,7 @@
 
     @if ($showHolidayImport)
         <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" style="max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto;">
                 <h3 class="text-lg font-bold text-slate-900">Import Libur Nasional</h3>
                 <p class="mt-1 text-sm text-slate-500">Ambil data libur nasional Indonesia dan terapkan ke jadwal khusus pegawai.</p>
                 <form wire:submit="saveHolidayImport" class="mt-4 space-y-4">
@@ -583,7 +583,7 @@
 
     @if ($machineCommunicationId)
         <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" style="max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto;">
                 <h3 class="text-lg font-bold text-slate-900">Log Komunikasi Mesin</h3>
                 @if (! empty($machineCommands))
                     <div class="mt-4">
