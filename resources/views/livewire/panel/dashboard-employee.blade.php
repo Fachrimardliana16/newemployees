@@ -193,7 +193,7 @@
                         <span class="rounded-full bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold tabular-nums text-emerald-700">Puncak {{ number_format($attendanceTrend['peak'], 0, ',', '.') }}</span>
                     @endif
                     <div class="relative">
-                        <select wire:model.live="attendanceTrendFilter" class="cursor-pointer appearance-none rounded-lg border border-slate-300 bg-white py-1.5 pl-3 pr-11 text-xs font-semibold text-slate-700 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+                        <select wire:model.live="attendanceTrendFilter" class="cursor-pointer appearance-none rounded-lg border border-slate-300 bg-white py-1.5 pl-3 text-xs font-semibold text-slate-700 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100" style="padding-right: 2.5rem;">
                             <option value="this_week">Minggu ini</option>
                             <option value="this_month">Bulan ini</option>
                             <option value="last_month">Bulan lalu</option>
