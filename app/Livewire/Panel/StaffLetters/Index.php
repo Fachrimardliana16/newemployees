@@ -81,6 +81,12 @@ class Index extends Component
     /** @var array<int, mixed> */
     public array $buktiUploads = [];
 
+    /** @var array<int, array<string, mixed>> */
+    public array $completionBukti = [];
+
+    /** @var array<int, mixed> */
+    public array $completionBuktiUploads = [];
+
     public $signedFile;
 
     public bool $registrationNumberEditable = false;
@@ -130,6 +136,10 @@ class Index extends Component
     {
         if (in_array($property, ['search', 'statusFilter', 'employeeFilter', 'positionFilter', 'dateFrom', 'dateTo', 'trashed'], true)) {
             $this->resetPage();
+        }
+
+        if ($property === 'form.is_manual_signatory') {
+            $this->clearUnusedSignatoryFields((bool) $value);
         }
 
         if ($this->type === 'dinas' && $property === 'form.shs_category') {
@@ -218,6 +228,14 @@ class Index extends Component
             }
 
             $this->form[$field['name']] = $value;
+        }
+
+        if ($this->type === 'tugas' && blank($this->form['employee_position_id'] ?? null)) {
+            $employeeId = (int) ($this->form['assigning_employee_id'] ?? 0);
+
+            if ($employeeId > 0) {
+                $this->form['employee_position_id'] = Employee::query()->find($employeeId)?->employee_position_id;
+            }
         }
 
         $this->form['is_manual_signatory'] = blank($record->signatory_employee_id) && filled($record->signatory_name);
@@ -316,6 +334,23 @@ class Index extends Component
         $this->buktiUploads = array_values($this->buktiUploads);
     }
 
+    public function addCompletionBukti(): void
+    {
+        $this->completionBukti[] = [
+            'nama_dokumen' => '',
+            'nominal' => 0,
+            'keterangan' => '',
+            'foto_bukti' => '',
+        ];
+    }
+
+    public function removeCompletionBukti(int $index): void
+    {
+        unset($this->completionBukti[$index], $this->completionBuktiUploads[$index]);
+        $this->completionBukti = array_values($this->completionBukti);
+        $this->completionBuktiUploads = array_values($this->completionBuktiUploads);
+    }
+
     public function save(): void
     {
         $this->authorizeLetter($this->editingId !== null ? 'update' : 'create');
@@ -355,6 +390,8 @@ class Index extends Component
                 ? 'Tanggal kembali wajib diisi.'
                 : 'Tanggal selesai wajib diisi.',
         ], $attributes);
+
+        $this->clearUnusedSignatoryFields((bool) ($this->form['is_manual_signatory'] ?? false));
 
         if ($this->type === 'tugas') {
             $this->form['additional_employees_detail'] = array_values(array_map(fn ($row) => [
@@ -416,7 +453,7 @@ class Index extends Component
             $message = $meta['label'].' berhasil diperbarui.';
         } else {
             $this->form['users_id'] = Auth::id();
-            $this->form['status'] = $this->form['status'] ?: 'on progress';
+            $this->form['status'] = 'on progress';
             $model::create($this->form);
             $message = $meta['label'].' berhasil dibuat.';
         }
@@ -465,17 +502,37 @@ class Index extends Component
         $this->authorizeLetter('update');
         abort_unless(in_array($kind, ['signed', 'visit'], true), 404);
 
-        $this->findRecord($id);
+        $record = $this->findRecord($id);
 
         $this->uploadingId = $id;
         $this->uploadKind = $kind;
         $this->uploadFile = null;
+        $this->completionBukti = [];
+        $this->completionBuktiUploads = [];
+
+        if ($kind === 'visit' && $this->type === 'dinas') {
+            $this->completionBukti = collect($record->bukti_realisasi ?: [])
+                ->filter(fn ($row) => is_array($row))
+                ->map(fn ($row) => [
+                    'nama_dokumen' => (string) ($row['nama_dokumen'] ?? ''),
+                    'nominal' => (float) ($row['nominal'] ?? 0),
+                    'keterangan' => (string) ($row['keterangan'] ?? ''),
+                    'foto_bukti' => (string) ($row['foto_bukti'] ?? ''),
+                ])
+                ->values()
+                ->all();
+
+            if ($this->completionBukti === []) {
+                $this->addCompletionBukti();
+            }
+        }
+
         $this->resetValidation();
     }
 
     public function cancelUpload(): void
     {
-        $this->reset(['uploadingId', 'uploadFile', 'uploadKind']);
+        $this->reset(['uploadingId', 'uploadFile', 'uploadKind', 'completionBukti', 'completionBuktiUploads']);
         $this->resetValidation();
     }
 
@@ -486,22 +543,9 @@ class Index extends Component
         abort_unless($this->uploadingId !== null, 404);
         abort_unless(in_array($this->uploadKind, ['signed', 'visit'], true), 404);
 
-        $this->validate([
-            'uploadFile' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
-        ], [
-            'uploadFile.required' => 'File wajib dipilih.',
-            'uploadFile.mimes' => 'File harus PDF, JPG, atau PNG.',
-            'uploadFile.max' => 'Ukuran file maksimal 10 MB.',
-        ]);
-
         $record = $this->findRecord($this->uploadingId);
         $meta = $this->meta();
-
-        if ($this->uploadKind === 'visit' && ! $record->signed_file_path) {
-            $this->addError('uploadFile', 'Unggah arsip surat bertanda tangan terlebih dahulu sebelum menandai selesai.');
-
-            return;
-        }
+        $completing = $this->uploadKind === 'visit';
 
         if ($record->status === 'selesai') {
             $this->addError('uploadFile', 'Surat yang sudah selesai tidak dapat diubah.');
@@ -509,28 +553,72 @@ class Index extends Component
             return;
         }
 
-        $directory = $this->uploadKind === 'signed' ? $meta['signed_dir'] : $meta['visit_dir'];
-        $path = $this->uploadFile->store($directory, 'local');
+        $requiresUpload = ! $completing || ! $record->signed_file_path;
 
-        if ($this->uploadKind === 'signed') {
+        $rules = [
+            'uploadFile' => [
+                $requiresUpload ? 'required' : 'nullable',
+                'file',
+                'mimes:pdf,jpg,jpeg,png',
+                'max:10240',
+            ],
+        ];
+
+        $messages = [
+            'uploadFile.required' => $completing
+                ? 'Arsip surat bertanda tangan wajib diunggah untuk menyelesaikan surat.'
+                : 'File wajib dipilih.',
+            'uploadFile.mimes' => 'File harus PDF, JPG, atau PNG.',
+            'uploadFile.max' => 'Ukuran file maksimal 10 MB.',
+        ];
+
+        if ($completing && $this->type === 'dinas') {
+            $rules['completionBukti.*.nama_dokumen'] = 'nullable|string|max:255';
+            $rules['completionBukti.*.nominal'] = 'nullable|numeric|min:0';
+            $rules['completionBukti.*.keterangan'] = 'nullable|string|max:1000';
+            $rules['completionBuktiUploads.*'] = 'nullable|file|mimes:jpg,jpeg,png,webp|max:10240';
+        }
+
+        $this->validate($rules, $messages);
+
+        if ($this->uploadFile) {
             $oldPath = $record->signed_file_path;
-            $record->update(['signed_file_path' => $path]);
+            $record->signed_file_path = $this->uploadFile->store($meta['signed_dir'], 'local');
 
-            if ($oldPath && $oldPath !== $path) {
+            if ($oldPath && $oldPath !== $record->signed_file_path) {
                 PanelFiles::delete($oldPath);
             }
 
             $this->notifySignedUpload($record);
-            session()->flash('success', 'Arsip surat bertanda tangan berhasil diunggah.');
-        } else {
-            $oldPath = $record->visit_file_path;
-            $record->update(['visit_file_path' => $path, 'status' => 'selesai']);
+        }
 
-            if ($oldPath && $oldPath !== $path) {
-                PanelFiles::delete($oldPath);
+        if ($completing) {
+            if ($this->type === 'dinas') {
+                $rows = [];
+
+                foreach ($this->completionBukti as $index => $row) {
+                    if (blank($row['nama_dokumen'] ?? null) && blank($row['foto_bukti'] ?? null) && empty($this->completionBuktiUploads[$index])) {
+                        continue;
+                    }
+
+                    if (! empty($this->completionBuktiUploads[$index])) {
+                        $row['foto_bukti'] = $this->completionBuktiUploads[$index]->store('business-travel-proof', 'public');
+                    }
+
+                    $row['nominal'] = (float) ($row['nominal'] ?? 0);
+                    $rows[] = $row;
+                }
+
+                $record->bukti_realisasi = $rows;
             }
 
-            session()->flash('success', 'Arsip kunjungan diunggah dan surat ditandai selesai.');
+            $record->status = 'selesai';
+            $record->save();
+
+            session()->flash('success', 'Surat berhasil diselesaikan.');
+        } else {
+            $record->save();
+            session()->flash('success', 'Arsip surat bertanda tangan berhasil diunggah.');
         }
 
         $this->forgetStatsCache();
@@ -779,7 +867,6 @@ class Index extends Component
                     self::select('signatory_employee_id', 'Penandatangan (Pegawai)', fn () => Employee::getSignatoryEmployees()),
                     self::text('signatory_name', 'Nama Penandatangan (Manual)'),
                     self::text('signatory_position', 'Jabatan Penandatangan (Manual)'),
-                    self::status(),
                 ],
             ],
             default => [
@@ -815,7 +902,6 @@ class Index extends Component
                     self::select('signatory_employee_id', 'Penandatangan (Pegawai)', fn () => Employee::getSignatoryEmployees()),
                     self::text('signatory_name', 'Nama Penandatangan (Manual)'),
                     self::text('signatory_position', 'Jabatan Penandatangan (Manual)'),
-                    self::status(),
                 ],
             ],
         };
@@ -892,6 +978,18 @@ class Index extends Component
         Cache::forget('staff_letters_stats_'.$this->type.'_'.now()->year);
     }
 
+    private function clearUnusedSignatoryFields(bool $manual): void
+    {
+        if ($manual) {
+            $this->form['signatory_employee_id'] = null;
+
+            return;
+        }
+
+        $this->form['signatory_name'] = null;
+        $this->form['signatory_position'] = null;
+    }
+
     private function syncDerivedData(): void
     {
         if ($this->type === 'tugas') {
@@ -903,6 +1001,8 @@ class Index extends Component
                 if ($employee) {
                     $this->form['employee_position_id'] = $employee->employee_position_id;
                 }
+            } else {
+                $this->form['employee_position_id'] = null;
             }
 
             foreach ($this->additionalEmployees as $index => $row) {
@@ -1214,20 +1314,5 @@ class Index extends Component
     private static function toggle(string $name, string $label, bool $default = true): array
     {
         return ['name' => $name, 'type' => 'toggle', 'label' => $label, 'default' => $default, 'rules' => 'boolean'];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private static function status(): array
-    {
-        return [
-            'name' => 'status',
-            'type' => 'select',
-            'label' => 'Status Surat',
-            'default' => 'on progress',
-            'options' => fn () => ['on progress' => 'Berlangsung', 'selesai' => 'Selesai'],
-            'rules' => 'required|in:on progress,selesai',
-        ];
     }
 }

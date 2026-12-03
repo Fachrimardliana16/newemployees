@@ -1,7 +1,6 @@
     <form wire:submit="save" class="mt-4 grid gap-4 sm:grid-cols-2">
         @foreach ($meta['fields'] as $field)
-            @continue($field['name'] === 'signatory_employee_id' && ($form['is_manual_signatory'] ?? false))
-            @continue(in_array($field['name'], ['signatory_name', 'signatory_position'], true) && ! ($form['is_manual_signatory'] ?? false))
+            @continue(in_array($field['name'], ['is_manual_signatory', 'signatory_employee_id', 'signatory_name', 'signatory_position', 'status'], true))
             @php
                 $fieldType = $field['type'];
             @endphp
@@ -39,11 +38,19 @@
                             empty-label="Pilih pegawai…"
                             search-placeholder="Cari nama pegawai…"
                             allow-empty
+                            live
                         />
                     @elseif ($fieldType === 'position')
+                        @php
+                            $positionId = $form[$field['name']] ?? null;
+
+                            if (blank($positionId) && $field['name'] === 'employee_position_id') {
+                                $positionId = $employeePositionMap[$form['assigning_employee_id'] ?? ''] ?? null;
+                            }
+                        @endphp
                         <input
                             type="text"
-                            value="{{ $positions[$form[$field['name']] ?? ''] ?? '' }}"
+                            value="{{ $positions[$positionId] ?? '' }}"
                             class="panel-input bg-slate-50 text-slate-700"
                             readonly
                             placeholder="Otomatis mengikuti pegawai"
@@ -53,28 +60,16 @@
                         @php
                             $options = is_callable($field['options'] ?? null) ? ($field['options'])() : ($field['options'] ?? []);
                         @endphp
-                        @if ($field['name'] === 'signatory_employee_id')
-                            <x-panel.search-select
-                                :model="'form.'.$field['name']"
-                                :options="$signatories"
-                                :selected="$form[$field['name']] ?? ''"
-                                placeholder="Pilih penandatangan…"
-                                empty-label="Pilih penandatangan…"
-                                search-placeholder="Cari penandatangan…"
-                                allow-empty
-                            />
-                        @else
-                            <x-panel.search-select
-                                :model="'form.'.$field['name']"
-                                :options="$options"
-                                :selected="$form[$field['name']] ?? ''"
-                                :placeholder="'Pilih '.$field['label'].'…'"
-                                :empty-label="'Pilih '.$field['label'].'…'"
-                                :search-placeholder="'Cari '.$field['label'].'…'"
-                                allow-empty
-                                live
-                            />
-                        @endif
+                        <x-panel.search-select
+                            :model="'form.'.$field['name']"
+                            :options="$options"
+                            :selected="$form[$field['name']] ?? ''"
+                            :placeholder="'Pilih '.$field['label'].'…'"
+                            :empty-label="'Pilih '.$field['label'].'…'"
+                            :search-placeholder="'Cari '.$field['label'].'…'"
+                            allow-empty
+                            live
+                        />
                     @elseif ($fieldType === 'date')
                         <input
                             type="date"
@@ -206,6 +201,8 @@
                 </div>
             </div>
 
+            @include('livewire.panel.staff-letters._signatory')
+
             <div class="sm:col-span-2">
                 <div class="flex items-center justify-between gap-2">
                     <div>
@@ -232,9 +229,7 @@
                             </div>
                             <div class="sm:col-span-2">
                                 <label class="panel-label">Foto Bukti</label>
-                                <input type="file" wire:model="buktiUploads.{{ $index }}" accept=".jpg,.jpeg,.png,.webp" class="panel-input file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-brand-700">
-                                <p class="mt-1 text-xs text-slate-400">JPG/PNG/WebP, maks. 10 MB.</p>
-                                @error('buktiUploads.'.$index) <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                                <x-panel.file-camera :model="'buktiUploads.'.$index" accept=".jpg,.jpeg,.png,.webp" hint="JPG/PNG/WebP, maks. 10 MB." />
                                 @if (! empty($row['foto_bukti']))
                                     <a href="{{ \App\Support\PanelFiles::url($row['foto_bukti']) }}" target="_blank" class="mt-1 inline-block text-xs font-semibold text-brand-700">Lihat foto tersimpan</a>
                                 @endif
@@ -248,13 +243,13 @@
                     @endforelse
                 </div>
             </div>
+        @else
+            @include('livewire.panel.staff-letters._signatory')
         @endif
 
         <div class="sm:col-span-2">
             <label class="panel-label">Arsip Surat Bertanda Tangan (opsional)</label>
-            <input type="file" wire:model="signedFile" accept=".pdf,.jpg,.jpeg,.png" class="panel-input file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-brand-700">
-            <p class="mt-1 text-xs text-slate-400">PDF/JPG/PNG, maks. 10 MB.</p>
-            @error('signedFile') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+            <x-panel.file-camera model="signedFile" accept=".pdf,.jpg,.jpeg,.png" hint="PDF/JPG/PNG, maks. 10 MB." />
             @if ($editingRecord?->signed_file_path)
                 <a href="{{ \App\Support\PanelFiles::url($editingRecord->signed_file_path) }}" target="_blank" class="mt-1 inline-block text-xs font-semibold text-brand-700">Arsip sudah ada — lihat</a>
             @endif

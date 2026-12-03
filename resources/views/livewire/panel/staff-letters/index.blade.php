@@ -193,9 +193,8 @@
                                         @if ($canUpdate)
                                             @if (! $row->signed_file_path)
                                                 <x-panel.action-button icon="upload" label="Unggah arsip TTD" wire:click="openUpload({{ $recordId }}, 'signed')" />
-                                            @else
-                                                <x-panel.action-button icon="check" label="Selesaikan kunjungan" tone="emerald" wire:click="openUpload({{ $recordId }}, 'visit')" />
                                             @endif
+                                            <x-panel.action-button icon="check" label="{{ $type === 'tugas' ? 'Selesaikan surat' : 'Selesaikan perjalanan' }}" tone="emerald" wire:click="openUpload({{ $recordId }}, 'visit')" />
                                             <x-panel.action-button icon="pencil" label="Edit surat" tone="brand" href="{{ \App\Support\PanelContext::route('staff-letters.edit', ['type' => $type, 'letter' => $recordId]) }}" />
                                         @endif
                                         @if ($canDelete && ! $row->signed_file_path && ! $row->visit_file_path)
@@ -221,22 +220,76 @@
 
     @if ($uploadingId && $uploading)
         <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <div class="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl" style="max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto;">
                 <h3 class="text-lg font-bold text-slate-900">
-                    {{ $uploadKind === 'signed' ? 'Unggah Arsip TTD' : 'Selesaikan Kunjungan' }}
+                    {{ $uploadKind === 'signed' ? 'Unggah Arsip TTD' : 'Selesaikan '.$meta['label'] }}
                 </h3>
                 <p class="mt-1 text-sm text-slate-500">Surat <span class="font-semibold text-slate-700">{{ $uploading->registration_number }}</span></p>
 
-                <div class="mt-4">
-                    <label class="panel-label" for="staff-letter-upload">File (PDF/JPG/PNG)</label>
-                    <input id="staff-letter-upload" type="file" wire:model="uploadFile" accept=".pdf,.jpg,.jpeg,.png" class="panel-input file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-brand-700">
-                    @error('uploadFile') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
-                    <p class="mt-1 text-xs text-slate-400">Maks. 10 MB.</p>
+                <div class="mt-4 space-y-4">
+                    <div class="rounded-xl border border-slate-200 p-3">
+                        <label class="panel-label">
+                            Arsip Surat Bertanda Tangan
+                            @if ($uploadKind !== 'visit' || ! $uploading->signed_file_path)
+                                <span class="text-rose-600">*</span>
+                            @else
+                                <span class="text-slate-400">(opsional, ganti)</span>
+                            @endif
+                        </label>
+                        <x-panel.file-camera model="uploadFile" accept=".pdf,.jpg,.jpeg,.png" hint="PDF/JPG/PNG, maks. 10 MB." />
+                        @if ($uploading->signed_file_path)
+                            <a href="{{ \App\Support\PanelFiles::url($uploading->signed_file_path) }}" target="_blank" class="mt-2 inline-block text-xs font-semibold text-brand-700">Lihat arsip tersimpan</a>
+                        @endif
+                    </div>
+
+                    @if ($uploadKind === 'visit' && $type === 'dinas')
+                        <div class="rounded-xl border border-slate-200 p-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <p class="text-sm font-bold text-slate-900">Bukti Realisasi</p>
+                                    <p class="text-xs text-slate-500">Lampirkan bukti perjalanan dinas.</p>
+                                </div>
+                                <button type="button" wire:click="addCompletionBukti" class="panel-btn-secondary px-3 py-1.5 text-xs">+ Tambah</button>
+                            </div>
+
+                            <div class="mt-3 space-y-3">
+                                @forelse ($completionBukti as $index => $row)
+                                    <div wire:key="completion-bukti-{{ $index }}" class="grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
+                                        <div>
+                                            <label class="panel-label">Nama Dokumen</label>
+                                            <input type="text" wire:model="completionBukti.{{ $index }}.nama_dokumen" class="panel-input">
+                                            @error('completionBukti.'.$index.'.nama_dokumen') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                                        </div>
+                                        <div>
+                                            <label class="panel-label">Nominal</label>
+                                            <input type="number" min="0" step="1000" wire:model="completionBukti.{{ $index }}.nominal" class="panel-input">
+                                        </div>
+                                        <div class="sm:col-span-2">
+                                            <label class="panel-label">Keterangan</label>
+                                            <textarea wire:model="completionBukti.{{ $index }}.keterangan" rows="2" class="panel-input"></textarea>
+                                        </div>
+                                        <div class="sm:col-span-2">
+                                            <label class="panel-label">Foto Bukti</label>
+                                            <x-panel.file-camera :model="'completionBuktiUploads.'.$index" accept=".jpg,.jpeg,.png,.webp" hint="JPG/PNG/WebP, maks. 10 MB." />
+                                            @if (! empty($row['foto_bukti']))
+                                                <a href="{{ \App\Support\PanelFiles::url($row['foto_bukti']) }}" target="_blank" class="mt-1 inline-block text-xs font-semibold text-brand-700">Lihat foto tersimpan</a>
+                                            @endif
+                                        </div>
+                                        <div class="sm:col-span-2">
+                                            <button type="button" wire:click="removeCompletionBukti({{ $index }})" class="text-xs font-semibold text-rose-700 hover:text-rose-800">Hapus bukti ini</button>
+                                        </div>
+                                    </div>
+                                @empty
+                                    <p class="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-xs text-slate-400">Belum ada bukti realisasi.</p>
+                                @endforelse
+                            </div>
+                        </div>
+                    @endif
                 </div>
 
                 <div class="mt-6 flex justify-end gap-2">
                     <button type="button" wire:click="cancelUpload" class="panel-btn-secondary">Batal</button>
-                    <button type="button" wire:click="saveUpload" class="panel-btn-primary" wire:loading.attr="disabled">Unggah</button>
+                    <button type="button" wire:click="saveUpload" class="panel-btn-primary" wire:loading.attr="disabled">{{ $uploadKind === 'visit' ? 'Selesaikan Surat' : 'Unggah' }}</button>
                 </div>
             </div>
         </div>
@@ -248,7 +301,10 @@
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <h3 class="text-lg font-bold text-slate-900">Detail {{ $meta['label'] }}</h3>
-                        <p class="mt-1 text-sm text-slate-500">{{ $detail->registration_number }}</p>
+                        <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
+                            {{ $detail->registration_number }}
+                            <span class="panel-badge {{ $detail->status === 'selesai' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-amber-50 text-amber-700 ring-1 ring-amber-200' }}">{{ $detail->status === 'selesai' ? 'Selesai' : 'Berlangsung' }}</span>
+                        </p>
                     </div>
                     <button type="button" wire:click="closeDetail" class="text-slate-400 hover:text-slate-700">✕</button>
                 </div>
