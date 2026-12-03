@@ -5,7 +5,6 @@ namespace App\Livewire\Panel;
 use App\Models\AttendanceMachine;
 use App\Models\AttendanceMachineLog;
 use App\Models\Employee;
-use App\Models\EmployeeAttendanceRecord;
 use App\Services\AttendanceService;
 use App\Support\PanelContext;
 use Illuminate\Support\Collection;
@@ -92,59 +91,6 @@ class MachineLogs extends Component
     public function closeDetail(): void
     {
         $this->reset(['showDetail', 'detailId']);
-    }
-
-    public function autoProcessToday(): void
-    {
-        $count = 0;
-
-        AttendanceMachineLog::query()
-            ->with('machine:id,name,master_office_location_id')
-            ->whereDate('timestamp', today())
-            ->chunkById(300, function ($logs) use (&$count): void {
-                foreach ($logs as $log) {
-                    if ($this->processLog($log)) {
-                        $count++;
-                    }
-                }
-            });
-
-        \Illuminate\Support\Facades\Cache::forget('attendance_panel_stats_'.now()->toDateString());
-        session()->flash('success', $count.' log hari ini diproses ke tabel kehadiran.');
-        $this->resetPage();
-    }
-
-    public function processRecord(int $id): void
-    {
-        $log = AttendanceMachineLog::query()->with('machine:id,name,master_office_location_id')->find($id);
-        abort_unless($log, 404);
-
-        $this->processLog($log);
-        \Illuminate\Support\Facades\Cache::forget('attendance_panel_stats_'.now()->toDateString());
-        session()->flash('success', 'Log berhasil diproses ke tabel kehadiran.');
-    }
-
-    public function processSelected(): void
-    {
-        if ($this->selected === []) {
-            return;
-        }
-
-        $count = 0;
-
-        AttendanceMachineLog::query()
-            ->with('machine:id,name,master_office_location_id')
-            ->whereIn('id', $this->selected)
-            ->get()
-            ->each(function (AttendanceMachineLog $log) use (&$count): void {
-                if ($this->processLog($log)) {
-                    $count++;
-                }
-            });
-
-        $this->selected = [];
-        \Illuminate\Support\Facades\Cache::forget('attendance_panel_stats_'.now()->toDateString());
-        session()->flash('success', $count.' log terpilih diproses ke tabel kehadiran.');
     }
 
     public function openCleanup(): void
@@ -349,7 +295,6 @@ class MachineLogs extends Component
                 ? AttendanceMachineLog::withTrashed()->with(['machine.officeLocation', 'employee'])->find($this->detailId)
                 : null,
             'canDelete' => $this->canDelete(),
-            'canProcess' => PanelContext::allows(Auth::user(), 'create_employee_attendance_record'),
         ]);
     }
 
@@ -380,36 +325,6 @@ class MachineLogs extends Component
             })
             ->when($this->dateFrom !== '', fn ($query) => $query->whereDate('timestamp', '>=', $this->dateFrom))
             ->when($this->dateTo !== '', fn ($query) => $query->whereDate('timestamp', '<=', $this->dateTo));
-    }
-
-    private function processLog(AttendanceMachineLog $log): bool
-    {
-        $employee = Employee::query()->where('pin', $log->pin)->first();
-        $state = match ((string) $log->type) {
-            '0' => 'check_in',
-            '1' => 'check_out',
-            '2' => 'break_out',
-            '3' => 'break_in',
-            '4' => 'ot_in',
-            '5' => 'ot_out',
-            default => 'check_in',
-        };
-
-        EmployeeAttendanceRecord::updateOrCreate(
-            [
-                'pin' => $log->pin,
-                'attendance_time' => $log->timestamp->toDateTimeString(),
-                'state' => $state,
-            ],
-            [
-                'employee_name' => $employee ? $employee->name : 'Unknown (PIN: '.$log->pin.')',
-                'attendance_status' => 'on_time',
-                'device' => $log->machine?->name,
-                'office_location_id' => $log->machine?->master_office_location_id,
-            ],
-        );
-
-        return true;
     }
 
     private function exportQuery($query, string $filename)

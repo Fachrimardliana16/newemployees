@@ -2,12 +2,9 @@
     <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
             <h1 class="text-2xl font-bold tracking-tight text-slate-900">Log Mesin Presensi</h1>
-            <p class="mt-1 text-sm text-slate-500">Data absensi mentah dari mesin fingerprint/ADMS, siap diproses ke kehadiran.</p>
+            <p class="mt-1 text-sm text-slate-500">Data absensi mentah dari mesin fingerprint/ADMS. Log yang sah otomatis tersinkron ke kehadiran saat diterima, tanpa proses manual.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            @if ($canProcess)
-                <button type="button" wire:click="autoProcessToday" wire:confirm="Proses semua log hari ini ke tabel kehadiran?" class="panel-btn-primary">Auto-Proses Hari Ini</button>
-            @endif
             <button type="button" wire:click="detectDuplicates" class="panel-btn-secondary">Deteksi Duplikat</button>
             <button type="button" wire:click="openReport" class="panel-btn-secondary">Cetak Laporan</button>
             @if ($canDelete)
@@ -81,9 +78,6 @@
     @if (count($selected) > 0)
         <div class="flex flex-wrap items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm">
             <span class="font-semibold text-brand-800">{{ count($selected) }} log dipilih</span>
-            @if ($canProcess)
-                <button type="button" wire:click="processSelected" wire:confirm="Proses log terpilih ke tabel kehadiran?" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white">Proses ke kehadiran</button>
-            @endif
             <button type="button" wire:click="markSelectedDuplicates" class="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white">Tandai duplikat</button>
             <button type="button" wire:click="exportSelected" class="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white">Export Excel</button>
             @if ($canDelete)
@@ -157,9 +151,6 @@
                             <td class="px-5 py-3 text-right" data-label="Aksi">
                                 <div class="inline-flex flex-wrap justify-end gap-1">
                                     <button type="button" wire:click="openDetail({{ $log->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Lihat</button>
-                                    @if ($canProcess && ! $isTrashed)
-                                        <button type="button" wire:click="processRecord({{ $log->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Proses</button>
-                                    @endif
                                     @if ($canDelete)
                                         @if ($isTrashed)
                                             <button type="button" wire:click="restoreRecord({{ $log->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Pulihkan</button>
@@ -276,7 +267,7 @@
                     </div>
                     <div class="flex justify-end gap-2 pt-2 sm:col-span-2">
                         <button type="button" wire:click="closeReport" class="panel-btn-secondary">Batal</button>
-                        <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled">Proses</button>
+                        <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled">Cetak / Export</button>
                     </div>
                 </form>
             </div>
