@@ -114,6 +114,35 @@ class Index extends Component
     /** @var array<int, int|string> */
     public array $selected = [];
 
+    public bool $showApply = false;
+    public ?int $applyId = null;
+    /** @var array<string, mixed> */
+    public array $applyForm = [];
+    /** @var array<string, mixed> */
+    public array $applyUploads = [];
+
+    public bool $showRenew = false;
+    public ?int $renewId = null;
+    /** @var array<string, mixed> */
+    public array $renewForm = [];
+    /** @var array<string, mixed> */
+    public array $renewUploads = [];
+
+    public bool $showRejectPromotion = false;
+    public ?int $rejectPromotionId = null;
+    public string $rejectionNote = '';
+
+    public bool $showDetail = false;
+    public ?int $detailId = null;
+    /** @var array<string, mixed> */
+    public array $detailFields = [];
+
+    /** @var array<string, string> */
+    public array $filterValues = [];
+    public string $dateFrom = '';
+    public string $dateTo = '';
+    public string $trashedFilter = '';
+
     public function mount(string $module): void
     {
         $this->module = $module;
@@ -147,9 +176,29 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function updatedFilterValues(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedDateFrom(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedDateTo(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedTrashedFilter(): void
+    {
+        $this->resetPage();
+    }
+
     public function resetFilters(): void
     {
-        $this->reset('search', 'interviewTab', 'interviewResultFilter', 'appliedTab');
+        $this->reset('search', 'interviewTab', 'interviewResultFilter', 'appliedTab', 'filterValues', 'dateFrom', 'dateTo', 'trashedFilter');
         $this->resetPage();
     }
 
@@ -253,7 +302,6 @@ class Index extends Component
         $this->abortIfReadOnly();
 
         $record = $this->findRecord($id);
-        $this->abortIfApplied($record);
 
         $this->editingId = $id;
         $this->uploads = [];
@@ -349,12 +397,9 @@ class Index extends Component
         /** @var class-string<Model> $model */
         $model = $meta['model'];
         $record = null;
-        $wasApplied = false;
 
         if ($this->editingId !== null) {
             $record = $this->findRecord($this->editingId);
-            $this->abortIfApplied($record);
-            $wasApplied = (bool) $record->is_applied;
             $oldFiles = $this->filePathsFor($record, $meta);
 
             $record->update($values);
@@ -392,7 +437,6 @@ class Index extends Component
         if (
             $record
             && in_array($this->module, self::APPLY_MODULES, true)
-            && ! $wasApplied
             && (bool) $record->is_applied
         ) {
             try {
@@ -506,8 +550,6 @@ class Index extends Component
         $this->authorizeModule('delete');
         $this->abortIfReadOnly();
 
-        $record = $this->findRecord($id);
-        $this->abortIfApplied($record);
         $this->deletingId = $id;
     }
 
@@ -524,7 +566,6 @@ class Index extends Component
         abort_unless($this->deletingId !== null, 404);
 
         $record = $this->findRecord($this->deletingId);
-        $this->abortIfApplied($record);
         $meta = $this->meta();
         $label = $meta['label'];
         $files = $this->filePathsFor($record, $meta);
@@ -575,6 +616,332 @@ class Index extends Component
         $this->resetPage();
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function applyConfig(): ?array
+    {
+        return match ($this->module) {
+            'pengangkatan' => ['number' => 'decision_letter_number', 'number_label' => 'Nomor SK Realisasi', 'date' => 'appointment_date', 'date_label' => 'Tanggal Realisasi', 'doc' => 'docs', 'doc_label' => 'Dokumen SK Realisasi', 'directory' => 'employee-appointments/realization'],
+            'mutasi' => ['number' => 'decision_letter_number', 'number_label' => 'Nomor SK Realisasi', 'date' => 'mutation_date', 'date_label' => 'Tanggal Realisasi', 'doc' => 'docs', 'doc_label' => 'Dokumen SK Realisasi', 'directory' => 'mutations/realization'],
+            'kgb' => ['number' => 'number_psi', 'number_label' => 'Nomor SK Realisasi', 'date' => 'date_periodic_salary_increase', 'date_label' => 'Tanggal Realisasi', 'doc' => 'docs_letter', 'doc_label' => 'Dokumen SK Realisasi', 'directory' => 'employee-kgb/realization'],
+            'kenaikan-golongan' => ['number' => 'decision_letter_number', 'number_label' => 'Nomor SK Realisasi', 'date' => 'promotion_date', 'date_label' => 'Tanggal Realisasi', 'doc' => 'doc_promotion', 'doc_label' => 'Dokumen SK Realisasi', 'directory' => 'employee-promotions/realization'],
+            'promosi-demosi' => ['number' => 'decision_letter_number', 'number_label' => 'Nomor SK Realisasi', 'date' => 'movement_date', 'date_label' => 'Tanggal Realisasi', 'doc' => 'doc_path', 'doc_label' => 'Dokumen SK Realisasi', 'directory' => 'career-movements/realization'],
+            'pensiun' => ['number' => null, 'number_label' => null, 'date' => 'retirement_date', 'date_label' => 'Tanggal Efektif Pensiun', 'doc' => 'realization_docs', 'doc_label' => 'Dokumen Realisasi', 'directory' => 'retirement-docs/realization'],
+            default => null,
+        };
+    }
+
+    public function openApply(int $id): void
+    {
+        $this->authorizeModule('update');
+        $this->abortIfReadOnly();
+
+        $config = $this->applyConfig();
+        abort_unless($config, 404);
+
+        $record = $this->findRecord($id);
+
+        $this->applyId = $id;
+        $this->applyForm = [
+            'number' => $config['number'] ? (string) ($record->getAttribute($config['number']) ?? '') : '',
+            'date' => $this->module === 'pensiun' && $record->retirement_date
+                ? $record->retirement_date->format('Y-m-d')
+                : now()->toDateString(),
+            'notes' => '',
+        ];
+        $this->applyUploads = [];
+        $this->resetValidation();
+        $this->showApply = true;
+    }
+
+    public function saveApply(): void
+    {
+        $this->authorizeModule('update');
+        $this->abortIfReadOnly();
+        abort_unless($this->applyId !== null, 404);
+
+        $config = $this->applyConfig();
+        abort_unless($config, 404);
+
+        $rules = [
+            'applyForm.date' => ['required', 'date'],
+            'applyForm.notes' => ['nullable', 'string'],
+            'applyUploads.'.$config['doc'] => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+        ];
+
+        if ($config['number']) {
+            $rules['applyForm.number'] = ['required', 'string', 'max:255'];
+        }
+
+        $this->validate($rules);
+
+        $record = $this->findRecord($this->applyId);
+
+        if ((bool) $record->is_applied) {
+            $this->closeApply();
+            session()->flash('error', 'Data ini sudah direalisasikan.');
+
+            return;
+        }
+
+        $path = $this->applyUploads[$config['doc']]->store($config['directory'], 'local');
+        $values = [
+            $config['doc'] => $path,
+            'is_applied' => true,
+        ];
+
+        if ($config['number']) {
+            $values[$config['number']] = $this->applyForm['number'];
+        }
+
+        if ($config['date']) {
+            $values[$config['date']] = $this->applyForm['date'];
+        }
+
+        if ($this->module === 'kgb') {
+            $note = trim((string) ($this->applyForm['notes'] ?? ''));
+            $values['notes'] = trim(($record->notes ? $record->notes."\n" : '').'Direalisasikan pada '.$this->applyForm['date'].($note !== '' ? ' — '.$note : ''));
+        }
+
+        try {
+            \Illuminate\Support\Facades\DB::transaction(function () use ($record, $values): void {
+                $record->update($values);
+                app(EmployeeCareerService::class)->apply($this->module, $record);
+            });
+
+            $this->forgetStatsCache();
+            $this->closeApply();
+            session()->flash('success', $this->meta()['label'].' berhasil direalisasikan.');
+        } catch (\Throwable $exception) {
+            report($exception);
+            $this->closeApply();
+            session()->flash('error', 'Realisasi gagal: '.$exception->getMessage());
+        }
+    }
+
+    public function closeApply(): void
+    {
+        $this->reset(['showApply', 'applyId', 'applyForm', 'applyUploads']);
+        $this->resetValidation();
+    }
+
+    public function openRenew(int $id): void
+    {
+        abort_unless($this->module === 'kontrak', 404);
+        $this->authorizeModule('update');
+        $this->abortIfReadOnly();
+
+        $record = $this->findRecord($id);
+        $agreementName = (string) ($record->masterAgreement?->name ?? '');
+
+        abort_unless(
+            $record->is_active
+            && stripos($agreementName, 'PKWT') !== false
+            && stripos($agreementName, 'PKWTT') === false,
+            403,
+        );
+
+        $this->renewId = $id;
+        $this->renewForm = [
+            'new_start_date' => $record->agreement_date_end
+                ? $record->agreement_date_end->copy()->addDay()->toDateString()
+                : now()->toDateString(),
+            'new_duration' => 2,
+            'notes' => '',
+        ];
+        $this->renewUploads = [];
+        $this->resetValidation();
+        $this->showRenew = true;
+    }
+
+    public function saveRenew(): void
+    {
+        abort_unless($this->module === 'kontrak', 404);
+        $this->authorizeModule('update');
+        $this->abortIfReadOnly();
+        abort_unless($this->renewId !== null, 404);
+
+        $this->validate([
+            'renewForm.new_start_date' => ['required', 'date'],
+            'renewForm.new_duration' => ['required', 'integer', 'min:1', 'max:2'],
+            'renewForm.notes' => ['nullable', 'string'],
+            'renewUploads.docs' => ['required', 'file', 'mimes:pdf', 'max:10240'],
+        ]);
+
+        $record = $this->findRecord($this->renewId);
+        $start = \Illuminate\Support\Carbon::parse($this->renewForm['new_start_date']);
+        $duration = (int) $this->renewForm['new_duration'];
+        $end = $start->copy()->addYears($duration)->subDay();
+        $docs = $this->renewUploads['docs']->store('agreements', 'local');
+
+        \App\Models\EmployeeAgreement::query()->create([
+            'employees_id' => $record->employees_id,
+            'agreement_number' => 'KTR-'.strtoupper(uniqid()),
+            'name' => $record->name,
+            'agreement_id' => $record->agreement_id,
+            'place_birth' => $record->place_birth,
+            'date_birth' => $record->date_birth,
+            'marital_status' => $record->marital_status,
+            'gender' => $record->gender,
+            'address' => $record->address,
+            'phone_number' => $record->phone_number,
+            'email' => $record->email,
+            'employee_position_id' => $record->employee_position_id,
+            'employment_status_id' => $record->employment_status_id,
+            'basic_salary_id' => $record->basic_salary_id,
+            'employee_education_id' => $record->employee_education_id,
+            'departments_id' => $record->departments_id,
+            'sub_department_id' => $record->sub_department_id,
+            'agreement_date_start' => $start,
+            'agreement_date_end' => $end,
+            'docs' => $docs,
+            'is_active' => true,
+            'users_id' => Auth::id() ?? 0,
+        ]);
+
+        $record->update(['is_active' => false]);
+        $this->forgetStatsCache();
+        $this->closeRenew();
+        session()->flash('success', 'Kontrak berhasil diperpanjang.');
+    }
+
+    public function closeRenew(): void
+    {
+        $this->reset(['showRenew', 'renewId', 'renewForm', 'renewUploads']);
+        $this->resetValidation();
+    }
+
+    public function approvePromotion(int $id): void
+    {
+        abort_unless($this->module === 'kenaikan-golongan', 404);
+        $this->authorizeModule('update');
+
+        $record = $this->findRecord($id);
+
+        if ($record->status !== 'submitted') {
+            session()->flash('error', 'Hanya pengajuan berstatus Diajukan yang bisa disetujui.');
+
+            return;
+        }
+
+        $record->update([
+            'status' => 'approved',
+            'approved_by' => Auth::id(),
+            'approved_at' => now(),
+        ]);
+
+        $this->forgetStatsCache();
+        session()->flash('success', 'Kenaikan golongan disetujui.');
+    }
+
+    public function openRejectPromotion(int $id): void
+    {
+        abort_unless($this->module === 'kenaikan-golongan', 404);
+        $this->authorizeModule('update');
+
+        $this->rejectPromotionId = $id;
+        $this->rejectionNote = '';
+        $this->resetValidation();
+        $this->showRejectPromotion = true;
+    }
+
+    public function saveRejectPromotion(): void
+    {
+        abort_unless($this->module === 'kenaikan-golongan', 404);
+        $this->authorizeModule('update');
+        abort_unless($this->rejectPromotionId !== null, 404);
+
+        $this->validate(['rejectionNote' => ['required', 'string', 'max:1000']]);
+
+        $record = $this->findRecord($this->rejectPromotionId);
+        $record->update([
+            'status' => 'rejected',
+            'rejection_note' => $this->rejectionNote,
+            'approved_by' => null,
+            'approved_at' => null,
+        ]);
+
+        $this->forgetStatsCache();
+        $this->closeRejectPromotion();
+        session()->flash('success', 'Kenaikan golongan ditolak.');
+    }
+
+    public function closeRejectPromotion(): void
+    {
+        $this->reset(['showRejectPromotion', 'rejectPromotionId', 'rejectionNote']);
+        $this->resetValidation();
+    }
+
+    public function openDetail(int $id): void
+    {
+        $this->authorizeModule('view_any');
+
+        $record = $this->findRecord($id);
+        $fields = [];
+
+        foreach ($this->meta()['fields'] as $field) {
+            $value = $record->getAttribute($field['name']);
+
+            if ($field['type'] === 'file') {
+                $value = $value ? basename((string) $value) : null;
+            } elseif ($field['type'] === 'employee') {
+                $value = $record->employee?->name ?? $value;
+            } elseif ($field['type'] === 'select') {
+                $options = is_callable($field['options'] ?? null) ? ($field['options'])() : ($field['options'] ?? []);
+                $value = $value !== null && $value !== '' && array_key_exists($value, $options) ? $options[$value] : $value;
+            } elseif ($field['type'] === 'date' && $value) {
+                $value = \Illuminate\Support\Carbon::parse($value)->translatedFormat('d M Y');
+            } elseif ($field['type'] === 'toggle') {
+                $value = $value ? 'Ya' : 'Tidak';
+            }
+
+            $fields[$field['label']] = $value;
+        }
+
+        $this->detailId = $id;
+        $this->detailFields = $fields;
+        $this->showDetail = true;
+    }
+
+    public function closeDetail(): void
+    {
+        $this->reset(['showDetail', 'detailId', 'detailFields']);
+    }
+
+    private function supportsTrashed(): bool
+    {
+        return in_array(
+            \Illuminate\Database\Eloquent\SoftDeletes::class,
+            class_uses_recursive($this->meta()['model']),
+            true,
+        );
+    }
+
+    public function restoreRecord(int $id): void
+    {
+        $this->authorizeModule('delete');
+        $this->abortIfReadOnly();
+
+        $record = $this->findRecord($id);
+        $record->restore();
+
+        $this->forgetStatsCache();
+        session()->flash('success', 'Data berhasil dipulihkan.');
+    }
+
+    public function forceDeleteRecord(int $id): void
+    {
+        $this->authorizeModule('delete');
+        $this->abortIfReadOnly();
+
+        $record = $this->findRecord($id);
+        $record->forceDelete();
+
+        $this->forgetStatsCache();
+        session()->flash('success', 'Data berhasil dihapus permanen.');
+    }
+
     public function openInterviewView(int $id): void
     {
         $this->authorizeModule('view_any');
@@ -617,7 +984,6 @@ class Index extends Component
         ]);
 
         $record = $this->findRecord($this->interviewResultId);
-        $this->abortIfApplied($record);
 
         $record->update([
             'result' => $this->interviewResultForm['result'],
@@ -650,7 +1016,6 @@ class Index extends Component
         $records = $model::query()->whereIn('id', $this->selected)->get();
 
         foreach ($records as $record) {
-            $this->abortIfApplied($record);
             $record->delete();
         }
 
@@ -702,6 +1067,9 @@ class Index extends Component
                         ['label' => 'Aktif', 'value' => $model::query()->where('is_active', true)->count(), 'hint' => 'Kontrak aktif', 'icon' => 'check'],
                         ['label' => 'Akan Berakhir', 'value' => $model::query()->where('is_active', true)->whereDate('agreement_date_end', '>=', now())->whereDate('agreement_date_end', '<=', now()->addDays(30))->count(), 'hint' => '≤ 30 hari', 'icon' => 'clock'],
                         ['label' => 'Kadaluarsa', 'value' => $model::query()->whereDate('agreement_date_end', '<', now())->count(), 'hint' => 'Sudah lewat', 'icon' => 'x'],
+                        ['label' => 'Kontrak Baru', 'value' => $model::query()->whereMonth('created_at', now()->month)->whereYear('created_at', now()->year)->count(), 'hint' => 'Bulan ini', 'icon' => 'document'],
+                        ['label' => 'PKWT', 'value' => $model::query()->whereHas('masterAgreement', fn ($query) => $query->where('name', 'like', '%PKWT%')->where('name', 'not like', '%PKWTT%'))->count(), 'hint' => 'Waktu tertentu', 'icon' => 'folder'],
+                        ['label' => 'PKWTT', 'value' => $model::query()->whereHas('masterAgreement', fn ($query) => $query->where(fn ($query) => $query->where('name', 'like', '%PKWTT%')->orWhere('name', 'like', '%Tetap%')))->count(), 'hint' => 'Waktu tidak tertentu', 'icon' => 'folder'],
                     ];
                 }
 
@@ -720,6 +1088,40 @@ class Index extends Component
     private function forgetStatsCache(): void
     {
         \Illuminate\Support\Facades\Cache::forget('staff_crud_stats_'.$this->module);
+    }
+
+    public function bulkRestoreRecords(): void
+    {
+        $this->authorizeModule('delete');
+        $this->abortIfReadOnly();
+
+        if ($this->selected === [] || ! $this->supportsTrashed()) {
+            return;
+        }
+
+        $model = $this->meta()['model'];
+        $model::withTrashed()->whereIn('id', $this->selected)->restore();
+
+        $this->selected = [];
+        $this->forgetStatsCache();
+        session()->flash('success', 'Data terpilih berhasil dipulihkan.');
+    }
+
+    public function bulkForceDeleteRecords(): void
+    {
+        $this->authorizeModule('delete');
+        $this->abortIfReadOnly();
+
+        if ($this->selected === [] || ! $this->supportsTrashed()) {
+            return;
+        }
+
+        $model = $this->meta()['model'];
+        $model::withTrashed()->whereIn('id', $this->selected)->forceDelete();
+
+        $this->selected = [];
+        $this->forgetStatsCache();
+        session()->flash('success', 'Data terpilih berhasil dihapus permanen.');
     }
 
     private function hasModulePermission(string $action): bool
@@ -827,6 +1229,8 @@ class Index extends Component
             'viewInterviewFields' => $this->interviewViewFields($viewInterview),
             'moduleStats' => $moduleStats,
             'hasAppliedTab' => $hasAppliedTab,
+            'applyConfig' => $this->applyConfig(),
+            'supportsTrashed' => $this->supportsTrashed(),
         ]);
     }
 
@@ -905,6 +1309,26 @@ class Index extends Component
                 ->when($this->appliedTab === 'applied', fn (Builder $query) => $query->where('is_applied', true));
         }
 
+        if ($this->supportsTrashed()) {
+            $query
+                ->when($this->trashedFilter === 'only', fn (Builder $query) => $query->onlyTrashed())
+                ->when($this->trashedFilter === 'with', fn (Builder $query) => $query->withTrashed());
+        }
+
+        foreach ($meta['filters'] ?? [] as $field => $filter) {
+            $value = $this->filterValues[$field] ?? '';
+
+            if ($value !== '') {
+                $query->where($field, $value);
+            }
+        }
+
+        if (! empty($meta['filter_date'])) {
+            $query
+                ->when($this->dateFrom !== '', fn (Builder $query) => $query->whereDate($meta['filter_date'], '>=', $this->dateFrom))
+                ->when($this->dateTo !== '', fn (Builder $query) => $query->whereDate($meta['filter_date'], '<=', $this->dateTo));
+        }
+
         return $query
             ->when($this->search !== '', function (Builder $query) use ($meta): void {
                 $term = '%'.$this->search.'%';
@@ -929,7 +1353,13 @@ class Index extends Component
 
     private function findRecord(int $id): Model
     {
-        $record = $this->baseQuery()->find($id);
+        $query = $this->baseQuery();
+
+        if ($this->supportsTrashed()) {
+            $query->withTrashed();
+        }
+
+        $record = $query->find($id);
 
         abort_unless($record, 404);
 

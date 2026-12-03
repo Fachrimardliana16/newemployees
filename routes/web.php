@@ -602,6 +602,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/kgb-schedule-report', [ReportController::class, 'kgbSchedule'])->name('report.kgb-schedule');
     Route::get('/promotion-schedule-report', [ReportController::class, 'promotionSchedule'])->name('report.promotion-schedule');
     Route::get('/contract-schedule-report', [ReportController::class, 'contractSchedule'])->name('report.contract-schedule');
+    Route::get('/employee-agreement-report', [ReportController::class, 'employeeAgreementReport'])->name('report.employee-agreement');
 
     Route::get('/attendance-logs-report-pdf', function (Request $request) {
         $user = auth()->user();

@@ -218,4 +218,46 @@ class ReportController extends Controller
 
         return $pdf->stream('Jadwal_Habis_Kontrak_'.$year.'.pdf');
     }
+
+    public function employeeAgreementReport(Request $request)
+    {
+        $this->authorizeReportAccess();
+
+        $agreements = EmployeeAgreement::with([
+            'masterAgreement',
+            'employeePosition',
+            'employmentStatus',
+            'education',
+            'basicSalaryGrade',
+            'department',
+            'subDepartment',
+        ])->get();
+
+        $matches = fn ($agreement, array $needles): bool => $agreement->masterAgreement
+            && collect($needles)->contains(fn (string $needle): bool => stripos((string) $agreement->masterAgreement->name, $needle) !== false);
+
+        $contractStats = [
+            'PKWT' => $agreements->filter(fn ($agreement): bool => $matches($agreement, ['PKWT', 'Kontrak', 'Waktu Tertentu']))->count(),
+            'PKWTT' => $agreements->filter(fn ($agreement): bool => $matches($agreement, ['PKWTT', 'Tetap', 'Waktu Tidak Tertentu']))->count(),
+        ];
+
+        $positionStats = [
+            'staff' => $agreements->filter(fn ($agreement): bool => in_array($agreement->employeePosition?->name, ['Staff', 'Staf'], true))->count(),
+            'kepala_sub_bagian' => $agreements->filter(fn ($agreement): bool => stripos((string) $agreement->employeePosition?->name, 'Kepala Sub') !== false)->count(),
+            'kepala_bagian' => $agreements->filter(fn ($agreement): bool => stripos((string) $agreement->employeePosition?->name, 'Kepala Bagian') !== false)->count(),
+            'direksi' => $agreements->filter(fn ($agreement): bool => stripos((string) $agreement->employeePosition?->name, 'Direktur') !== false)->count(),
+        ];
+
+        $pdf = Pdf::loadView('reports.employee-agreement-report', [
+            'data' => [
+                'agreements' => $agreements,
+                'contract_stats' => $contractStats,
+                'position_stats' => $positionStats,
+                'total_agreements' => $agreements->count(),
+            ],
+            'generated_at' => now()->setTimezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
+        ])->setPaper('a4', 'landscape');
+
+        return $pdf->stream('Report_Kontrak_Pegawai_'.now()->format('Y-m-d_H-i-s').'.pdf');
+    }
 }

@@ -4,9 +4,14 @@
             <h1 class="text-2xl font-bold tracking-tight text-slate-900">{{ $meta['title'] }}</h1>
             <p class="mt-1 text-sm text-slate-500">{{ $meta['description'] }}</p>
         </div>
-        @if ($canCreate)
-            <button type="button" wire:click="openCreate" class="panel-btn-primary">+ Tambah {{ $meta['label'] }}</button>
-        @endif
+        <div class="flex flex-wrap items-center gap-2">
+            @if ($canCreate)
+                <button type="button" wire:click="openCreate" class="panel-btn-primary">+ Tambah {{ $meta['label'] }}</button>
+            @endif
+            @foreach ($meta['reports'] ?? [] as $report)
+                <a href="{{ route($report['route'], $report['params'] ?? []) }}" target="_blank" class="panel-btn-secondary">{{ $report['label'] }}</a>
+            @endforeach
+        </div>
     </div>
 
     @php($statsCards = ! empty($interviewStats) ? $interviewStats : $moduleStats)
@@ -58,7 +63,7 @@
     @endif
 
     <x-panel.filter
-        :active="filled($search) + filled($interviewResultFilter)"
+        :active="filled($search) + filled($interviewResultFilter) + count(array_filter($filterValues)) + filled($dateFrom) + filled($dateTo) + filled($trashedFilter)"
         :summary="'Menampilkan '.$items->count().' dari '.$items->total().' data'"
     >
         <div class="grid gap-3 sm:grid-cols-2">
@@ -82,6 +87,41 @@
                     </select>
                 </div>
             @endif
+
+            @foreach ($meta['filters'] ?? [] as $filterField => $filter)
+                <div>
+                    <label class="panel-label" for="filter-{{ $filterField }}">{{ $filter['label'] }}</label>
+                    <select id="filter-{{ $filterField }}" wire:model.live="filterValues.{{ $filterField }}" class="panel-input">
+                        <option value="">Semua</option>
+                        @php($filterOptions = is_callable($filter['options'] ?? null) ? ($filter['options'])() : ($filter['options'] ?? []))
+                        @foreach ($filterOptions as $optionValue => $optionLabel)
+                            <option value="{{ $optionValue }}">{{ $optionLabel }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            @endforeach
+
+            @if (! empty($meta['filter_date']))
+                <div>
+                    <label class="panel-label" for="filter-date-from">Dari Tanggal</label>
+                    <input id="filter-date-from" type="date" wire:model.live="dateFrom" class="panel-input">
+                </div>
+                <div>
+                    <label class="panel-label" for="filter-date-to">Sampai Tanggal</label>
+                    <input id="filter-date-to" type="date" wire:model.live="dateTo" class="panel-input">
+                </div>
+            @endif
+
+            @if ($supportsTrashed)
+                <div>
+                    <label class="panel-label" for="filter-trashed">Data Terhapus</label>
+                    <select id="filter-trashed" wire:model.live="trashedFilter" class="panel-input">
+                        <option value="">Tidak termasuk</option>
+                        <option value="with">Termasuk terhapus</option>
+                        <option value="only">Hanya terhapus</option>
+                    </select>
+                </div>
+            @endif
         </div>
         <div class="mt-3 flex flex-wrap items-center gap-3 text-sm">
             <button type="button" wire:click="resetFilters" class="font-semibold text-brand-700 hover:text-brand-800">Reset</button>
@@ -91,8 +131,16 @@
     @if (count($selected) > 0)
         <div class="flex flex-wrap items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm">
             <span class="font-semibold text-brand-800">{{ count($selected) }} data dipilih</span>
-            @if ($canDelete)
+            @if ($canDelete && $trashedFilter !== 'only')
                 <button type="button" wire:click="bulkDelete" wire:confirm="Hapus data terpilih?" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white">Hapus terpilih</button>
+            @endif
+            @if ($supportsTrashed && $canDelete)
+                @if ($trashedFilter !== '')
+                    <button type="button" wire:click="bulkRestoreRecords" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white">Pulihkan terpilih</button>
+                @endif
+                @if ($trashedFilter === 'only' || $trashedFilter === 'with')
+                    <button type="button" wire:click="bulkForceDeleteRecords" wire:confirm="Hapus permanen data terpilih?" class="rounded-lg bg-slate-700 px-3 py-1.5 text-xs font-semibold text-white">Hapus permanen terpilih</button>
+                @endif
             @endif
         </div>
     @endif
@@ -112,7 +160,8 @@
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($items as $row)
                         @php($recordId = $row->getKey())
-                        <tr wire:key="{{ $meta['label'] }}-{{ $recordId }}" class="hover:bg-slate-50/70">
+                        @php($isTrashed = method_exists($row, 'trashed') && $row->trashed())
+                    <tr wire:key="{{ $meta['label'] }}-{{ $recordId }}" class="hover:bg-slate-50/70">
                             <td class="px-4 py-3">
                                 <input type="checkbox" wire:model.live="selected" value="{{ $recordId }}" class="h-4 w-4 rounded border-slate-300 text-brand-700 focus:ring-brand-500">
                             </td>
@@ -150,18 +199,36 @@
                                         @if (($row->status ?? null) === 'completed')
                                             <a href="{{ route('job-applications.print-interview-result', $row->job_application_id) }}" target="_blank" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Cetak</a>
                                         @endif
+                                    @else
+                                        <button type="button" wire:click="openDetail({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Lihat</button>
                                     @endif
 
-                                    @if ($canApply && ! (bool) ($row->is_applied ?? false))
-                                        <button type="button" wire:click="apply({{ $recordId }})" wire:confirm="Terapkan data ini ke profil pegawai?" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">
-                                            Terapkan
-                                        </button>
-                                    @endif
-                                    @if ($canUpdate && ! (bool) ($row->is_applied ?? false))
-                                        <button type="button" wire:click="openEdit({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">Edit</button>
-                                    @endif
-                                    @if ($canDelete && ! (bool) ($row->is_applied ?? false))
-                                        <button type="button" wire:click="confirmDelete({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                                    @if ($isTrashed)
+                                        @if ($canDelete)
+                                            <button type="button" wire:click="restoreRecord({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Pulihkan</button>
+                                            <button type="button" wire:click="forceDeleteRecord({{ $recordId }})" wire:confirm="Hapus permanen data ini?" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus Permanen</button>
+                                        @endif
+                                    @else
+                                        @if ($module === 'kontrak' && $canUpdate && $row->is_active && $row->masterAgreement && stripos((string) $row->masterAgreement->name, 'PKWT') !== false && stripos((string) $row->masterAgreement->name, 'PKWTT') === false)
+                                            <button type="button" wire:click="openRenew({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-50">Perpanjang</button>
+                                        @endif
+
+                                        @if ($module === 'kenaikan-golongan' && $canUpdate && ($row->status ?? null) === 'submitted')
+                                            <button type="button" wire:click="approvePromotion({{ $recordId }})" wire:confirm="Setujui kenaikan golongan ini?" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Setujui</button>
+                                            <button type="button" wire:click="openRejectPromotion({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Tolak</button>
+                                        @endif
+
+                                        @if ($canApply && ! (bool) ($row->is_applied ?? false))
+                                            <button type="button" wire:click="openApply({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">
+                                                Realisasi
+                                            </button>
+                                        @endif
+                                        @if ($canUpdate)
+                                            <button type="button" wire:click="openEdit({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">Edit</button>
+                                        @endif
+                                        @if ($canDelete)
+                                            <button type="button" wire:click="confirmDelete({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                                        @endif
                                     @endif
                                 </div>
                             </td>
@@ -291,6 +358,116 @@
                 </dl>
                 <div class="mt-6 flex justify-end">
                     <button type="button" wire:click="closeInterviewView" class="panel-btn-secondary">Tutup</button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($showApply && $applyConfig)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+            <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+                <h3 class="text-lg font-bold text-slate-900">Realisasi {{ $meta['label'] }}</h3>
+                <form wire:submit="saveApply" class="mt-4 space-y-4">
+                    @if ($applyConfig['number'])
+                        <div>
+                            <label class="panel-label">{{ $applyConfig['number_label'] }}</label>
+                            <input type="text" wire:model="applyForm.number" class="panel-input">
+                            @error('applyForm.number') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                        </div>
+                    @endif
+                    <div>
+                        <label class="panel-label">{{ $applyConfig['date_label'] }}</label>
+                        <input type="date" wire:model="applyForm.date" class="panel-input">
+                        @error('applyForm.date') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    @if ($module === 'kgb')
+                        <div>
+                            <label class="panel-label">Keterangan Tambahan</label>
+                            <textarea wire:model="applyForm.notes" rows="2" class="panel-input"></textarea>
+                        </div>
+                    @endif
+                    <div>
+                        <label class="panel-label">{{ $applyConfig['doc_label'] }}</label>
+                        <input type="file" wire:model="applyUploads.{{ $applyConfig['doc'] }}" accept=".pdf,.jpg,.jpeg,.png" class="panel-input file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-brand-700">
+                        <p class="mt-1 text-xs text-slate-400">PDF/JPG/PNG, maks. 10 MB.</p>
+                        @error('applyUploads.'.$applyConfig['doc']) <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" wire:click="closeApply" class="panel-btn-secondary">Batal</button>
+                        <button type="submit" class="panel-btn-primary">Simpan Realisasi</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    @if ($showRenew)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+            <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+                <h3 class="text-lg font-bold text-slate-900">Perpanjang Kontrak</h3>
+                <p class="mt-1 text-sm text-slate-500">Kontrak baru dibuat dan kontrak lama dinonaktifkan.</p>
+                <form wire:submit="saveRenew" class="mt-4 space-y-4">
+                    <div>
+                        <label class="panel-label">Tanggal Mulai Kontrak Baru</label>
+                        <input type="date" wire:model="renewForm.new_start_date" class="panel-input">
+                        @error('renewForm.new_start_date') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="panel-label">Durasi Kontrak Baru (tahun)</label>
+                        <input type="number" min="1" max="2" wire:model="renewForm.new_duration" class="panel-input">
+                        @error('renewForm.new_duration') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="panel-label">Catatan Perpanjangan</label>
+                        <textarea wire:model="renewForm.notes" rows="2" class="panel-input"></textarea>
+                    </div>
+                    <div>
+                        <label class="panel-label">Dokumen Kontrak Baru (PDF)</label>
+                        <input type="file" wire:model="renewUploads.docs" accept=".pdf" class="panel-input file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-brand-700">
+                        @error('renewUploads.docs') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" wire:click="closeRenew" class="panel-btn-secondary">Batal</button>
+                        <button type="submit" class="panel-btn-primary">Perpanjang Kontrak</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    @if ($showRejectPromotion)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+            <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+                <h3 class="text-lg font-bold text-slate-900">Tolak Kenaikan Golongan</h3>
+                <form wire:submit="saveRejectPromotion" class="mt-4 space-y-4">
+                    <div>
+                        <label class="panel-label">Alasan Penolakan</label>
+                        <textarea wire:model="rejectionNote" rows="3" class="panel-input"></textarea>
+                        @error('rejectionNote') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" wire:click="closeRejectPromotion" class="panel-btn-secondary">Batal</button>
+                        <button type="submit" class="panel-btn-primary bg-rose-600 hover:bg-rose-700">Tolak</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    @if ($showDetail)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+            <div class="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+                <h3 class="text-lg font-bold text-slate-900">Detail {{ $meta['label'] }}</h3>
+                <dl class="mt-4 grid gap-4 sm:grid-cols-2">
+                    @foreach ($detailFields as $label => $value)
+                        <div class="{{ is_scalar($value) && mb_strlen((string) $value) > 80 ? 'sm:col-span-2' : '' }}">
+                            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">{{ $label }}</dt>
+                            <dd class="mt-1 whitespace-pre-line text-sm font-medium text-slate-900">{{ is_scalar($value) || $value === null ? (filled($value) ? $value : '—') : json_encode($value) }}</dd>
+                        </div>
+                    @endforeach
+                </dl>
+                <div class="mt-6 flex justify-end">
+                    <button type="button" wire:click="closeDetail" class="panel-btn-secondary">Tutup</button>
                 </div>
             </div>
         </div>
