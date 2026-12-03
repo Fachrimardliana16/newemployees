@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Panel\Letters;
 
+use App\Livewire\Concerns\HasPerPage;
+
 use App\Models\Employee;
 use App\Support\EmployeeResolver;
 use App\Support\LetterRegistry;
@@ -28,6 +30,7 @@ use Livewire\WithPagination;
 class Index extends Component
 {
     use WithFileUploads;
+    use HasPerPage;
     use WithPagination;
 
     public string $type = '';
@@ -109,7 +112,7 @@ class Index extends Component
             'employee' => $this->employee(),
             'items' => $this->listQuery()
                 ->orderByDesc('start_date')
-                ->paginate(15),
+                ->paginate($this->perPageCount()),
             'uploading' => $this->uploadingId !== null ? $this->findRecord($this->uploadingId) : null,
         ]);
     }

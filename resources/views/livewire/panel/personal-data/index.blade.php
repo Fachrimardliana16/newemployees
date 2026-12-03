@@ -20,6 +20,10 @@
             :active="filled($search) ? 1 : 0"
             :summary="'Menampilkan '.$items->count().' dari '.$items->total().' data'"
         >
+
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
             <div class="grid gap-3 sm:grid-cols-3">
                 <div class="sm:col-span-2">
                     <label class="panel-label" for="personal-search">Cari</label>
@@ -101,9 +105,9 @@
                                     @if ($module === 'pensiun' && in_array($row->approval_status, ['approved', 'rejected'], true))
                                         <span class="text-xs font-semibold text-slate-400">Terkunci</span>
                                     @else
-                                        <div class="inline-flex gap-1">
-                                            <button type="button" wire:click="openEdit({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">Edit</button>
-                                            <button type="button" wire:click="confirmDelete({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                                        <div class="flex items-center justify-end gap-1">
+                                            <x-panel.action-button icon="pencil" label="Edit data" tone="brand" wire:click="openEdit({{ $recordId }})" />
+                                            <x-panel.action-button icon="trash" label="Hapus data" tone="rose" wire:click="confirmDelete({{ $recordId }})" />
                                         </div>
                                     @endif
                                 </td>
@@ -125,8 +129,8 @@
         </div>
 
         @if ($showForm)
-            <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-                <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+            <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+                <div class="max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
                     <h3 class="text-lg font-bold text-slate-900">
                         {{ $editingId ? 'Ubah' : 'Tambah' }} {{ $meta['label'] }}
                     </h3>
@@ -188,7 +192,7 @@
                             </div>
                         @endforeach
 
-                        <div class="flex justify-end gap-2 pt-2 sm:col-span-2">
+                        <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:col-span-2">
                             <button type="button" wire:click="closeForm" class="panel-btn-secondary">Batal</button>
                             <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled">
                                 {{ $editingId ? 'Simpan perubahan' : 'Simpan' }}
@@ -200,7 +204,7 @@
         @endif
 
         @if ($deletingId && $deleting)
-            <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+            <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
                 <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                     <h3 class="text-lg font-bold text-slate-900">Hapus {{ $meta['label'] }}?</h3>
                     <p class="mt-1 text-sm text-slate-500">Data yang dihapus tidak bisa dikembalikan.</p>

@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Panel\Attendance;
 
+use App\Livewire\Concerns\HasPerPage;
+
 use App\Models\AttendanceSpecialSchedule;
 use App\Models\Employee;
 use App\Models\EmployeeAttendanceRecord;
@@ -25,6 +27,7 @@ use Livewire\WithPagination;
 class Index extends Component
 {
     use WithFileUploads;
+    use HasPerPage;
     use WithPagination;
 
     #[Url(as: 'from', except: '')]
@@ -47,9 +50,6 @@ class Index extends Component
 
     #[Url(except: '')]
     public string $trashed = '';
-
-    #[Url(except: 10)]
-    public int $perPage = 10;
 
     /** @var array<int, int> */
     public array $selected = [];
@@ -81,14 +81,13 @@ class Index extends Component
         $this->endDate = $this->endDate ?: now()->toDateString();
         $this->activeFrom = $this->activeFrom ?: now()->toDateString();
         $this->activeTo = $this->activeTo ?: now()->toDateString();
-        $this->perPage = in_array($this->perPage, [10, 25, 50, 100], true) ? $this->perPage : 10;
         $this->trashed = in_array($this->trashed, ['with', 'only'], true) ? $this->trashed : '';
         $this->resetReportForms();
     }
 
     public function updated(string $property, mixed $value = null): void
     {
-        if (in_array($property, ['startDate', 'endDate', 'search', 'state', 'status', 'radius', 'trashed', 'perPage'], true)) {
+        if (in_array($property, ['startDate', 'endDate', 'search', 'state', 'status', 'radius', 'trashed'], true)) {
             $this->resetPage();
         }
     }
@@ -98,7 +97,7 @@ class Index extends Component
         $this->reset(['search', 'state', 'status', 'radius', 'trashed']);
         $this->startDate = now()->startOfMonth()->toDateString();
         $this->endDate = now()->toDateString();
-        $this->perPage = 10;
+        $this->perPage = '10';
         $this->resetPage();
     }
 
@@ -319,7 +318,7 @@ class Index extends Component
         $query = $this->filteredQuery();
         $totalInRange = (clone $query)->count();
         $uniqueEmployees = (clone $query)->distinct('pin')->count('pin');
-        $records = $query->latest('attendance_time')->paginate($this->perPage);
+        $records = $query->latest('attendance_time')->paginate($this->perPageCount());
 
         return view('livewire.panel.attendance.index', [
             'records' => $records,

@@ -18,16 +18,7 @@
 
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         @foreach ($stats as $stat)
-            <div class="panel-card p-4 sm:p-5">
-                <div class="flex items-center justify-between gap-3">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">{{ $stat['label'] }}</p>
-                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                        <x-panel.icon :name="$stat['icon']" class="h-4 w-4" />
-                    </span>
-                </div>
-                <p class="mt-2 text-2xl font-bold tracking-tight text-slate-900">{{ number_format($stat['value'], 0, ',', '.') }}</p>
-                <p class="mt-1 text-xs text-slate-500">{{ $stat['hint'] }}</p>
-            </div>
+            <x-panel.stat-card :label="$stat['label']" :value="number_format($stat['value'], 0, ',', '.')" :hint="$stat['hint']" :icon="$stat['icon']" />
         @endforeach
     </div>
 
@@ -35,6 +26,10 @@
         :active="filled($search) + filled($state) + filled($status) + filled($radius) + filled($trashed)"
         :summary="'Menampilkan '.$records->count().' dari '.$records->total().' catatan'"
     >
+
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
         <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
             <div>
                 <label class="panel-label" for="att-from">Dari tanggal</label>
@@ -97,14 +92,6 @@
                     <option value="">Tidak termasuk</option>
                     <option value="with">Termasuk terhapus</option>
                     <option value="only">Hanya terhapus</option>
-                </select>
-            </div>
-            <div>
-                <label class="panel-label">Baris</label>
-                <select wire:model.live="perPage" class="panel-input">
-                    @foreach ([10, 25, 50, 100] as $option)
-                        <option value="{{ $option }}">{{ $option }}</option>
-                    @endforeach
                 </select>
             </div>
         </div>
@@ -186,21 +173,21 @@
                                 </p>
                             </td>
                             <td class="px-5 py-3 text-right" data-label="Aksi">
-                                <div class="inline-flex flex-wrap justify-end gap-1">
-                                    <button type="button" wire:click="openDetail({{ $record->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Lihat</button>
+                                <div class="flex flex-wrap items-center justify-end gap-1">
+                                    <x-panel.action-button icon="eye" label="Lihat detail" wire:click="openDetail({{ $record->id }})" />
                                     @if ($record->check_latitude && $record->check_longitude)
-                                        <a href="https://www.google.com/maps?q={{ $record->check_latitude }},{{ $record->check_longitude }}" target="_blank" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-50">Lokasi</a>
+                                        <x-panel.action-button icon="map-pin" label="Lihat lokasi" tone="sky" href="https://www.google.com/maps?q={{ $record->check_latitude }},{{ $record->check_longitude }}" target="_blank" />
                                     @endif
                                     @if (! $isTrashed)
-                                        <a href="{{ route('attendance.print', $record) }}" target="_blank" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Cetak</a>
+                                        <x-panel.action-button icon="printer" label="Cetak bukti" href="{{ route('attendance.print', $record) }}" target="_blank" />
                                     @endif
                                     @if ($isTrashed)
                                         @if ($canDelete)
-                                            <button type="button" wire:click="restoreRecord({{ $record->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Pulihkan</button>
-                                            <button type="button" wire:click="forceDeleteRecord({{ $record->id }})" wire:confirm="Hapus permanen catatan ini?" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                                            <x-panel.action-button icon="arrow-path" label="Pulihkan" tone="emerald" wire:click="restoreRecord({{ $record->id }})" />
+                                            <x-panel.action-button icon="trash" label="Hapus permanen" tone="rose" wire:click="forceDeleteRecord({{ $record->id }})" wire:confirm="Hapus permanen catatan ini?" />
                                         @endif
                                     @elseif ($canDelete)
-                                        <button type="button" wire:click="deleteRecord({{ $record->id }})" wire:confirm="Hapus catatan kehadiran ini?" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                                        <x-panel.action-button icon="trash" label="Hapus" tone="rose" wire:click="deleteRecord({{ $record->id }})" wire:confirm="Hapus catatan kehadiran ini?" />
                                     @endif
                                 </div>
                             </td>
@@ -246,8 +233,8 @@
     </details>
 
     @if ($showDetail && $detail)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <h3 class="text-lg font-bold text-slate-900">Detail Kehadiran</h3>
@@ -292,8 +279,8 @@
     @endif
 
     @if ($showManual)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Input Kehadiran Manual</h3>
                 <p class="mt-1 text-sm text-slate-500">Untuk kasus izin datang terlambat atau kendala GPS. Foto bukti wajib diunggah.</p>
 
@@ -352,7 +339,7 @@
                         <p class="mt-1 text-xs text-slate-400">JPG/PNG, maks. 10 MB.</p>
                         @error('manualPhoto') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
                     </div>
-                    <div class="flex justify-end gap-2 pt-2 sm:col-span-2">
+                    <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:col-span-2">
                         <button type="button" wire:click="closeManual" class="panel-btn-secondary">Batal</button>
                         <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled">Simpan Kehadiran</button>
                     </div>
@@ -362,7 +349,7 @@
     @endif
 
     @if ($showReport)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Cetak Laporan Kehadiran</h3>
                 <form method="get" action="{{ route('attendance.report') }}" target="_blank" class="mt-4 grid gap-4 sm:grid-cols-2">
@@ -392,7 +379,7 @@
                             @endforeach
                         </select>
                     </div>
-                    <div class="flex justify-end gap-2 pt-2 sm:col-span-2">
+                    <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:col-span-2">
                         <button type="button" wire:click="closeReport" class="panel-btn-secondary">Batal</button>
                         <button type="submit" class="panel-btn-primary">Cetak</button>
                     </div>
@@ -402,7 +389,7 @@
     @endif
 
     @if ($showSummary)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Analisa Kehadiran (PDF)</h3>
                 <form method="get" action="{{ route('attendance.summary.report') }}" target="_blank" class="mt-4 grid gap-4 sm:grid-cols-2">
@@ -423,7 +410,7 @@
                             @endforeach
                         </select>
                     </div>
-                    <div class="flex justify-end gap-2 pt-2 sm:col-span-2">
+                    <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:col-span-2">
                         <button type="button" wire:click="closeSummary" class="panel-btn-secondary">Batal</button>
                         <button type="submit" class="panel-btn-primary">Cetak Analisa</button>
                     </div>

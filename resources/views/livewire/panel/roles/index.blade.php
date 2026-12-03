@@ -13,6 +13,10 @@
         :active="filled($search) ? 1 : 0"
         :summary="'Menampilkan '.$roles->count().' dari '.$roles->total().' peran'"
     >
+
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
         <label class="panel-label" for="role-search">Cari</label>
         <input id="role-search" type="search" wire:model.live.debounce.400ms="search" class="panel-input" placeholder="Nama peran…">
     </x-panel.filter>
@@ -62,12 +66,12 @@
                             <td class="px-5 py-3 text-slate-600">{{ number_format($role->permissions_count, 0, ',', '.') }} permission</td>
                             <td class="px-5 py-3 text-slate-600">{{ number_format($role->users_count, 0, ',', '.') }} pengguna</td>
                             <td class="px-5 py-3 text-right">
-                                <div class="inline-flex gap-1">
+                                <div class="flex items-center justify-end gap-1">
                                     @if ($canUpdate && $role->name !== 'superadmin')
-                                        <button type="button" wire:click="openEdit({{ $role->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">Edit</button>
+                                        <x-panel.action-button icon="pencil" label="Edit peran" tone="brand" wire:click="openEdit({{ $role->id }})" />
                                     @endif
                                     @if ($canDelete && ! in_array($role->name, ['superadmin', 'admin', 'user'], true))
-                                        <button type="button" wire:click="confirmDelete({{ $role->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                                        <x-panel.action-button icon="trash" label="Hapus peran" tone="rose" wire:click="confirmDelete({{ $role->id }})" />
                                     @endif
                                 </div>
                             </td>
@@ -87,8 +91,8 @@
     </div>
 
     @if ($showForm)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">{{ $editingId ? 'Ubah' : 'Tambah' }} Peran</h3>
 
                 <form wire:submit="save" class="mt-4 space-y-4">
@@ -139,7 +143,7 @@
     @endif
 
     @if ($deletingId && $deleting)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Hapus peran?</h3>
                 <p class="mt-1 text-sm text-slate-500">Peran <span class="font-semibold text-slate-700">{{ $deleting->name }}</span> akan dihapus.</p>

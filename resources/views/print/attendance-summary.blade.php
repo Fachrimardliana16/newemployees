@@ -23,22 +23,7 @@
 <body class="bg-slate-50 p-4 md:p-6 antialiased font-sans">
     <div class="report-container max-w-[297mm] mx-auto bg-white p-6 md:p-10 shadow-sm border border-slate-200 text-black">
         
-        <!-- Professional KOP (Letterhead) -->
-        <div class="flex items-center justify-center gap-6 mb-2">
-            <div class="flex-shrink-0">
-                <img src="{{ asset('assets/images/logo-pdam.png') }}" class="h-20 w-auto object-contain">
-            </div>
-            <div class="text-center">
-                <h1 class="text-lg font-bold uppercase leading-tight">PERUSAHAAN UMUM DAERAH AIR MINUM</h1>
-                <h1 class="text-2xl font-black uppercase leading-none tracking-tight">TIRTA PERWIRA</h1>
-                <h2 class="text-lg font-bold uppercase leading-tight tracking-wide">KABUPATEN PURBALINGGA</h2>
-                <p class="text-[10px] mt-1 italic">Jl. Let. Jend. S.Parman No. 62 Kedung Menjangan. Purbalingga (53316).</p>
-            </div>
-        </div>
-
-        <!-- Heavy Divider Line -->
-        <div class="border-b-[3px] border-black mb-0.5"></div>
-        <div class="border-b border-black mb-6"></div>
+        @include('partials.kop-surat')
 
         <!-- Document Title -->
         <div class="text-center mb-6">

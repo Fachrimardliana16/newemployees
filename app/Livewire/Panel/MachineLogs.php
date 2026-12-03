@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Panel;
 
+use App\Livewire\Concerns\HasPerPage;
+
 use App\Models\AttendanceMachine;
 use App\Models\AttendanceMachineLog;
 use App\Models\Employee;
@@ -21,6 +23,7 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 #[Title('Log Mesin Presensi')]
 class MachineLogs extends Component
 {
+    use HasPerPage;
     use WithPagination;
 
     #[Url(as: 'q', except: '')]
@@ -41,9 +44,6 @@ class MachineLogs extends Component
     #[Url(except: '')]
     public string $trashed = '';
 
-    #[Url(except: 25)]
-    public int $perPage = 25;
-
     /** @var array<int, int> */
     public array $selected = [];
 
@@ -62,7 +62,6 @@ class MachineLogs extends Component
     {
         abort_unless(PanelContext::allows(Auth::user(), 'view_any_attendance_machine_log'), 403);
 
-        $this->perPage = in_array($this->perPage, [25, 50, 100, 200], true) ? $this->perPage : 25;
         $this->trashed = in_array($this->trashed, ['with', 'only'], true) ? $this->trashed : '';
         $this->cleanupForm = ['months' => '6'];
         $this->resetReportForm();
@@ -70,7 +69,7 @@ class MachineLogs extends Component
 
     public function updated(string $property, mixed $value = null): void
     {
-        if (in_array($property, ['search', 'machineId', 'employeeId', 'dateFrom', 'dateTo', 'trashed', 'perPage'], true)) {
+        if (in_array($property, ['search', 'machineId', 'employeeId', 'dateFrom', 'dateTo', 'trashed'], true)) {
             $this->resetPage();
         }
     }
@@ -78,7 +77,7 @@ class MachineLogs extends Component
     public function resetFilters(): void
     {
         $this->reset(['search', 'machineId', 'employeeId', 'dateFrom', 'dateTo', 'trashed']);
-        $this->perPage = 25;
+        $this->perPage = '10';
         $this->resetPage();
     }
 
@@ -288,7 +287,7 @@ class MachineLogs extends Component
         $query = $this->filteredQuery();
 
         return view('livewire.panel.machine-logs', [
-            'logs' => $query->latest('timestamp')->paginate($this->perPage),
+            'logs' => $query->latest('timestamp')->paginate($this->perPageCount()),
             'machines' => AttendanceMachine::query()->orderBy('name')->pluck('name', 'id'),
             'employees' => Employee::query()->orderBy('name')->pluck('name', 'id'),
             'detail' => $this->detailId !== null

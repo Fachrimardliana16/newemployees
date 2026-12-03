@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Panel\StaffLetters;
 
+use App\Livewire\Concerns\HasPerPage;
+
 use App\Models\Employee;
 use App\Models\EmployeeAssignmentLetter;
 use App\Models\EmployeeBusinessTravelLetter;
@@ -36,6 +38,7 @@ use Livewire\WithPagination;
 class Index extends Component
 {
     use WithFileUploads;
+    use HasPerPage;
     use WithPagination;
 
     public string $type = 'tugas';
@@ -60,9 +63,6 @@ class Index extends Component
 
     #[Url(except: '')]
     public string $trashed = '';
-
-    #[Url(except: 15)]
-    public int $perPage = 15;
 
     /** @var array<int, int> */
     public array $selected = [];
@@ -102,7 +102,6 @@ class Index extends Component
 
         $this->type = $type;
         $this->authorizeLetter('view_any');
-        $this->perPage = in_array($this->perPage, [15, 25, 50, 100], true) ? $this->perPage : 15;
         $this->trashed = in_array($this->trashed, ['with', 'only'], true) ? $this->trashed : '';
         $this->reportForm = [
             'date_from' => '',
@@ -113,7 +112,7 @@ class Index extends Component
 
     public function updated(string $property, mixed $value = null): void
     {
-        if (in_array($property, ['search', 'statusFilter', 'employeeFilter', 'positionFilter', 'dateFrom', 'dateTo', 'trashed', 'perPage'], true)) {
+        if (in_array($property, ['search', 'statusFilter', 'employeeFilter', 'positionFilter', 'dateFrom', 'dateTo', 'trashed'], true)) {
             $this->resetPage();
         }
 
@@ -133,7 +132,7 @@ class Index extends Component
     public function resetFilters(): void
     {
         $this->reset(['search', 'statusFilter', 'employeeFilter', 'positionFilter', 'dateFrom', 'dateTo', 'trashed']);
-        $this->perPage = 15;
+        $this->perPage = '10';
         $this->resetPage();
     }
 
@@ -681,7 +680,7 @@ class Index extends Component
             'employees' => Employee::query()->orderBy('name')->pluck('name', 'id'),
             'signatories' => Employee::getSignatoryEmployees(),
             'positions' => MasterEmployeePosition::query()->orderBy('name')->pluck('name', 'id'),
-            'items' => $this->listQuery()->orderByDesc('start_date')->paginate($this->perPage),
+            'items' => $this->listQuery()->orderByDesc('start_date')->paginate($this->perPageCount()),
             'deleting' => $this->deletingId !== null ? $this->findRecord($this->deletingId) : null,
             'uploading' => $this->uploadingId !== null ? $this->findRecord($this->uploadingId) : null,
             'detail' => $this->detailId !== null ? $this->findRecord($this->detailId) : null,

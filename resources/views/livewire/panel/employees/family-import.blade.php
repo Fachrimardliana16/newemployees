@@ -154,7 +154,7 @@
 
     @if ($showProgress)
         <div
-            class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+            class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center"
             @if (in_array($status, ['queued', 'processing'], true)) wire:poll.1s="pollProgress" @endif
         >
             <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">

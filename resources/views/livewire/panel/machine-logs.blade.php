@@ -17,6 +17,10 @@
         :active="filled($search) + filled($machineId) + filled($employeeId) + filled($dateFrom) + filled($dateTo) + filled($trashed)"
         :summary="'Menampilkan '.$logs->count().' dari '.$logs->total().' baris'"
     >
+
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div class="xl:col-span-2">
                 <label class="panel-label" for="machine-log-search">Cari</label>
@@ -59,14 +63,6 @@
                     <option value="">Tidak termasuk</option>
                     <option value="with">Termasuk terhapus</option>
                     <option value="only">Hanya terhapus</option>
-                </select>
-            </div>
-            <div>
-                <label class="panel-label">Baris</label>
-                <select wire:model.live="perPage" class="panel-input">
-                    @foreach ([25, 50, 100, 200] as $option)
-                        <option value="{{ $option }}">{{ $option }}</option>
-                    @endforeach
                 </select>
             </div>
         </div>
@@ -149,14 +145,14 @@
                                 <span class="panel-badge {{ $typeTone }} ring-1">{{ $typeLabel }}</span>
                             </td>
                             <td class="px-5 py-3 text-right" data-label="Aksi">
-                                <div class="inline-flex flex-wrap justify-end gap-1">
-                                    <button type="button" wire:click="openDetail({{ $log->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Lihat</button>
+                                <div class="flex flex-wrap items-center justify-end gap-1">
+                                    <x-panel.action-button icon="eye" label="Lihat detail" wire:click="openDetail({{ $log->id }})" />
                                     @if ($canDelete)
                                         @if ($isTrashed)
-                                            <button type="button" wire:click="restoreRecord({{ $log->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Pulihkan</button>
-                                            <button type="button" wire:click="forceDeleteRecord({{ $log->id }})" wire:confirm="Hapus permanen log ini?" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                                            <x-panel.action-button icon="arrow-path" label="Pulihkan" tone="emerald" wire:click="restoreRecord({{ $log->id }})" />
+                                            <x-panel.action-button icon="trash" label="Hapus permanen" tone="rose" wire:click="forceDeleteRecord({{ $log->id }})" wire:confirm="Hapus permanen log ini?" />
                                         @else
-                                            <button type="button" wire:click="deleteRecord({{ $log->id }})" wire:confirm="Hapus log ini?" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                                            <x-panel.action-button icon="trash" label="Hapus" tone="rose" wire:click="deleteRecord({{ $log->id }})" wire:confirm="Hapus log ini?" />
                                         @endif
                                     @endif
                                 </div>
@@ -177,8 +173,8 @@
     </div>
 
     @if ($showDetail && $detail)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <h3 class="text-lg font-bold text-slate-900">Detail Log Mesin</h3>
@@ -203,7 +199,7 @@
     @endif
 
     @if ($showCleanup)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Bersihkan Log Lama</h3>
                 <p class="mt-1 text-sm text-slate-500">Log yang lebih lama dari periode ini akan dihapus permanen untuk menghemat penyimpanan.</p>
@@ -228,8 +224,8 @@
     @endif
 
     @if ($showReport)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Cetak / Export Laporan</h3>
                 <form wire:submit="runReport" class="mt-4 grid gap-4 sm:grid-cols-2">
                     <div>
@@ -265,7 +261,7 @@
                             <option value="log_excel">Rekap Log Absensi (Excel - Data Mentah)</option>
                         </select>
                     </div>
-                    <div class="flex justify-end gap-2 pt-2 sm:col-span-2">
+                    <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:col-span-2">
                         <button type="button" wire:click="closeReport" class="panel-btn-secondary">Batal</button>
                         <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled">Cetak / Export</button>
                     </div>

@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Panel\Logs;
 
+use App\Livewire\Concerns\HasPerPage;
+
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
@@ -18,6 +20,7 @@ use Spatie\Activitylog\Models\Activity;
 #[Title('Log')]
 class Index extends Component
 {
+    use HasPerPage;
     use WithPagination;
 
     public string $type = 'activity';
@@ -167,7 +170,7 @@ class Index extends Component
                 ->when($this->dateFrom !== '', fn ($query) => $query->whereDate('created_at', '>=', $this->dateFrom))
                 ->when($this->dateTo !== '', fn ($query) => $query->whereDate('created_at', '<=', $this->dateTo))
                 ->latest()
-                ->paginate(20),
+                ->paginate($this->perPageCount()),
         ]);
     }
 

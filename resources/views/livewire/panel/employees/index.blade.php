@@ -79,63 +79,11 @@
         </div>
     </div>
 
-    <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <div class="panel-card p-4">
-            <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
-                    <p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Total Pegawai</p>
-                    <p class="mt-1 text-2xl font-bold tracking-tight text-slate-900">{{ number_format($stats['totalEmployees'], 0, ',', '.') }}</p>
-                    <p class="mt-1 text-xs text-slate-500">{{ number_format($stats['newEmployeesThisMonth'], 0, ',', '.') }} baru bulan ini</p>
-                </div>
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                    <x-panel.icon name="users" class="h-5 w-5" />
-                </span>
-            </div>
-        </div>
-
-        <div class="panel-card p-4">
-            <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
-                    <p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Pegawai Tetap</p>
-                    <p class="mt-1 text-2xl font-bold tracking-tight text-slate-900">{{ number_format($stats['permanentEmployees'], 0, ',', '.') }}</p>
-                    <p class="mt-1 text-xs text-slate-500">{{ number_format($stats['contractEmployees'], 0, ',', '.') }} pegawai kontrak</p>
-                </div>
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-                    <x-panel.icon name="user-check" class="h-5 w-5" />
-                </span>
-            </div>
-        </div>
-
-        <div class="panel-card p-4">
-            <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
-                    <p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Kelengkapan Data</p>
-                    <p class="mt-1 text-2xl font-bold tracking-tight text-slate-900">{{ $stats['completeDataPercentage'] }}%</p>
-                    <p class="mt-1 text-xs text-slate-500">{{ number_format($stats['incompleteDataCount'], 0, ',', '.') }} data tidak lengkap</p>
-                </div>
-                <span @class([
-                    'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
-                    'bg-emerald-50 text-emerald-700' => $stats['completeDataPercentage'] >= 80,
-                    'bg-amber-50 text-amber-700' => $stats['completeDataPercentage'] < 80 && $stats['completeDataPercentage'] >= 60,
-                    'bg-rose-50 text-rose-700' => $stats['completeDataPercentage'] < 60,
-                ])>
-                    <x-panel.icon name="chart-pie" class="h-5 w-5" />
-                </span>
-            </div>
-        </div>
-
-        <div class="panel-card p-4">
-            <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
-                    <p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Departemen Terbesar</p>
-                    <p class="mt-1 truncate text-lg font-bold tracking-tight text-slate-900">{{ $stats['topDepartment']?->department?->name ?? 'Belum ada data' }}</p>
-                    <p class="mt-1 text-xs text-slate-500">{{ number_format($stats['topDepartment']?->employee_count ?? 0, 0, ',', '.') }} pegawai</p>
-                </div>
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700">
-                    <x-panel.icon name="building-office-2" class="h-5 w-5" />
-                </span>
-            </div>
-        </div>
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <x-panel.stat-card label="Total Pegawai" :value="number_format($stats['totalEmployees'], 0, ',', '.')" :hint="number_format($stats['newEmployeesThisMonth'], 0, ',', '.').' baru bulan ini'" icon="users" />
+        <x-panel.stat-card label="Pegawai Tetap" :value="number_format($stats['permanentEmployees'], 0, ',', '.')" :hint="number_format($stats['contractEmployees'], 0, ',', '.').' pegawai kontrak'" icon="user-check" />
+        <x-panel.stat-card label="Kelengkapan Data" :value="$stats['completeDataPercentage'].'%'" :hint="number_format($stats['incompleteDataCount'], 0, ',', '.').' data tidak lengkap'" icon="chart-pie" />
+        <x-panel.stat-card label="Departemen Terbesar" :value="$stats['topDepartment']?->department?->name ?? 'Belum ada data'" :hint="number_format($stats['topDepartment']?->employee_count ?? 0, 0, ',', '.').' pegawai'" icon="building-office-2" />
     </div>
 
     <div class="flex gap-2 overflow-x-auto pb-1">
@@ -191,17 +139,7 @@
     >
         <x-slot:actions>
             <button type="button" wire:click="selectAllVisible" class="text-xs font-semibold text-brand-700 hover:text-brand-800">Pilih semua hasil</button>
-            <span class="flex items-center gap-2 text-slate-500">
-                Baris
-                <x-panel.search-select
-                    model="perPage"
-                    :options="['15' => '15', '25' => '25', '50' => '50', '100' => '100', 'all' => 'Semua']"
-                    :selected="$perPage"
-                    :searchable="false"
-                    class="w-24"
-                    live
-                />
-            </span>
+            <x-panel.per-page />
         </x-slot:actions>
 
         <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
@@ -485,30 +423,20 @@
                             <td class="px-5 py-3 text-slate-600" data-label="Jabatan">{{ $employee->position?->name ?? '—' }}</td>
                             <td class="px-5 py-3 text-slate-600" data-label="Status">{{ $employee->employmentStatus?->name ?? '—' }}</td>
                             <td class="px-5 py-3 text-right" data-label="Aksi">
-                                <div class="inline-flex items-center gap-1">
+                                <div class="flex items-center justify-end gap-1">
                                     @if ($showArchived)
                                         @if ($canRestoreEmployees)
-                                            <button type="button" wire:click="restoreEmployee({{ $employee->id }})" class="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">
-                                                <x-panel.icon name="arrow-path" class="h-4 w-4" />
-                                                Pulihkan
-                                            </button>
+                                            <x-panel.action-button icon="arrow-path" label="Pulihkan pegawai" tone="emerald" wire:click="restoreEmployee({{ $employee->id }})" />
                                         @endif
                                     @else
                                         @if ($canViewEmployees)
-                                            <a href="{{ route('employees.print', $employee->id) }}" target="_blank" rel="noopener" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">
-                                                Cetak
-                                            </a>
+                                            <x-panel.action-button icon="printer" label="Cetak profil" href="{{ route('employees.print', $employee->id) }}" target="_blank" rel="noopener" />
                                         @endif
                                         @if ($canViewEmployees)
-                                            <a href="{{ \App\Support\PanelContext::route('employees.show', $employee->id) }}" class="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">
-                                                Detail
-                                                <x-panel.icon name="chevron-right" class="h-4 w-4" />
-                                            </a>
+                                            <x-panel.action-button icon="eye" label="Detail pegawai" tone="brand" href="{{ \App\Support\PanelContext::route('employees.show', $employee->id) }}" />
                                         @endif
                                         @if ($canDeleteEmployees)
-                                            <button type="button" wire:click="confirmDelete({{ $employee->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">
-                                                Hapus
-                                            </button>
+                                            <x-panel.action-button icon="trash" label="Hapus pegawai" tone="rose" wire:click="confirmDelete({{ $employee->id }})" />
                                         @endif
                                     @endif
                                 </div>
@@ -531,7 +459,7 @@
     </div>
 
     @if ($showDeleteModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Hapus pegawai?</h3>
                 <p class="mt-1 text-sm text-slate-500">

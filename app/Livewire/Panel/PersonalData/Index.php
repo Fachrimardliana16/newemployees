@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Panel\PersonalData;
 
+use App\Livewire\Concerns\HasPerPage;
+
 use App\Models\Employee;
 use App\Models\EmployeeRetirement;
 use App\Services\NotificationService;
@@ -30,6 +32,7 @@ use Livewire\WithPagination;
 class Index extends Component
 {
     use WithFileUploads;
+    use HasPerPage;
     use WithPagination;
 
     public string $module = '';
@@ -282,7 +285,7 @@ class Index extends Component
             'employee' => $this->employee(),
             'items' => $this->listQuery()
                 ->orderBy($meta['order'], $meta['order_direction'] ?? 'asc')
-                ->paginate(15),
+                ->paginate($this->perPageCount()),
             'deleting' => $this->deletingId !== null ? $this->findRecord($this->deletingId) : null,
         ]);
     }

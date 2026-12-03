@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Panel\AdminCrud;
 
+use App\Livewire\Concerns\HasPerPage;
+
 use App\Support\AdminCrudRegistry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -19,6 +21,7 @@ use Livewire\WithPagination;
 #[Title('Konfigurasi Admin')]
 class Index extends Component
 {
+    use HasPerPage;
     use WithPagination;
 
     public string $module = '';
@@ -227,7 +230,7 @@ class Index extends Component
             'meta' => $meta,
             'items' => $this->listQuery()
                 ->orderBy($meta['order'] ?? 'id')
-                ->paginate(20),
+                ->paginate($this->perPageCount()),
             'deleting' => $this->deletingId !== null ? $this->findRecord($this->deletingId) : null,
             'viewing' => $this->viewingId !== null ? $this->findRecord($this->viewingId) : null,
             'canCreate' => ($meta['allow_create'] ?? true)

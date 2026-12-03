@@ -21,6 +21,10 @@
         :active="$activeLogFilters"
         :summary="'Menampilkan '.$logs->count().' dari '.$logs->total().' baris'"
     >
+
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
         <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <div class="xl:col-span-2">
                 <label class="panel-label" for="log-search">Cari</label>
@@ -178,7 +182,7 @@
     </div>
 
     @if ($confirmClear)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Bersihkan file log?</h3>
                 <p class="mt-1 text-sm text-slate-500">Seluruh isi <code>laravel.log</code> akan dihapus. Tindakan ini tidak bisa dibatalkan.</p>

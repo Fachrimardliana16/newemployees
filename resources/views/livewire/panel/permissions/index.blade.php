@@ -13,16 +13,7 @@
 
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         @foreach ($stats as $stat)
-            <div class="panel-card p-4 sm:p-5">
-                <div class="flex items-center justify-between gap-3">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">{{ $stat['label'] }}</p>
-                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                        <x-panel.icon :name="$stat['icon']" class="h-4 w-4" />
-                    </span>
-                </div>
-                <p class="mt-2 text-2xl font-bold tracking-tight text-slate-900">{{ $stat['value'] }}</p>
-                <p class="mt-1 text-xs text-slate-500">{{ $stat['hint'] }}</p>
-            </div>
+            <x-panel.stat-card :label="$stat['label']" :value="$stat['value']" :hint="$stat['hint']" :icon="$stat['icon']" />
         @endforeach
     </div>
 
@@ -147,24 +138,24 @@
 
                         <p class="mt-2 line-clamp-2 text-sm text-slate-600">{{ $permission->permission_desc }}</p>
 
-                        <div class="mt-2 flex flex-wrap gap-3 text-xs font-semibold">
+                        <div class="mt-2 flex flex-wrap items-center gap-1">
                             @if ($permission->scan_doc)
-                                <a href="{{ \App\Support\PanelFiles::url($permission->scan_doc) }}" target="_blank" class="text-brand-700 hover:text-brand-800">Dokumen pendukung</a>
+                                <x-panel.action-button icon="document" label="Dokumen pendukung" tone="brand" href="{{ \App\Support\PanelFiles::url($permission->scan_doc) }}" target="_blank" />
                             @endif
                             @if ($permission->signed_form_path)
-                                <a href="{{ \App\Support\PanelFiles::url($permission->signed_form_path) }}" target="_blank" class="text-emerald-700 hover:text-emerald-800">Form TTD</a>
+                                <x-panel.action-button icon="document-text" label="Form TTD" tone="emerald" href="{{ \App\Support\PanelFiles::url($permission->signed_form_path) }}" target="_blank" />
                             @endif
-                            <button type="button" wire:click="downloadForm({{ $permission->id }})" class="text-slate-600 hover:text-slate-900">Unduh form cuti</button>
-                            <button type="button" wire:click="openDetail({{ $permission->id }})" class="text-slate-600 hover:text-slate-900">Detail</button>
+                            <x-panel.action-button icon="download" label="Unduh form cuti" wire:click="downloadForm({{ $permission->id }})" />
+                            <x-panel.action-button icon="eye" label="Detail pengajuan" wire:click="openDetail({{ $permission->id }})" />
                             @if ($canUpdate && ! $isTrashed)
-                                <button type="button" wire:click="openEdit({{ $permission->id }})" class="text-slate-600 hover:text-slate-900">Ubah</button>
+                                <x-panel.action-button icon="pencil" label="Ubah pengajuan" tone="brand" wire:click="openEdit({{ $permission->id }})" />
                             @endif
                             @if ($canDelete)
                                 @if ($isTrashed)
-                                    <button type="button" wire:click="restoreRecord({{ $permission->id }})" class="text-emerald-700 hover:text-emerald-800">Pulihkan</button>
-                                    <button type="button" wire:click="forceDeleteRecord({{ $permission->id }})" wire:confirm="Hapus permanen pengajuan ini?" class="text-rose-700 hover:text-rose-800">Hapus permanen</button>
+                                    <x-panel.action-button icon="arrow-path" label="Pulihkan" tone="emerald" wire:click="restoreRecord({{ $permission->id }})" />
+                                    <x-panel.action-button icon="trash" label="Hapus permanen" tone="rose" wire:click="forceDeleteRecord({{ $permission->id }})" wire:confirm="Hapus permanen pengajuan ini?" />
                                 @else
-                                    <button type="button" wire:click="deleteRecord({{ $permission->id }})" wire:confirm="Hapus pengajuan ini?" class="text-rose-700 hover:text-rose-800">Hapus</button>
+                                    <x-panel.action-button icon="trash" label="Hapus pengajuan" tone="rose" wire:click="deleteRecord({{ $permission->id }})" wire:confirm="Hapus pengajuan ini?" />
                                 @endif
                             @endif
                         </div>
@@ -178,16 +169,12 @@
                     </div>
 
                     @if ($canApprove && $permission->approval_status === 'pending' && ! $isTrashed)
-                        <div class="flex shrink-0 flex-wrap gap-2">
-                            <button type="button" wire:click="openAction({{ $permission->id }}, 'approved')" class="panel-btn-secondary px-3 py-2 text-xs text-emerald-700 hover:bg-emerald-50">
-                                <x-panel.icon name="check" class="h-4 w-4" /> Setujui
-                            </button>
-                            <button type="button" wire:click="openAction({{ $permission->id }}, 'rejected')" class="panel-btn-secondary px-3 py-2 text-xs text-rose-700 hover:bg-rose-50">
-                                <x-panel.icon name="x" class="h-4 w-4" /> Tolak
-                            </button>
+                        <div class="flex shrink-0 flex-wrap items-center gap-1">
+                            <x-panel.action-button icon="check" label="Setujui" tone="emerald" wire:click="openAction({{ $permission->id }}, 'approved')" />
+                            <x-panel.action-button icon="x" label="Tolak" tone="rose" wire:click="openAction({{ $permission->id }}, 'rejected')" />
                         </div>
                     @elseif ($employee && (int) $permission->employee_id === (int) $employee->id && $permission->approval_status === 'pending' && ! $isTrashed)
-                        <button type="button" wire:click="cancelRequest({{ $permission->id }})" wire:confirm="Batalkan pengajuan ini?" class="panel-btn-secondary px-3 py-2 text-xs text-rose-700 hover:bg-rose-50">Batalkan</button>
+                        <x-panel.action-button icon="x" label="Batalkan pengajuan" tone="rose" wire:click="cancelRequest({{ $permission->id }})" wire:confirm="Batalkan pengajuan ini?" />
                     @endif
                 </div>
             </div>
@@ -201,7 +188,7 @@
     @endif
 
     @if ($selectedId)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">{{ $action === 'approved' ? 'Setujui pengajuan' : 'Tolak pengajuan' }}</h3>
                 <p class="mt-1 text-sm text-slate-500">Tambahkan catatan persetujuan (opsional untuk disetujui, wajib untuk ditolak).</p>
@@ -231,8 +218,8 @@
     @endif
 
     @if ($showDetail && $detail)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <h3 class="text-lg font-bold text-slate-900">Detail Izin & Cuti</h3>
@@ -270,8 +257,8 @@
     @endif
 
     @if ($showEdit)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Ubah Pengajuan Izin/Cuti</h3>
                 <form wire:submit="saveEdit" class="mt-4 grid gap-4 sm:grid-cols-2">
                     <div class="sm:col-span-2">
@@ -320,7 +307,7 @@
                         <label class="panel-label">Catatan Persetujuan</label>
                         <textarea wire:model="editForm.approval_notes" rows="2" class="panel-input"></textarea>
                     </div>
-                    <div class="flex justify-end gap-2 pt-2 sm:col-span-2">
+                    <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:col-span-2">
                         <button type="button" wire:click="closeEdit" class="panel-btn-secondary">Batal</button>
                         <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled">Simpan Perubahan</button>
                     </div>

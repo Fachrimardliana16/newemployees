@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Panel\Payroll;
 
+use App\Livewire\Concerns\HasPerPage;
+
 use App\Models\EmployeePayroll;
 use App\Support\PanelContext;
 use Illuminate\Contracts\View\View;
@@ -16,6 +18,7 @@ use Livewire\WithPagination;
 #[Title('Payroll')]
 class Index extends Component
 {
+    use HasPerPage;
     use WithPagination;
 
     public string $period = '';
@@ -57,7 +60,7 @@ class Index extends Component
             ->latest('payroll_period');
 
         return view('livewire.panel.payroll.index', [
-            'payrolls' => $query->paginate(20),
+            'payrolls' => $query->paginate($this->perPageCount()),
             'totalNet' => (clone $query)->sum('net_salary'),
             'statuses' => EmployeePayroll::getStatusOptions(),
         ]);

@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Panel\StaffCrud;
 
+use App\Livewire\Concerns\HasPerPage;
+
 use App\Models\AttendanceMachine;
 use App\Models\AttendanceMachineCommand;
 use App\Models\AttendanceSpecialSchedule;
@@ -34,6 +36,7 @@ use Livewire\WithPagination;
 class Index extends Component
 {
     use WithFileUploads;
+    use HasPerPage;
     use WithPagination;
 
     /** @var array<string, string> */
@@ -1572,7 +1575,7 @@ class Index extends Component
             'meta' => $meta,
             'items' => $this->listQuery()
                 ->orderBy($meta['order'] ?? 'id', $meta['order_direction'] ?? 'asc')
-                ->paginate(15),
+                ->paginate($this->perPageCount()),
             'deleting' => $this->deletingId !== null ? $this->findRecord($this->deletingId) : null,
             'canCreate' => ! $readOnly && $this->hasModulePermission('create'),
             'canUpdate' => ! $readOnly && $this->hasModulePermission('update'),

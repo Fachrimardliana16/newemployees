@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Panel\Recruitment\Applications;
 
+use App\Livewire\Concerns\HasPerPage;
+
 use App\Models\InterviewProcess;
 use App\Models\JobApplication;
 use App\Models\JobApplicationArchive;
@@ -22,6 +24,7 @@ use Livewire\WithPagination;
 #[Title('Lamaran Kerja')]
 class Index extends Component
 {
+    use HasPerPage;
     use WithPagination;
 
     #[Url(as: 'q', except: '')]
@@ -361,7 +364,7 @@ class Index extends Component
         });
 
         return view('livewire.panel.recruitment.applications.index', [
-            'applications' => $query->orderByDesc($archiveMode ? 'decision_at' : 'submitted_at')->paginate(15),
+            'applications' => $query->orderByDesc($archiveMode ? 'decision_at' : 'submitted_at')->paginate($this->perPageCount()),
             'archiveMode' => $archiveMode,
             'statuses' => [
                 'submitted' => 'Baru Dikirim',

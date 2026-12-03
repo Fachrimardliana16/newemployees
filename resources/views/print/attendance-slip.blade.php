@@ -24,16 +24,7 @@
         <!-- Main Document Container -->
         <div class="max-w-3xl mx-auto bg-white shadow-xl rounded-sm border border-slate-200 overflow-hidden relative">
             
-            <!-- Professional Kop Instansi -->
-            <div class="px-8 py-6 bg-white border-b border-gray-100 flex items-center justify-center gap-6">
-                <img src="{{ asset('assets/images/logo-pdam.png') }}" class="h-20 w-auto object-contain">
-                <div class="text-center">
-                    <h1 class="text-lg font-bold uppercase leading-tight">PERUSAHAAN UMUM DAERAH AIR MINUM</h1>
-                    <h1 class="text-2xl font-black uppercase leading-none tracking-tighter">TIRTA PERWIRA</h1>
-                    <h2 class="text-lg font-bold uppercase leading-tight tracking-wide">KABUPATEN PURBALINGGA</h2>
-                    <p class="text-[10px] mt-1 italic text-gray-500">Jl. Let. Jend. S.Parman No. 62 Kedung Menjangan. Purbalingga (53316).</p>
-                </div>
-            </div>
+            @include('partials.kop-surat')
 
             <!-- Professional Header Bar -->
             <div class="bg-slate-900 px-8 py-6 flex justify-between items-center text-white">

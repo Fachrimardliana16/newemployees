@@ -10,6 +10,10 @@
         :active="$activePayrollFilters"
         :summary="'Menampilkan '.$payrolls->count().' dari '.$payrolls->total().' data gaji'"
     >
+
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
         <div class="grid gap-3 sm:grid-cols-3">
             <div>
                 <label class="panel-label" for="pay-period">Periode</label>

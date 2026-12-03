@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Panel\Permissions;
 
+use App\Livewire\Concerns\HasPerPage;
+
 use App\Models\Employee;
 use App\Models\EmployeePermission;
 use App\Models\MasterEmployeePermission;
@@ -25,6 +27,7 @@ use Livewire\WithPagination;
 class Index extends Component
 {
     use WithFileUploads;
+    use HasPerPage;
     use WithPagination;
 
     #[Url(except: '')]
@@ -45,9 +48,6 @@ class Index extends Component
     #[Url(except: '')]
     public string $trashed = '';
 
-    #[Url(except: 15)]
-    public int $perPage = 15;
-
     /** @var array<int, int> */
     public array $selected = [];
 
@@ -66,13 +66,12 @@ class Index extends Component
 
     public function mount(): void
     {
-        $this->perPage = in_array($this->perPage, [15, 25, 50, 100], true) ? $this->perPage : 15;
         $this->trashed = in_array($this->trashed, ['with', 'only'], true) ? $this->trashed : '';
     }
 
     public function updated(string $property, mixed $value = null): void
     {
-        if (in_array($property, ['status', 'permissionId', 'search', 'dateFrom', 'dateTo', 'trashed', 'perPage'], true)) {
+        if (in_array($property, ['status', 'permissionId', 'search', 'dateFrom', 'dateTo', 'trashed'], true)) {
             $this->resetPage();
         }
     }
@@ -80,7 +79,7 @@ class Index extends Component
     public function resetFilters(): void
     {
         $this->reset(['status', 'permissionId', 'search', 'dateFrom', 'dateTo', 'trashed']);
-        $this->perPage = 15;
+        $this->perPage = '10';
         $this->resetPage();
     }
 
@@ -404,7 +403,7 @@ class Index extends Component
             ->latest();
 
         return view('livewire.panel.permissions.index', [
-            'permissions' => $query->paginate($this->perPage),
+            'permissions' => $query->paginate($this->perPageCount()),
             'employee' => $employee,
             'canManage' => $canManage,
             'canApprove' => $this->canApprove(),

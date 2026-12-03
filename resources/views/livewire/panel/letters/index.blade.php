@@ -15,6 +15,10 @@
             :active="filled($search) ? 1 : 0"
             :summary="'Menampilkan '.$items->count().' dari '.$items->total().' surat'"
         >
+
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
             <label class="panel-label" for="letter-search">Cari</label>
             <div class="relative">
                 <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
@@ -68,23 +72,21 @@
                                     </td>
                                 @endforeach
                                 <td class="px-5 py-3">
-                                    <div class="flex flex-wrap justify-end gap-1">
+                                    <div class="flex flex-wrap items-center justify-end gap-1">
                                         @if ($row->pdf_file_path)
-                                            <a href="{{ \App\Support\PanelFiles::url($row->pdf_file_path) }}" target="_blank" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">PDF</a>
+                                            <x-panel.action-button icon="download" label="Unduh PDF" tone="brand" href="{{ \App\Support\PanelFiles::url($row->pdf_file_path) }}" target="_blank" />
                                         @endif
 
                                         @if ($row->signed_file_path)
-                                            <a href="{{ \App\Support\PanelFiles::url($row->signed_file_path) }}" target="_blank" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">Arsip TTD</a>
+                                            <x-panel.action-button icon="folder-open" label="Arsip TTD" href="{{ \App\Support\PanelFiles::url($row->signed_file_path) }}" target="_blank" />
                                         @endif
 
                                         @if ($row->visit_file_path)
-                                            <a href="{{ \App\Support\PanelFiles::url($row->visit_file_path) }}" target="_blank" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">Kunjungan</a>
+                                            <x-panel.action-button icon="folder-open" label="Arsip kunjungan" href="{{ \App\Support\PanelFiles::url($row->visit_file_path) }}" target="_blank" />
                                         @endif
 
                                         @if ($row->status !== 'selesai')
-                                            <button type="button" wire:click="openUpload({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">
-                                                Selesaikan
-                                            </button>
+                                            <x-panel.action-button icon="upload" label="Selesaikan surat" tone="emerald" wire:click="openUpload({{ $recordId }})" />
                                         @endif
                                     </div>
                                 </td>
@@ -106,7 +108,7 @@
         </div>
 
         @if ($uploadingId && $uploading)
-            <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+            <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
                 <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                     <h3 class="text-lg font-bold text-slate-900">Selesaikan {{ $meta['label'] }}</h3>
                     <p class="mt-1 text-sm text-slate-500">

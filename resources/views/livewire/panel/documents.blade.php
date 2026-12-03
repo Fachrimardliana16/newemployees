@@ -18,6 +18,10 @@
             :active="filled($search) ? 1 : 0"
             :summary="'Menampilkan '.$documents->count().' dari '.$documents->total().' dokumen'"
         >
+
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
             <input type="search" wire:model.live.debounce.400ms="search" class="panel-input" placeholder="Cari nama dokumen…">
         </x-panel.filter>
 
@@ -50,11 +54,11 @@
                             @endif
                         </div>
                     </div>
-                    <div class="flex shrink-0 flex-wrap gap-2">
-                        <a href="{{ \App\Support\PanelContext::route('documents.download', $document->id) }}" class="panel-btn-secondary px-3 py-2 text-xs">Unduh</a>
+                    <div class="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                        <x-panel.action-button icon="download" label="Unduh dokumen" tone="brand" href="{{ \App\Support\PanelContext::route('documents.download', $document->id) }}" />
                         @if ($document->uploaded_by === 'employee' && (int) $document->users_id === (int) auth()->id())
-                            <button type="button" wire:click="openEdit({{ $document->id }})" class="rounded-lg px-3 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-50">Edit</button>
-                            <button type="button" wire:click="confirmDelete({{ $document->id }})" class="rounded-lg px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                            <x-panel.action-button icon="pencil" label="Edit dokumen" tone="brand" wire:click="openEdit({{ $document->id }})" />
+                            <x-panel.action-button icon="trash" label="Hapus dokumen" tone="rose" wire:click="confirmDelete({{ $document->id }})" />
                         @endif
                     </div>
                 </div>
@@ -69,8 +73,8 @@
     @endif
 
     @if ($showUpload)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">{{ $editingId ? 'Ubah' : 'Unggah' }} Dokumen</h3>
                 <p class="mt-1 text-sm text-slate-500">PDF/JPG/PNG, maksimal 10 MB.</p>
 
@@ -138,7 +142,7 @@
                         @error('notes') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
                     </div>
 
-                    <div class="flex justify-end gap-2 pt-2 sm:col-span-2">
+                    <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:col-span-2">
                         <button type="button" wire:click="closeUpload" class="panel-btn-secondary">Batal</button>
                         <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled" wire:target="save,file">Simpan</button>
                     </div>
@@ -148,7 +152,7 @@
     @endif
 
     @if ($deleting)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Hapus dokumen?</h3>
                 <p class="mt-1 text-sm text-slate-500">Dokumen <span class="font-semibold text-slate-700">{{ $deleting->document_name }}</span> akan dihapus permanen.</p>

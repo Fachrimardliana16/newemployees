@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Panel;
 
+use App\Livewire\Concerns\HasPerPage;
+
 use App\Models\EmployeeDocument;
 use App\Models\MasterEmployeeArchiveType;
 use App\Support\EmployeeResolver;
@@ -20,6 +22,7 @@ use Livewire\WithPagination;
 class Documents extends Component
 {
     use WithFileUploads;
+    use HasPerPage;
     use WithPagination;
 
     public string $search = '';
@@ -185,7 +188,7 @@ class Documents extends Component
                 ->where('employee_id', $employee->id)
                 ->when($this->search !== '', fn ($query) => $query->where('document_name', 'like', '%'.$this->search.'%'))
                 ->latest()
-                ->paginate(15)
+                ->paginate($this->perPageCount())
             : null;
 
         return view('livewire.panel.documents', [

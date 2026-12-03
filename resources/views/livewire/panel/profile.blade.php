@@ -283,7 +283,7 @@
     @endif
 
     @if ($showPasswordForm)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Ubah Kata Sandi</h3>
                 <form wire:submit="updatePassword" class="mt-4 space-y-4">
@@ -311,7 +311,7 @@
     @endif
 
     @if ($showContactForm)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Ubah Kontak</h3>
                 <p class="mt-1 text-sm text-slate-500">Perubahan kontak akan tercatat di activity log.</p>

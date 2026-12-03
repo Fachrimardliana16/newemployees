@@ -52,8 +52,8 @@
                             <td class="px-5 py-3 text-slate-600">{{ $backup['created_at'] }}</td>
                             <td class="px-5 py-3 text-right">
                                 <div class="inline-flex gap-1">
-                                    <button type="button" wire:click="download('{{ $backup['path'] }}')" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">Unduh</button>
-                                    <button type="button" wire:click="confirmDelete('{{ $backup['path'] }}')" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                                    <x-panel.action-button icon="download" label="Unduh backup" tone="brand" wire:click="download('{{ $backup['path'] }}')" />
+                                    <x-panel.action-button icon="trash" label="Hapus backup" tone="rose" wire:click="confirmDelete('{{ $backup['path'] }}')" />
                                 </div>
                             </td>
                         </tr>
@@ -68,7 +68,7 @@
     </div>
 
     @if ($deletingPath)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Hapus file backup?</h3>
                 <p class="mt-1 break-all font-mono text-sm text-slate-600">{{ $deletingPath }}</p>

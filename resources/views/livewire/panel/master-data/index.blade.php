@@ -17,6 +17,10 @@
         :active="$activeMasterFilters"
         :summary="'Menampilkan '.$items->count().' dari '.$items->total().' data'"
     >
+
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
         <div class="grid gap-3 sm:grid-cols-3">
             <div class="sm:col-span-2">
                 <label class="panel-label" for="master-search">Cari</label>
@@ -95,24 +99,12 @@
                                 </td>
                             @endforeach
                             <td class="px-5 py-3 text-right" data-label="Aksi">
-                                <div class="inline-flex gap-1">
+                                <div class="flex items-center justify-end gap-1">
                                     @if ($canUpdate)
-                                        <button
-                                            type="button"
-                                            wire:click="openEdit({{ $recordId }})"
-                                            class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50"
-                                        >
-                                            Edit
-                                        </button>
+                                        <x-panel.action-button icon="pencil" label="Edit data" tone="brand" wire:click="openEdit({{ $recordId }})" />
                                     @endif
                                     @if ($canDelete)
-                                        <button
-                                            type="button"
-                                            wire:click="confirmDelete({{ $recordId }})"
-                                            class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
-                                        >
-                                            Hapus
-                                        </button>
+                                        <x-panel.action-button icon="trash" label="Hapus data" tone="rose" wire:click="confirmDelete({{ $recordId }})" />
                                     @endif
                                 </div>
                             </td>
@@ -136,7 +128,7 @@
     </div>
 
     @if ($showForm)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">
                     {{ $editingId ? 'Ubah' : 'Tambah' }} {{ $meta['label'] }}
@@ -215,7 +207,7 @@
     @endif
 
     @if ($deletingId && $deleting)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Hapus {{ $meta['label'] }}?</h3>
                 <p class="mt-1 text-sm text-slate-500">

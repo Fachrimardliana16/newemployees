@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Panel;
 
+use App\Livewire\Concerns\HasPerPage;
+
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
@@ -16,6 +18,7 @@ use Spatie\Activitylog\Models\Activity;
 #[Title('Log Aktivitas Saya')]
 class MyActivityLog extends Component
 {
+    use HasPerPage;
     use WithPagination;
 
     #[Url(as: 'q', except: '')]
@@ -41,7 +44,7 @@ class MyActivityLog extends Component
                     });
                 })
                 ->latest()
-                ->paginate(20),
+                ->paginate($this->perPageCount()),
         ]);
     }
 }

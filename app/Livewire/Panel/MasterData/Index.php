@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Panel\MasterData;
 
+use App\Livewire\Concerns\HasPerPage;
+
 use App\Support\MasterDataRegistry;
 use App\Support\PanelContext;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,6 +26,7 @@ use Livewire\WithPagination;
 #[Title('Master Data')]
 class Index extends Component
 {
+    use HasPerPage;
     use WithPagination;
 
     public string $module = '';
@@ -184,7 +187,7 @@ class Index extends Component
             'meta' => $meta,
             'items' => $this->listQuery()
                 ->orderBy($meta['order'] ?? 'name')
-                ->paginate(20),
+                ->paginate($this->perPageCount()),
             'deleting' => $this->deletingId !== null ? $this->findRecord($this->deletingId) : null,
             'canCreate' => $this->hasModulePermission('create'),
             'canUpdate' => $this->hasModulePermission('update'),

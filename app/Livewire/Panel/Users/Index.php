@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Panel\Users;
 
+use App\Livewire\Concerns\HasPerPage;
+
 use App\Models\User;
 use App\Support\UserDeletionGuard;
 use Illuminate\Database\QueryException;
@@ -21,6 +23,7 @@ use Spatie\Permission\Models\Role;
 #[Title('Manajemen Pengguna')]
 class Index extends Component
 {
+    use HasPerPage;
     use WithPagination;
 
     #[Url(as: 'q', except: '')]
@@ -304,7 +307,7 @@ class Index extends Component
     public function render(): View
     {
         return view('livewire.panel.users.index', [
-            'users' => $this->userQuery()->latest()->paginate(20),
+            'users' => $this->userQuery()->latest()->paginate($this->perPageCount()),
             'roles' => Role::query()->orderBy('name')->pluck('name', 'name'),
             'deleting' => $this->deletingId !== null ? $this->findUser($this->deletingId) : null,
             'canCreate' => Gate::allows('create', User::class),

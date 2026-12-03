@@ -25,16 +25,7 @@
     @if (! empty($statsCards))
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             @foreach ($statsCards as $stat)
-                <div class="panel-card p-4 sm:p-5">
-                    <div class="flex items-center justify-between gap-3">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">{{ $stat['label'] }}</p>
-                        <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                            <x-panel.icon :name="$stat['icon']" class="h-4 w-4" />
-                        </span>
-                    </div>
-                    <p class="mt-2 text-2xl font-bold tracking-tight text-slate-900">{{ $stat['value'] }}</p>
-                    <p class="mt-1 text-xs text-slate-500">{{ $stat['hint'] }}</p>
-                </div>
+                <x-panel.stat-card :label="$stat['label']" :value="$stat['value']" :hint="$stat['hint']" :icon="$stat['icon']" />
             @endforeach
         </div>
     @endif
@@ -73,6 +64,10 @@
         :active="filled($search) + filled($interviewResultFilter) + count(array_filter($filterValues)) + filled($dateFrom) + filled($dateTo) + filled($trashedFilter)"
         :summary="'Menampilkan '.$items->count().' dari '.$items->total().' data'"
     >
+
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
         <div class="grid gap-3 sm:grid-cols-2">
             <div>
                 <label class="panel-label" for="staff-search">Cari</label>
@@ -213,54 +208,52 @@
                                 </td>
                             @endforeach
                             <td class="px-5 py-3 text-right" data-label="Aksi">
-                                <div class="inline-flex flex-wrap justify-end gap-1">
+                                <div class="flex flex-wrap items-center justify-end gap-1">
                                     @if ($module === 'interview')
-                                        <button type="button" wire:click="openInterviewView({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Lihat</button>
+                                        <x-panel.action-button icon="eye" label="Lihat interview" wire:click="openInterviewView({{ $recordId }})" />
                                         @if ($canUpdate)
-                                            <button type="button" wire:click="openInterviewResult({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Update Hasil</button>
+                                            <x-panel.action-button icon="pencil" label="Update hasil" tone="emerald" wire:click="openInterviewResult({{ $recordId }})" />
                                         @endif
                                         @if (($row->status ?? null) === 'completed')
-                                            <a href="{{ route('job-applications.print-interview-result', $row->job_application_id) }}" target="_blank" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Cetak</a>
+                                            <x-panel.action-button icon="printer" label="Cetak hasil" href="{{ route('job-applications.print-interview-result', $row->job_application_id) }}" target="_blank" />
                                         @endif
                                     @else
                                         @if ($module === 'mesin-absensi' && ! $isTrashed)
                                             @if ($canUpdate)
-                                                <button type="button" wire:click="machineCommand({{ $recordId }}, 'sync_logs')" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-50">Tarik Data</button>
-                                                <button type="button" wire:click="machineCommand({{ $recordId }}, 'sync_users')" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-50">Tarik User</button>
-                                                <button type="button" wire:click="machineCommand({{ $recordId }}, 'restart')" wire:confirm="Restart mesin ini?" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">Restart</button>
-                                                <button type="button" wire:click="machineCommand({{ $recordId }}, 'set_time')" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">Set Waktu</button>
-                                                <button type="button" wire:click="machineCommand({{ $recordId }}, 'check_time')" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Cek Jam</button>
+                                                <x-panel.action-button icon="download" label="Tarik data absensi" tone="amber" wire:click="machineCommand({{ $recordId }}, 'sync_logs')" />
+                                                <x-panel.action-button icon="users" label="Tarik data user" tone="sky" wire:click="machineCommand({{ $recordId }}, 'sync_users')" />
+                                                <x-panel.action-button icon="arrow-path" label="Restart mesin" tone="slate" wire:click="machineCommand({{ $recordId }}, 'restart')" wire:confirm="Restart mesin ini?" />
+                                                <x-panel.action-button icon="clock" label="Paksa set waktu" tone="indigo" wire:click="machineCommand({{ $recordId }}, 'set_time')" />
+                                                <x-panel.action-button icon="clock" label="Cek jam mesin" tone="sky" wire:click="machineCommand({{ $recordId }}, 'check_time')" />
                                             @endif
-                                            <button type="button" wire:click="openMachineCommunications({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Log Komunikasi</button>
+                                            <x-panel.action-button icon="server-stack" label="Log komunikasi" wire:click="openMachineCommunications({{ $recordId }})" />
                                         @endif
-                                        <button type="button" wire:click="openDetail({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Lihat</button>
+                                        <x-panel.action-button icon="eye" label="Lihat detail" wire:click="openDetail({{ $recordId }})" />
                                     @endif
 
                                     @if ($isTrashed)
                                         @if ($canDelete)
-                                            <button type="button" wire:click="restoreRecord({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Pulihkan</button>
-                                            <button type="button" wire:click="forceDeleteRecord({{ $recordId }})" wire:confirm="Hapus permanen data ini?" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus Permanen</button>
+                                            <x-panel.action-button icon="arrow-path" label="Pulihkan" tone="emerald" wire:click="restoreRecord({{ $recordId }})" />
+                                            <x-panel.action-button icon="trash" label="Hapus permanen" tone="rose" wire:click="forceDeleteRecord({{ $recordId }})" wire:confirm="Hapus permanen data ini?" />
                                         @endif
                                     @else
                                         @if ($module === 'kontrak' && $canUpdate && $row->is_active && $row->masterAgreement && stripos((string) $row->masterAgreement->name, 'PKWT') !== false && stripos((string) $row->masterAgreement->name, 'PKWTT') === false)
-                                            <button type="button" wire:click="openRenew({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-50">Perpanjang</button>
+                                            <x-panel.action-button icon="arrow-path" label="Perpanjang kontrak" tone="amber" wire:click="openRenew({{ $recordId }})" />
                                         @endif
 
                                         @if ($module === 'kenaikan-golongan' && $canUpdate && ($row->status ?? null) === 'submitted')
-                                            <button type="button" wire:click="approvePromotion({{ $recordId }})" wire:confirm="Setujui kenaikan golongan ini?" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Setujui</button>
-                                            <button type="button" wire:click="openRejectPromotion({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Tolak</button>
+                                            <x-panel.action-button icon="check" label="Setujui" tone="emerald" wire:click="approvePromotion({{ $recordId }})" wire:confirm="Setujui kenaikan golongan ini?" />
+                                            <x-panel.action-button icon="x" label="Tolak" tone="rose" wire:click="openRejectPromotion({{ $recordId }})" />
                                         @endif
 
                                         @if ($canApply && ! (bool) ($row->is_applied ?? false))
-                                            <button type="button" wire:click="openApply({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">
-                                                Realisasi
-                                            </button>
+                                            <x-panel.action-button icon="check" label="Realisasi" tone="emerald" wire:click="openApply({{ $recordId }})" />
                                         @endif
                                         @if ($canUpdate)
-                                            <button type="button" wire:click="openEdit({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">Edit</button>
+                                            <x-panel.action-button icon="pencil" label="Edit" tone="brand" wire:click="openEdit({{ $recordId }})" />
                                         @endif
                                         @if ($canDelete)
-                                            <button type="button" wire:click="confirmDelete({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                                            <x-panel.action-button icon="trash" label="Hapus" tone="rose" wire:click="confirmDelete({{ $recordId }})" />
                                         @endif
                                     @endif
                                 </div>
@@ -283,8 +276,8 @@
     </div>
 
     @if ($showForm)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">{{ $editingId ? 'Ubah' : 'Tambah' }} {{ $meta['label'] }}</h3>
 
                 <form wire:submit="save" class="mt-4 grid gap-4 sm:grid-cols-2">
@@ -337,7 +330,7 @@
                         </div>
                     @endforeach
 
-                    <div class="flex justify-end gap-2 pt-2 sm:col-span-2">
+                    <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:col-span-2">
                         <button type="button" wire:click="closeForm" class="panel-btn-secondary">Batal</button>
                         <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled">{{ $editingId ? 'Simpan perubahan' : 'Simpan' }}</button>
                     </div>
@@ -347,7 +340,7 @@
     @endif
 
     @if ($showInterviewResult)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Update Hasil Interview</h3>
                 <form wire:submit="saveInterviewResult" class="mt-4 space-y-4">
@@ -379,8 +372,8 @@
     @endif
 
     @if ($showInterviewView && $viewInterview)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Detail Proses Interview</h3>
                 <dl class="mt-4 grid gap-4 sm:grid-cols-2">
                     @foreach ($viewInterviewFields as $label => $value)
@@ -398,7 +391,7 @@
     @endif
 
     @if ($showApply && $applyConfig)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Realisasi {{ $meta['label'] }}</h3>
                 <form wire:submit="saveApply" class="mt-4 space-y-4">
@@ -436,7 +429,7 @@
     @endif
 
     @if ($showRenew)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Perpanjang Kontrak</h3>
                 <p class="mt-1 text-sm text-slate-500">Kontrak baru dibuat dan kontrak lama dinonaktifkan.</p>
@@ -470,7 +463,7 @@
     @endif
 
     @if ($showRejectPromotion)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Tolak Kenaikan Golongan</h3>
                 <form wire:submit="saveRejectPromotion" class="mt-4 space-y-4">
@@ -489,8 +482,8 @@
     @endif
 
     @if ($showDetail)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Detail {{ $meta['label'] }}</h3>
                 <dl class="mt-4 grid gap-4 sm:grid-cols-2">
                     @foreach ($detailFields as $label => $value)
@@ -508,8 +501,8 @@
     @endif
 
     @if ($showHolidayImport)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Import Libur Nasional</h3>
                 <p class="mt-1 text-sm text-slate-500">Ambil data libur nasional Indonesia dan terapkan ke jadwal khusus pegawai.</p>
                 <form wire:submit="saveHolidayImport" class="mt-4 space-y-4">
@@ -546,8 +539,8 @@
     @endif
 
     @if ($machineCommunicationId)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Log Komunikasi Mesin</h3>
                 @if (! empty($machineCommands))
                     <div class="mt-4">
@@ -585,7 +578,7 @@
     @endif
 
     @if ($deletingId && $deleting)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Hapus {{ $meta['label'] }}?</h3>
                 <p class="mt-1 text-sm text-slate-500">Data yang dihapus tidak bisa dikembalikan.</p>

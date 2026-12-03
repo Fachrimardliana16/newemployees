@@ -14,16 +14,7 @@
 
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         @foreach ($stats as $stat)
-            <div class="panel-card p-4 sm:p-5">
-                <div class="flex items-center justify-between gap-3">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">{{ $stat['label'] }}</p>
-                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                        <x-panel.icon :name="$stat['icon']" class="h-4 w-4" />
-                    </span>
-                </div>
-                <p class="mt-2 text-2xl font-bold tracking-tight text-slate-900">{{ $stat['value'] }}</p>
-                <p class="mt-1 text-xs text-slate-500">{{ $stat['hint'] }}</p>
-            </div>
+            <x-panel.stat-card :label="$stat['label']" :value="$stat['value']" :hint="$stat['hint']" :icon="$stat['icon']" />
         @endforeach
     </div>
 
@@ -31,6 +22,10 @@
         :active="filled($search) + filled($statusFilter) + filled($employeeFilter) + filled($positionFilter) + filled($dateFrom) + filled($dateTo) + filled($trashed)"
         :summary="'Menampilkan '.$items->count().' dari '.$items->total().' surat'"
     >
+
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div class="xl:col-span-2">
                 <label class="panel-label" for="staff-letter-search">Cari</label>
@@ -83,14 +78,6 @@
                     <option value="">Tidak termasuk</option>
                     <option value="with">Termasuk terhapus</option>
                     <option value="only">Hanya terhapus</option>
-                </select>
-            </div>
-            <div>
-                <label class="panel-label">Baris</label>
-                <select wire:model.live="perPage" class="panel-input">
-                    @foreach ([15, 25, 50, 100] as $option)
-                        <option value="{{ $option }}">{{ $option }}</option>
-                    @endforeach
                 </select>
             </div>
         </div>
@@ -184,31 +171,31 @@
                                 <td class="px-5 py-3 font-semibold text-slate-900" data-label="Biaya">Rp {{ number_format((float) $row->total_cost, 0, ',', '.') }}</td>
                             @endif
                             <td class="px-5 py-3 text-right" data-label="Aksi">
-                                <div class="inline-flex flex-wrap justify-end gap-1">
-                                    <button type="button" wire:click="openDetail({{ $recordId }})" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Lihat</button>
-                                    <button type="button" wire:click="downloadPdf({{ $recordId }})" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">Cetak PDF</button>
+                                <div class="flex flex-wrap items-center justify-end gap-1">
+                                    <x-panel.action-button icon="eye" label="Lihat detail" wire:click="openDetail({{ $recordId }})" />
+                                    <x-panel.action-button icon="download" label="Cetak PDF" tone="brand" wire:click="downloadPdf({{ $recordId }})" />
                                     @if ($row->signed_file_path)
-                                        <a href="{{ \App\Support\PanelFiles::url($row->signed_file_path) }}" target="_blank" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Arsip Internal</a>
+                                        <x-panel.action-button icon="folder-open" label="Arsip internal" href="{{ \App\Support\PanelFiles::url($row->signed_file_path) }}" target="_blank" />
                                     @endif
                                     @if ($row->visit_file_path)
-                                        <a href="{{ \App\Support\PanelFiles::url($row->visit_file_path) }}" target="_blank" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Arsip Kunjungan</a>
+                                        <x-panel.action-button icon="folder-open" label="Arsip kunjungan" href="{{ \App\Support\PanelFiles::url($row->visit_file_path) }}" target="_blank" />
                                     @endif
                                     @if ($isTrashed)
                                         @if ($canDelete)
-                                            <button type="button" wire:click="restoreRecord({{ $recordId }})" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Pulihkan</button>
-                                            <button type="button" wire:click="forceDeleteRecord({{ $recordId }})" wire:confirm="Hapus permanen surat ini?" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus Permanen</button>
+                                            <x-panel.action-button icon="arrow-path" label="Pulihkan" tone="emerald" wire:click="restoreRecord({{ $recordId }})" />
+                                            <x-panel.action-button icon="trash" label="Hapus permanen" tone="rose" wire:click="forceDeleteRecord({{ $recordId }})" wire:confirm="Hapus permanen surat ini?" />
                                         @endif
                                     @elseif ($row->status !== 'selesai')
                                         @if ($canUpdate)
                                             @if (! $row->signed_file_path)
-                                                <button type="button" wire:click="openUpload({{ $recordId }}, 'signed')" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Arsip TTD</button>
+                                                <x-panel.action-button icon="upload" label="Unggah arsip TTD" wire:click="openUpload({{ $recordId }}, 'signed')" />
                                             @else
-                                                <button type="button" wire:click="openUpload({{ $recordId }}, 'visit')" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Selesaikan</button>
+                                                <x-panel.action-button icon="check" label="Selesaikan kunjungan" tone="emerald" wire:click="openUpload({{ $recordId }}, 'visit')" />
                                             @endif
-                                            <button type="button" wire:click="openEdit({{ $recordId }})" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">Edit</button>
+                                            <x-panel.action-button icon="pencil" label="Edit surat" tone="brand" wire:click="openEdit({{ $recordId }})" />
                                         @endif
                                         @if ($canDelete && ! $row->signed_file_path && ! $row->visit_file_path)
-                                            <button type="button" wire:click="confirmDelete({{ $recordId }})" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                                            <x-panel.action-button icon="trash" label="Hapus surat" tone="rose" wire:click="confirmDelete({{ $recordId }})" />
                                         @endif
                                     @endif
                                 </div>
@@ -229,8 +216,8 @@
     </div>
 
     @if ($showForm)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">{{ $editingId ? 'Ubah' : 'Buat' }} {{ $meta['label'] }}</h3>
 
                 <form wire:submit="save" class="mt-4 grid gap-4 sm:grid-cols-2">
@@ -413,7 +400,7 @@
                         @endif
                     </div>
 
-                    <div class="flex justify-end gap-2 pt-2 sm:col-span-2">
+                    <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:col-span-2">
                         <button type="button" wire:click="closeForm" class="panel-btn-secondary">Batal</button>
                         <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled">{{ $editingId ? 'Simpan perubahan' : 'Simpan' }}</button>
                     </div>
@@ -423,7 +410,7 @@
     @endif
 
     @if ($uploadingId && $uploading)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">
                     {{ $uploadKind === 'signed' ? 'Unggah Arsip TTD' : 'Selesaikan Kunjungan' }}
@@ -446,8 +433,8 @@
     @endif
 
     @if ($showDetail && $detail)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <h3 class="text-lg font-bold text-slate-900">Detail {{ $meta['label'] }}</h3>
@@ -530,7 +517,7 @@
     @endif
 
     @if ($showReport)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Cetak Report {{ $meta['label'] }}</h3>
                 <form method="get" action="{{ route($meta['report_route']) }}" target="_blank" class="mt-4 grid gap-4 sm:grid-cols-2">
@@ -551,7 +538,7 @@
                             @endforeach
                         </select>
                     </div>
-                    <div class="flex justify-end gap-2 pt-2 sm:col-span-2">
+                    <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:col-span-2">
                         <button type="button" wire:click="closeReport" class="panel-btn-secondary">Batal</button>
                         <button type="submit" class="panel-btn-primary">Cetak</button>
                     </div>
@@ -561,7 +548,7 @@
     @endif
 
     @if ($deletingId && $deleting)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Hapus {{ $meta['label'] }}?</h3>
                 <p class="mt-1 text-sm text-slate-500">Surat <span class="font-semibold text-slate-700">{{ $deleting->registration_number }}</span> akan dihapus.</p>

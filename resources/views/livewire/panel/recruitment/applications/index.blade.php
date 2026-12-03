@@ -22,16 +22,7 @@
 
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         @foreach ($stats as $stat)
-            <div class="panel-card p-4 sm:p-5">
-                <div class="flex items-center justify-between gap-3">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">{{ $stat['label'] }}</p>
-                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                        <x-panel.icon :name="$stat['icon']" class="h-4 w-4" />
-                    </span>
-                </div>
-                <p class="mt-2 text-2xl font-bold tracking-tight text-slate-900">{{ $stat['value'] }}</p>
-                <p class="mt-1 text-xs text-slate-500">{{ $stat['hint'] }}</p>
-            </div>
+            <x-panel.stat-card :label="$stat['label']" :value="$stat['value']" :hint="$stat['hint']" :icon="$stat['icon']" />
         @endforeach
     </div>
 
@@ -51,6 +42,10 @@
     </div>
 
     <x-panel.filter :active="filled($search) + filled($status) + filled($department) + filled($position) + filled($dateFrom) + filled($dateTo) + filled($contract) + filled($trashed)" :summary="'Menampilkan '.$applications->count().' dari '.$applications->total().' data'">
+
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div class="sm:col-span-2">
                 <label class="panel-label" for="recruitment-search">Cari pelamar</label>
@@ -243,40 +238,40 @@
                                 <td class="px-5 py-3 text-slate-600" data-label="Tanggal">{{ $application->submitted_at?->translatedFormat('d M Y') ?? '—' }}</td>
                             @endif
                             <td class="px-5 py-3 text-right" data-label="Aksi">
-                                <div class="inline-flex flex-wrap justify-end gap-1">
+                                <div class="flex flex-wrap items-center justify-end gap-1">
                                     @if ($archiveMode)
                                         @if ($archive)
-                                            <a href="{{ \App\Support\PanelContext::route('recruitment.archives.show', ['archive' => $archive->id, 'archived' => 1]) }}" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">Detail Arsip</a>
+                                            <x-panel.action-button icon="eye" label="Detail arsip" tone="brand" href="{{ \App\Support\PanelContext::route('recruitment.archives.show', ['archive' => $archive->id, 'archived' => 1]) }}" />
                                             @if ($archive->employeeAgreement)
-                                                <a href="{{ \App\Support\PanelContext::route('staff.index', ['module' => 'kontrak', 'edit' => $archive->employeeAgreement->id]) }}" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Kontrak</a>
+                                                <x-panel.action-button icon="document" label="Kontrak kerja" href="{{ \App\Support\PanelContext::route('staff.index', ['module' => 'kontrak', 'edit' => $archive->employeeAgreement->id]) }}" />
                                             @endif
                                         @endif
                                     @else
-                                        <a href="{{ \App\Support\PanelContext::route('recruitment.applications.show', $application->id) }}" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">Detail</a>
+                                        <x-panel.action-button icon="eye" label="Detail lamaran" tone="brand" href="{{ \App\Support\PanelContext::route('recruitment.applications.show', $application->id) }}" />
 
                                         @if ($canUpdate && in_array($application->status, ['submitted', 'reviewed'], true))
-                                            <button type="button" wire:click="openSchedule({{ $application->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-50">Jadwalkan</button>
+                                            <x-panel.action-button icon="calendar" label="Jadwalkan interview" tone="sky" wire:click="openSchedule({{ $application->id }})" />
                                         @endif
 
                                         @if ($canUpdate && $application->status === 'interview_scheduled')
-                                            <button type="button" wire:click="openMark({{ $application->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Tandai Interview</button>
+                                            <x-panel.action-button icon="check" label="Tandai interview" tone="emerald" wire:click="openMark({{ $application->id }})" />
                                         @endif
 
-                                        <a href="{{ route('job-applications.print', $application->id) }}" target="_blank" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Cetak Profil</a>
+                                        <x-panel.action-button icon="printer" label="Cetak profil" href="{{ route('job-applications.print', $application->id) }}" target="_blank" />
 
                                         @if ($canUpdate && ! in_array($application->status, ['accepted', 'rejected'], true) && ! $application->trashed())
-                                            <a href="{{ \App\Support\PanelContext::route('staff.index', ['module' => 'lamaran-kerja', 'edit' => $application->id]) }}" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Edit</a>
+                                            <x-panel.action-button icon="pencil" label="Edit lamaran" href="{{ \App\Support\PanelContext::route('staff.index', ['module' => 'lamaran-kerja', 'edit' => $application->id]) }}" />
                                         @endif
 
                                         @if ($canUpdate && $canArchive && ! in_array($application->status, ['accepted', 'rejected', 'archived'], true) && ! $application->trashed())
-                                            <button type="button" wire:click="openArchive({{ $application->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-50">Arsipkan</button>
+                                            <x-panel.action-button icon="archive" label="Arsipkan" tone="amber" wire:click="openArchive({{ $application->id }})" />
                                         @endif
 
                                         @if ($application->trashed())
-                                            <button type="button" wire:click="restoreApplication({{ $application->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Pulihkan</button>
-                                            <button type="button" wire:click="forceDeleteApplication({{ $application->id }})" wire:confirm="Hapus permanen lamaran ini?" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus Permanen</button>
+                                            <x-panel.action-button icon="arrow-path" label="Pulihkan" tone="emerald" wire:click="restoreApplication({{ $application->id }})" />
+                                            <x-panel.action-button icon="trash" label="Hapus permanen" tone="rose" wire:click="forceDeleteApplication({{ $application->id }})" wire:confirm="Hapus permanen lamaran ini?" />
                                         @elseif ($canDelete)
-                                            <button type="button" wire:click="deleteApplication({{ $application->id }})" wire:confirm="Hapus lamaran ini?" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                                            <x-panel.action-button icon="trash" label="Hapus lamaran" tone="rose" wire:click="deleteApplication({{ $application->id }})" wire:confirm="Hapus lamaran ini?" />
                                         @endif
                                     @endif
                                 </div>
@@ -297,7 +292,7 @@
     </div>
 
     @if ($showSchedule)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Jadwalkan Interview</h3>
                 <form wire:submit="saveSchedule" class="mt-4 space-y-4">
@@ -334,7 +329,7 @@
     @endif
 
     @if ($showMark)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Tandai Sudah Interview</h3>
                 <form wire:submit="saveMark" class="mt-4 grid gap-4 sm:grid-cols-2">
@@ -373,7 +368,7 @@
     @endif
 
     @if ($showArchive)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Arsipkan Lamaran</h3>
                 <p class="mt-1 text-sm text-slate-500">Lamaran akan dipindahkan ke Arsip Lamaran tanpa keputusan diterima/ditolak.</p>

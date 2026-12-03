@@ -45,8 +45,8 @@ class Index extends Component
     #[Url(except: '')]
     public string $completeness = '';
 
-    #[Url(except: '15')]
-    public string $perPage = '15';
+    #[Url(except: '10')]
+    public string $perPage = '10';
 
     #[Url(as: 'arsip', except: '')]
     public bool $showArchived = false;
@@ -136,8 +136,8 @@ class Index extends Component
 
     public function updatedPerPage(): void
     {
-        if (! in_array($this->perPage, ['15', '25', '50', '100', 'all'], true)) {
-            $this->perPage = '15';
+        if (! in_array($this->perPage, ['5', '10', '20', '50', '100', 'all'], true)) {
+            $this->perPage = '10';
         }
 
         $this->resetPage();
@@ -705,6 +705,7 @@ class Index extends Component
         $statusCounts = Cache::remember('employee_status_tab_counts', now()->addMinutes(10), function (): array {
             return Employee::query()
                 ->selectRaw('employment_status_id, count(*) as total')
+                ->whereNotNull('employment_status_id')
                 ->groupBy('employment_status_id')
                 ->pluck('total', 'employment_status_id')
                 ->all();
