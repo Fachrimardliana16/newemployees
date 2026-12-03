@@ -154,7 +154,7 @@ class PayrollService
     }
 
     /**
-     * Calculate rounding amount to match standard PDAM slip logic
+     * Calculate rounding amount to match standard Perumdam slip logic
      */
     protected function calculateRounding(float $gross, float $net): float
     {

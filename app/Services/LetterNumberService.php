@@ -10,7 +10,7 @@ class LetterNumberService
 {
     /**
      * Generate registration number for Surat Tugas.
-     * Format: [nomor urut]/ST/KEPEG/PDAM/[BULAN ROMAWI]/[TAHUN]
+     * Format: [nomor urut]/ST/KEPEG/PERUMDAM/[BULAN ROMAWI]/[TAHUN]
      */
     public static function generateAssignmentNumber(): string
     {
@@ -20,7 +20,7 @@ class LetterNumberService
         $count = EmployeeAssignmentLetter::whereYear('created_at', $year)->count();
         $sequence = str_pad($count + 1, 3, '0', STR_PAD_LEFT);
 
-        return "{$sequence}/ST/KEPEG/PDAM/{$monthRoman}/{$year}";
+        return "{$sequence}/ST/KEPEG/PERUMDAM/{$monthRoman}/{$year}";
     }
 
     /**
