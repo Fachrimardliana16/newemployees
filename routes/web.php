@@ -684,6 +684,14 @@ Route::middleware(['auth'])->group(function () {
         $records = $query->limit(5000)->get();
         $truncated = $records->count() >= 5000;
 
+        $totalIn = $records->filter(fn ($record) => (string) $record->type === '0')->count();
+        $totalOut = $records->filter(fn ($record) => (string) $record->type === '1')->count();
+        $totalDays = $records->pluck('timestamp')
+            ->filter()
+            ->map(fn ($timestamp) => $timestamp->format('Y-m-d'))
+            ->unique()
+            ->count();
+
         $dayMap = [
             'monday' => 'SENIN', 'tuesday' => 'SELASA', 'wednesday' => 'RABU',
             'thursday' => 'KAMIS', 'friday' => 'JUMAT', 'saturday' => 'SABTU', 'sunday' => 'MINGGU',
@@ -731,6 +739,9 @@ Route::middleware(['auth'])->group(function () {
             ) : false,
             'singleMachine' => $request->filled('attendance_machine_id') ? AttendanceMachine::find($request->attendance_machine_id)?->name : false,
             'truncated' => $truncated,
+            'totalIn' => $totalIn,
+            'totalOut' => $totalOut,
+            'totalDays' => $totalDays,
         ]);
     })->name('attendance.logs.report.pdf');
 });

@@ -81,7 +81,7 @@
 
         <div class="mt-6 flex justify-between text-[10px] text-slate-500">
             <span>Dicetak pada: {{ now()->translatedFormat('d F Y H:i') }}</span>
-            <span>SIMPEG PERUMDA Air Minum Tirta Perwira</span>
+            <span>SIP PERUMDA Air Minum Tirta Perwira</span>
         </div>
     </div>
 

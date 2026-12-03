@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Portal Pegawai">
   <meta name="theme-color" content="#0ea5e9">
-  <meta name="description" content="Portal Pegawai PDAM Tirta Perwira — Layanan Mandiri Pegawai">
+  <meta name="description" content="Portal Pegawai Perumdam Tirta Perwira — Layanan Mandiri Pegawai">
   <title>@yield('title', 'Portal Pegawai') — Tirta Perwira</title>
 
   {{-- PWA Manifest --}}

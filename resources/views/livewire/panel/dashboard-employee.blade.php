@@ -9,7 +9,7 @@
                 <h1 class="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{{ $greeting }}, {{ $user->name }}</h1>
                 <p class="mt-1 text-sm text-blue-100">
                     @if ($employee)
-                        {{ $employee->position?->name ?? 'Pegawai' }} · {{ $employee->department?->name ?? 'PDAM Purbalingga' }}
+                        {{ $employee->position?->name ?? 'Pegawai' }} · {{ $employee->department?->name ?? 'Perumdam Purbalingga' }}
                     @else
                         Ringkasan operasional kepegawaian
                     @endif

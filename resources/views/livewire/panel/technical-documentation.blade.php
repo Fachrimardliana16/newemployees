@@ -1,7 +1,7 @@
 <div class="space-y-6">
     <div class="panel-card p-6">
         <h1 class="text-2xl font-bold tracking-tight text-slate-900">Dokumentasi Teknis</h1>
-        <p class="mt-1 text-sm text-slate-500">Panduan singkat arsitektur, alur data, dan operasional aplikasi SIMPEG.</p>
+        <p class="mt-1 text-sm text-slate-500">Panduan singkat arsitektur, alur data, dan operasional aplikasi SIP.</p>
     </div>
 
     <div class="panel-card p-6 text-sm text-slate-600">

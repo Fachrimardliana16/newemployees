@@ -4,11 +4,11 @@
             <div>
                 <div class="flex items-center gap-3">
                     <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-lg font-extrabold text-white ring-1 ring-white/20">
-                        SP
+                        SIP
                     </div>
                     <div>
-                        <p class="text-lg font-bold text-white">SIMPEG</p>
-                        <p class="text-sm text-blue-200">PDAM Purbalingga</p>
+                        <p class="text-lg font-bold text-white">SIP</p>
+                        <p class="text-sm text-blue-200">Perumdam Purbalingga</p>
                     </div>
                 </div>
 

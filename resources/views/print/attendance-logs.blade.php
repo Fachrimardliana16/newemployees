@@ -52,7 +52,19 @@
             <div class="text-right space-y-1">
                 <div class="flex gap-1 justify-end">
                     <span class="font-bold">Total Rekaman</span>
-                    <span>: {{ count($records) }} Log</span>
+                    <span>: {{ number_format(count($records), 0, ',', '.') }} Log</span>
+                </div>
+                <div class="flex gap-1 justify-end">
+                    <span class="font-bold">Total Masuk</span>
+                    <span>: {{ number_format($totalIn, 0, ',', '.') }} Log</span>
+                </div>
+                <div class="flex gap-1 justify-end">
+                    <span class="font-bold">Total Keluar</span>
+                    <span>: {{ number_format($totalOut, 0, ',', '.') }} Log</span>
+                </div>
+                <div class="flex gap-1 justify-end">
+                    <span class="font-bold">Total Hari</span>
+                    <span>: {{ number_format($totalDays, 0, ',', '.') }} Hari</span>
                 </div>
                 <div class="text-[9px] italic text-gray-500">Dicetak melalui Sistem Informasi Kepegawaian (SIP)</div>
             </div>

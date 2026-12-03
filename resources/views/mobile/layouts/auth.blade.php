@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Portal Pegawai">
   <meta name="theme-color" content="#075985">
-  <meta name="description" content="Login Portal Pegawai PDAM Tirta Perwira">
+  <meta name="description" content="Login Portal Pegawai Perumdam Tirta Perwira">
   <title>Masuk — Portal Pegawai Tirta Perwira</title>
 
   <link rel="manifest" href="/manifest.json">

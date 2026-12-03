@@ -16,6 +16,7 @@
         ->filter(fn ($label, $value) => in_array((string) $value, $selectedValues, true));
 
     $selectedCount = $selectedLabels->count();
+    $optionValues = array_map('strval', array_keys($options));
     $summary = $selectedCount === 0
         ? $placeholder
         : ($selectedCount === 1 ? $selectedLabels->first() : $selectedCount.' pegawai dipilih');
@@ -81,7 +82,7 @@
                 >
                     <input
                         type="checkbox"
-                        wire:model="{{ $model }}"
+                        wire:model.live="{{ $model }}"
                         value="{{ $value }}"
                         @if ($name) name="{{ $name }}" @endif
                         @checked(in_array((string) $value, $selectedValues, true))
@@ -92,9 +93,15 @@
             @endforeach
         </div>
 
-        <div class="flex items-center justify-between border-t border-slate-100 px-3 py-2 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-3 py-2 text-xs">
             <span class="font-semibold text-slate-500">{{ $selectedCount }} dipilih</span>
-            <button type="button" x-on:click="open = false" class="font-semibold text-brand-700 hover:text-brand-800">Tutup</button>
+            <div class="flex items-center gap-2">
+                <button type="button" x-on:click="$wire.set('{{ $model }}', @js($optionValues), true)" class="font-semibold text-brand-700 hover:text-brand-800">Pilih semua</button>
+                <span class="text-slate-300">|</span>
+                <button type="button" x-on:click="$wire.set('{{ $model }}', [], true)" class="font-semibold text-slate-500 hover:text-slate-700">Kosongkan</button>
+                <span class="text-slate-300">|</span>
+                <button type="button" x-on:click="open = false" class="font-semibold text-slate-500 hover:text-slate-700">Tutup</button>
+            </div>
         </div>
     </div>
 </div>

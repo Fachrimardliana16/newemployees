@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $title ?? 'SIMPEG' }} — {{ \App\Support\PanelContext::current()['label'] }} — PDAM Purbalingga</title>
+    <title>{{ $title ?? 'SIP' }} — {{ \App\Support\PanelContext::current()['label'] }} — Perumdam Purbalingga</title>
     <script>
         try {
             if (window.localStorage.getItem('panelSidebarCollapsed') === '1') {
@@ -236,7 +236,7 @@
             </main>
 
             <footer class="mx-auto w-full max-w-7xl px-4 pb-8 text-xs text-slate-400 sm:px-6 lg:px-8 {{ $bottomNav !== [] ? 'max-lg:hidden' : '' }}">
-                SIMPEG PDAM Purbalingga · {{ now()->year }}
+                SIP Perumdam Purbalingga · {{ now()->year }}
             </footer>
         </div>
 

@@ -11,10 +11,10 @@
 >
     <div class="flex shrink-0 items-center gap-3 px-6 py-6" :class="collapsed && 'lg:justify-center lg:gap-0 lg:px-0'">
         <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-lg font-extrabold tracking-tight text-white ring-1 ring-white/20">
-            SP
+            SIP
         </div>
         <div class="min-w-0" :class="collapsed && 'lg:hidden'">
-            <p class="text-base font-bold leading-tight text-white">SIMPEG</p>
+            <p class="text-base font-bold leading-tight text-white">SIP</p>
             <p class="truncate text-xs text-blue-200">{{ $panel['label'] ?? 'Panel' }}</p>
         </div>
         <button type="button" class="ml-auto rounded-lg p-1.5 text-blue-200 hover:bg-white/10 lg:hidden" @click="sidebar = false" aria-label="Tutup menu">

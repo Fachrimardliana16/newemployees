@@ -30,7 +30,7 @@
             <div class="bg-slate-900 px-8 py-6 flex justify-between items-center text-white">
                 <div>
                     <h1 class="text-xl font-bold tracking-tight uppercase">Slip Bukti Kehadiran</h1>
-                    <p class="text-xs text-slate-400 mt-1 uppercase tracking-widest font-semibold">Tervalidasi Sistem Digital HRIS</p>
+                    <p class="text-xs text-slate-400 mt-1 uppercase tracking-widest font-semibold">Tervalidasi Sistem Digital SIP</p>
                 </div>
                 <div class="text-right">
                     <p class="text-2xl font-extrabold text-blue-500 italic uppercase">PORTAL</p>

@@ -5,7 +5,7 @@
             <h1 class="mt-1 text-xl font-bold tracking-tight sm:text-2xl">{{ $user->name }}</h1>
             <p class="mt-1 text-sm text-blue-100">
                 @if ($employee)
-                    {{ $employee->position?->name ?? 'Pegawai' }} · {{ $employee->department?->name ?? 'PDAM Purbalingga' }}
+                    {{ $employee->position?->name ?? 'Pegawai' }} · {{ $employee->department?->name ?? 'Perumdam Purbalingga' }}
                 @else
                     Ringkasan panel kepegawaian Anda
                 @endif

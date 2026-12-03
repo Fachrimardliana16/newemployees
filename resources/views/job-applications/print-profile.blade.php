@@ -270,7 +270,7 @@
             <div class="mt-8 pt-4 border-t border-gray-100 flex justify-between items-center text-[9px] font-bold uppercase tracking-widest text-gray-400">
                 <span class="flex items-center gap-2">
                     <span class="w-1 h-1 bg-gray-400 rounded-full"></span>
-                    Dicetak Otomatis oleh Sistem HRIS
+                    Dicetak Otomatis oleh Sistem SIP
                 </span>
                 <span>{{ now()->format('d/m/Y H:i') }}</span>
             </div>
