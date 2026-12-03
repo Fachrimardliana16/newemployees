@@ -76,18 +76,10 @@ class Index extends Component
     public array $additionalEmployees = [];
 
     /** @var array<int, array<string, mixed>> */
-    public array $buktiRealisasi = [];
-
-    /** @var array<int, mixed> */
-    public array $buktiUploads = [];
-
-    /** @var array<int, array<string, mixed>> */
     public array $completionBukti = [];
 
     /** @var array<int, mixed> */
     public array $completionBuktiUploads = [];
-
-    public $signedFile;
 
     public bool $registrationNumberEditable = false;
 
@@ -150,7 +142,7 @@ class Index extends Component
             }
         }
 
-        if (str_starts_with($property, 'form.') || str_starts_with($property, 'additionalEmployees') || str_starts_with($property, 'buktiRealisasi')) {
+        if (str_starts_with($property, 'form.') || str_starts_with($property, 'additionalEmployees')) {
             $this->syncDerivedData();
         }
     }
@@ -193,9 +185,6 @@ class Index extends Component
         }
 
         $this->additionalEmployees = [];
-        $this->buktiRealisasi = [];
-        $this->buktiUploads = [];
-        $this->signedFile = null;
         $this->registrationNumberEditable = false;
         $this->resetValidation();
         $this->showForm = true;
@@ -260,19 +249,6 @@ class Index extends Component
                 ->all();
         }
 
-        $this->buktiRealisasi = collect($record->bukti_realisasi ?: [])
-            ->filter(fn ($row) => is_array($row))
-            ->map(fn ($row) => [
-                'nama_dokumen' => (string) ($row['nama_dokumen'] ?? ''),
-                'nominal' => (float) ($row['nominal'] ?? 0),
-                'keterangan' => (string) ($row['keterangan'] ?? ''),
-                'foto_bukti' => (string) ($row['foto_bukti'] ?? ''),
-            ])
-            ->values()
-            ->all();
-
-        $this->buktiUploads = [];
-        $this->signedFile = null;
         $this->registrationNumberEditable = false;
         $this->resetValidation();
         $this->showForm = true;
@@ -291,7 +267,7 @@ class Index extends Component
             return;
         }
 
-        $this->reset(['showForm', 'editingId', 'form', 'additionalEmployees', 'buktiRealisasi', 'buktiUploads', 'signedFile']);
+        $this->reset(['showForm', 'editingId', 'form', 'additionalEmployees']);
         $this->resetValidation();
     }
 
@@ -309,29 +285,6 @@ class Index extends Component
         unset($this->additionalEmployees[$index]);
         $this->additionalEmployees = array_values($this->additionalEmployees);
         $this->syncDerivedData();
-    }
-
-    public function addBukti(): void
-    {
-        $this->buktiRealisasi[] = [
-            'nama_dokumen' => '',
-            'nominal' => 0,
-            'keterangan' => '',
-            'foto_bukti' => '',
-        ];
-    }
-
-    public function removeBukti(int $index): void
-    {
-        $existing = $this->buktiRealisasi[$index]['foto_bukti'] ?? null;
-
-        if ($existing) {
-            PanelFiles::delete($existing);
-        }
-
-        unset($this->buktiRealisasi[$index], $this->buktiUploads[$index]);
-        $this->buktiRealisasi = array_values($this->buktiRealisasi);
-        $this->buktiUploads = array_values($this->buktiUploads);
     }
 
     public function addCompletionBukti(): void
@@ -376,11 +329,6 @@ class Index extends Component
         $rules['additionalEmployees.*.employee_id'] = 'nullable|integer|exists:employees,id';
         $rules['additionalEmployees.*.position'] = 'nullable|string|max:255';
         $rules['additionalEmployees.*.pocket_money_cost'] = 'nullable|numeric|min:0';
-        $rules['buktiRealisasi.*.nama_dokumen'] = 'nullable|string|max:255';
-        $rules['buktiRealisasi.*.nominal'] = 'nullable|numeric|min:0';
-        $rules['buktiRealisasi.*.keterangan'] = 'nullable|string|max:1000';
-        $rules['buktiUploads.*'] = 'nullable|file|mimes:jpg,jpeg,png,webp|max:10240';
-        $rules['signedFile'] = 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240';
 
         $this->validate($rules, [
             'form.end_date.after_or_equal' => $this->type === 'dinas'
@@ -410,33 +358,13 @@ class Index extends Component
                 'pocket_money_cost' => (float) ($row['pocket_money_cost'] ?? 0),
             ], array_filter($this->additionalEmployees, fn ($row) => ! empty($row['employee_id']))));
             $this->form['additional_employee_ids'] = array_values(array_map(fn ($row) => (int) $row['employee_id'], array_filter($this->additionalEmployees, fn ($row) => ! empty($row['employee_id']))));
-
-            foreach ($this->buktiRealisasi as $index => $row) {
-                if (blank($row['nama_dokumen'] ?? null) && blank($row['foto_bukti'] ?? null) && empty($this->buktiUploads[$index])) {
-                    continue;
-                }
-
-                if (! empty($this->buktiUploads[$index])) {
-                    $this->buktiRealisasi[$index]['foto_bukti'] = $this->buktiUploads[$index]->store('business-travel-proof', 'public');
-                }
-
-                $this->buktiRealisasi[$index]['nominal'] = (float) ($row['nominal'] ?? 0);
-            }
-
-            $this->form['bukti_realisasi'] = array_values(array_filter($this->buktiRealisasi, fn ($row) => filled($row['nama_dokumen'] ?? null) || filled($row['foto_bukti'] ?? null)));
-        }
-
-        if ($this->signedFile) {
-            $this->form['signed_file_path'] = $this->signedFile->store($meta['signed_dir'], 'local');
         }
 
         /** @var class-string<Model> $model */
         $model = $meta['model'];
-        $oldSigned = null;
 
         if ($this->editingId !== null) {
             $record = $this->findRecord($this->editingId);
-            $oldSigned = $record->signed_file_path;
 
             if ($record->status === 'selesai') {
                 session()->flash('error', 'Surat yang sudah selesai tidak dapat diubah.');
@@ -445,11 +373,6 @@ class Index extends Component
             }
 
             $record->update($this->form);
-
-            if ($this->signedFile && $oldSigned && $oldSigned !== $record->signed_file_path) {
-                PanelFiles::delete($oldSigned);
-            }
-
             $message = $meta['label'].' berhasil diperbarui.';
         } else {
             $this->form['users_id'] = Auth::id();

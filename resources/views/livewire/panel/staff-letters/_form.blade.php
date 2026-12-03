@@ -202,58 +202,9 @@
             </div>
 
             @include('livewire.panel.staff-letters._signatory')
-
-            <div class="sm:col-span-2">
-                <div class="flex items-center justify-between gap-2">
-                    <div>
-                        <h4 class="text-sm font-bold text-slate-900">Bukti Realisasi</h4>
-                        <p class="text-xs text-slate-500">Tambahkan bukti realisasi perjalanan dinas dalam bentuk item per dokumen.</p>
-                    </div>
-                    <button type="button" wire:click="addBukti" class="panel-btn-secondary px-3 py-1.5 text-xs">+ Tambah Bukti</button>
-                </div>
-                <div class="mt-2 space-y-3">
-                    @forelse ($buktiRealisasi as $index => $row)
-                        <div wire:key="bukti-{{ $index }}" class="grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
-                            <div>
-                                <label class="panel-label">Nama Dokumen</label>
-                                <input type="text" wire:model="buktiRealisasi.{{ $index }}.nama_dokumen" class="panel-input">
-                                @error('buktiRealisasi.'.$index.'.nama_dokumen') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
-                            </div>
-                            <div>
-                                <label class="panel-label">Nominal</label>
-                                <input type="number" min="0" step="1000" wire:model="buktiRealisasi.{{ $index }}.nominal" class="panel-input">
-                            </div>
-                            <div class="sm:col-span-2">
-                                <label class="panel-label">Keterangan</label>
-                                <textarea wire:model="buktiRealisasi.{{ $index }}.keterangan" rows="2" class="panel-input"></textarea>
-                            </div>
-                            <div class="sm:col-span-2">
-                                <label class="panel-label">Foto Bukti</label>
-                                <x-panel.file-camera :model="'buktiUploads.'.$index" accept=".jpg,.jpeg,.png,.webp" hint="JPG/PNG/WebP, maks. 10 MB." />
-                                @if (! empty($row['foto_bukti']))
-                                    <a href="{{ \App\Support\PanelFiles::url($row['foto_bukti']) }}" target="_blank" class="mt-1 inline-block text-xs font-semibold text-brand-700">Lihat foto tersimpan</a>
-                                @endif
-                            </div>
-                            <div class="sm:col-span-2">
-                                <button type="button" wire:click="removeBukti({{ $index }})" class="text-xs font-semibold text-rose-700 hover:text-rose-800">Hapus bukti ini</button>
-                            </div>
-                        </div>
-                    @empty
-                        <p class="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-xs text-slate-400">Belum ada bukti realisasi.</p>
-                    @endforelse
-                </div>
-            </div>
         @else
             @include('livewire.panel.staff-letters._signatory')
         @endif
-
-        <div class="sm:col-span-2">
-            <label class="panel-label">Arsip Surat Bertanda Tangan (opsional)</label>
-            <x-panel.file-camera model="signedFile" accept=".pdf,.jpg,.jpeg,.png" hint="PDF/JPG/PNG, maks. 10 MB." />
-            @if ($editingRecord?->signed_file_path)
-                <a href="{{ \App\Support\PanelFiles::url($editingRecord->signed_file_path) }}" target="_blank" class="mt-1 inline-block text-xs font-semibold text-brand-700">Arsip sudah ada — lihat</a>
-            @endif
-        </div>
 
         <div class="flex justify-end gap-2 border-t border-slate-100 pt-4 sm:col-span-2">
             <button type="button" wire:click="closeForm" class="panel-btn-secondary">Batal</button>
