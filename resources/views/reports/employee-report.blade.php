@@ -381,7 +381,12 @@
                         </td>
                         <td class="center">
                             @php
-                                $completeness = $employee->getDataCompletenessPercentage();
+                                try {
+                                    $completeness = $employee->getDataCompletenessPercentage();
+                                } catch (\Throwable $e) {
+                                    $completeness = 0;
+                                }
+
                                 $badgeClass =
                                     $completeness >= 90
                                         ? 'badge-success'
