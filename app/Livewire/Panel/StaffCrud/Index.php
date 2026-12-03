@@ -101,6 +101,9 @@ class Index extends Component
     #[Url(except: '')]
     public string $interviewResultFilter = '';
 
+    #[Url(except: '')]
+    public string $appliedTab = '';
+
     public bool $showInterviewResult = false;
     public ?int $interviewResultId = null;
     public bool $showInterviewView = false;
@@ -139,10 +142,88 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function updatedAppliedTab(): void
+    {
+        $this->resetPage();
+    }
+
     public function resetFilters(): void
     {
-        $this->reset('search', 'interviewTab', 'interviewResultFilter');
+        $this->reset('search', 'interviewTab', 'interviewResultFilter', 'appliedTab');
         $this->resetPage();
+    }
+
+    public function updatedFormEmployeeId(mixed $value): void
+    {
+        $this->prefillEmployee((int) $value);
+    }
+
+    public function updatedFormEmployeesId(mixed $value): void
+    {
+        $this->prefillEmployee((int) $value);
+    }
+
+    public function updatedFormNewBasicSalaryId(mixed $value): void
+    {
+        if ($this->module !== 'kgb' || $value === '' || $value === null) {
+            return;
+        }
+
+        $grade = \App\Models\MasterEmployeeGrade::query()->find($value);
+
+        if ($grade && array_key_exists('total_basic_salary', $this->form)) {
+            $this->form['total_basic_salary'] = $grade->basic_salary;
+        }
+    }
+
+    private function prefillEmployee(int $employeeId): void
+    {
+        $employee = Employee::query()->find($employeeId);
+
+        if (! $employee) {
+            return;
+        }
+
+        $values = match ($this->module) {
+            'mutasi', 'promosi-demosi' => [
+                'old_department_id' => $employee->departments_id,
+                'old_sub_department_id' => $employee->sub_department_id,
+                'old_position_id' => $employee->employee_position_id,
+            ],
+            'kgb', 'kenaikan-golongan' => [
+                'old_basic_salary_id' => $employee->basic_salary_id,
+            ],
+            'pengangkatan' => [
+                'old_employment_status_id' => $employee->employment_status_id,
+            ],
+            'kontrak' => [
+                'name' => $employee->name,
+                'place_birth' => $employee->place_birth,
+                'date_birth' => $employee->date_birth?->format('Y-m-d'),
+                'gender' => $employee->gender,
+                'marital_status' => $employee->marital_status,
+                'address' => $employee->address,
+                'phone_number' => $employee->phone_number,
+                'email' => $employee->email,
+                'employee_position_id' => $employee->employee_position_id,
+                'employment_status_id' => $employee->employment_status_id,
+                'basic_salary_id' => $employee->basic_salary_id,
+                'employee_education_id' => $employee->employee_education_id,
+                'departments_id' => $employee->departments_id,
+                'sub_department_id' => $employee->sub_department_id,
+            ],
+            default => [],
+        };
+
+        foreach ($values as $key => $value) {
+            if (array_key_exists($key, $this->form)) {
+                $this->form[$key] = $value;
+            }
+        }
+
+        if ($this->module === 'kontrak' && array_key_exists('agreement_date_start', $this->form) && blank($this->form['agreement_date_start'])) {
+            $this->form['agreement_date_start'] = now()->toDateString();
+        }
     }
 
     public function openCreate(): void
@@ -268,10 +349,12 @@ class Index extends Component
         /** @var class-string<Model> $model */
         $model = $meta['model'];
         $record = null;
+        $wasApplied = false;
 
         if ($this->editingId !== null) {
             $record = $this->findRecord($this->editingId);
             $this->abortIfApplied($record);
+            $wasApplied = (bool) $record->is_applied;
             $oldFiles = $this->filePathsFor($record, $meta);
 
             $record->update($values);
@@ -290,7 +373,7 @@ class Index extends Component
 
             if ($this->module === 'pensiun') {
                 $values['approval_status'] = $values['approval_status'] ?? 'pending';
-                $values['is_applied'] = false;
+                $values['is_applied'] = (bool) ($values['is_applied'] ?? false);
             }
 
             $record = $model::create($values);
@@ -304,8 +387,34 @@ class Index extends Component
             $this->syncInterviewOutcome($record);
         }
 
+        $applyError = null;
+
+        if (
+            $record
+            && in_array($this->module, self::APPLY_MODULES, true)
+            && ! $wasApplied
+            && (bool) $record->is_applied
+        ) {
+            try {
+                app(EmployeeCareerService::class)->apply($this->module, $record);
+                $message = $meta['label'].' berhasil direalisasikan.';
+            } catch (\Throwable $exception) {
+                report($exception);
+                $record->update(['is_applied' => false]);
+                $applyError = 'Realisasi gagal: '.$exception->getMessage();
+            }
+        }
+
+        $this->forgetStatsCache();
         $this->closeForm();
         $this->resetPage();
+
+        if ($applyError !== null) {
+            session()->flash('error', $applyError);
+
+            return;
+        }
+
         session()->flash('success', $message);
     }
 
@@ -435,6 +544,7 @@ class Index extends Component
         }
 
         $this->deletingId = null;
+        $this->forgetStatsCache();
         $this->resetPage();
     }
 
@@ -455,6 +565,7 @@ class Index extends Component
 
         try {
             app(EmployeeCareerService::class)->apply($this->module, $record);
+            $this->forgetStatsCache();
             session()->flash('success', $this->meta()['label'].' berhasil direalisasikan.');
         } catch (\Throwable $exception) {
             report($exception);
@@ -544,6 +655,7 @@ class Index extends Component
         }
 
         $this->selected = [];
+        $this->forgetStatsCache();
         session()->flash('success', 'Data terpilih berhasil dihapus.');
     }
 
@@ -570,6 +682,44 @@ class Index extends Component
             'Catatan Internal' => $record->notes,
             'Feedback' => $record->feedback,
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $meta
+     * @return array<int, array{label: string, value: int, hint: string, icon: string}>
+     */
+    private function moduleStats(array $meta): array
+    {
+        return \Illuminate\Support\Facades\Cache::remember(
+            'staff_crud_stats_'.$this->module,
+            now()->addMinutes(5),
+            function () use ($meta): array {
+                $model = $meta['model'];
+
+                if ($this->module === 'kontrak') {
+                    return [
+                        ['label' => 'Total Kontrak', 'value' => $model::query()->count(), 'hint' => 'Semua kontrak', 'icon' => 'document'],
+                        ['label' => 'Aktif', 'value' => $model::query()->where('is_active', true)->count(), 'hint' => 'Kontrak aktif', 'icon' => 'check'],
+                        ['label' => 'Akan Berakhir', 'value' => $model::query()->where('is_active', true)->whereDate('agreement_date_end', '>=', now())->whereDate('agreement_date_end', '<=', now()->addDays(30))->count(), 'hint' => '≤ 30 hari', 'icon' => 'clock'],
+                        ['label' => 'Kadaluarsa', 'value' => $model::query()->whereDate('agreement_date_end', '<', now())->count(), 'hint' => 'Sudah lewat', 'icon' => 'x'],
+                    ];
+                }
+
+                if (collect($meta['columns'])->contains(fn (array $column): bool => ($column['field'] ?? '') === 'is_applied')) {
+                    return [
+                        ['label' => 'Usulan', 'value' => $model::query()->where('is_applied', false)->count(), 'hint' => 'Menunggu realisasi', 'icon' => 'document'],
+                        ['label' => 'Selesai', 'value' => $model::query()->where('is_applied', true)->count(), 'hint' => 'Sudah direalisasikan', 'icon' => 'check'],
+                    ];
+                }
+
+                return [];
+            },
+        );
+    }
+
+    private function forgetStatsCache(): void
+    {
+        \Illuminate\Support\Facades\Cache::forget('staff_crud_stats_'.$this->module);
     }
 
     private function hasModulePermission(string $action): bool
@@ -656,6 +806,8 @@ class Index extends Component
         }
 
         $viewInterview = $this->viewInterviewId !== null ? $this->findRecord($this->viewInterviewId) : null;
+        $moduleStats = $this->moduleStats($meta);
+        $hasAppliedTab = collect($meta['columns'])->contains(fn (array $column): bool => ($column['field'] ?? '') === 'is_applied');
 
         return view('livewire.panel.staff-crud.index', [
             'meta' => $meta,
@@ -673,6 +825,8 @@ class Index extends Component
             'interviewStats' => $interviewStats,
             'viewInterview' => $viewInterview,
             'viewInterviewFields' => $this->interviewViewFields($viewInterview),
+            'moduleStats' => $moduleStats,
+            'hasAppliedTab' => $hasAppliedTab,
         ]);
     }
 
@@ -745,6 +899,10 @@ class Index extends Component
                 ->when($this->interviewTab === 'failed', fn (Builder $query) => $query->where('result', 'failed'))
                 ->when($this->interviewTab === 'pending', fn (Builder $query) => $query->where('result', 'pending'))
                 ->when($this->interviewResultFilter !== '', fn (Builder $query) => $query->where('result', $this->interviewResultFilter));
+        } elseif (collect($meta['columns'])->contains(fn (array $column): bool => ($column['field'] ?? '') === 'is_applied')) {
+            $query
+                ->when($this->appliedTab === 'pending', fn (Builder $query) => $query->where('is_applied', false))
+                ->when($this->appliedTab === 'applied', fn (Builder $query) => $query->where('is_applied', true));
         }
 
         return $query

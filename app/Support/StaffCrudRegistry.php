@@ -255,6 +255,7 @@ class StaffCrudRegistry
                 'fields' => [
                     self::text('decision_letter_number', 'Nomor SK Pengangkatan', true),
                     self::date('appointment_date', 'Tanggal Efektif', true, true),
+                    self::toggle('is_applied', 'Terapkan Langsung (Realisasi)', false),
                     self::employee('employee_id'),
                     self::selectModel('old_employment_status_id', 'Status Lama', MasterEmployeeStatusEmployment::class, required: false),
                     self::selectModel('new_employment_status_id', 'Status Baru', MasterEmployeeStatusEmployment::class),
@@ -284,6 +285,7 @@ class StaffCrudRegistry
                 'fields' => [
                     self::text('decision_letter_number', 'Nomor Surat Keputusan', true),
                     self::date('mutation_date', 'Tanggal Mutasi', true, true),
+                    self::toggle('is_applied', 'Terapkan Langsung (Realisasi)', false),
                     self::employee('employee_id'),
                     self::selectModel('old_department_id', 'Bagian Lama', MasterDepartment::class),
                     self::selectModel('old_sub_department_id', 'Sub Bagian Lama', MasterSubDepartment::class, required: false),
@@ -316,6 +318,7 @@ class StaffCrudRegistry
                 'fields' => [
                     self::text('number_psi', 'Nomor SK KGB', true),
                     self::date('date_periodic_salary_increase', 'Tanggal Berlaku', true, true),
+                    self::toggle('is_applied', 'Terapkan Langsung (Realisasi)', false),
                     self::employee('employee_id'),
                     self::selectModel('old_basic_salary_id', 'Golongan Lama', MasterEmployeeGrade::class),
                     self::selectModel('new_basic_salary_id', 'Golongan Baru', MasterEmployeeGrade::class),
@@ -343,6 +346,7 @@ class StaffCrudRegistry
                     ['field' => 'employee.name', 'label' => 'Pegawai'],
                     ['field' => 'promotion_date', 'label' => 'Tanggal', 'type' => 'date'],
                     ['field' => 'promotionType.name', 'label' => 'Jenis'],
+                    ['field' => 'is_applied', 'label' => 'Realisasi', 'type' => 'boolean'],
                     ['field' => 'status', 'label' => 'Status', 'type' => 'map', 'map' => [
                         'draft' => 'Draft',
                         'submitted' => 'Diajukan',
@@ -353,6 +357,7 @@ class StaffCrudRegistry
                 'fields' => [
                     self::text('decision_letter_number', 'Nomor Surat Keputusan', true),
                     self::date('promotion_date', 'Tanggal Berlaku', true, true),
+                    self::toggle('is_applied', 'Terapkan Langsung (Realisasi)', false),
                     self::employee('employee_id'),
                     self::selectModel('promotion_type_id', 'Jenis Kenaikan Pangkat', MasterPromotionType::class, required: false),
                     self::selectModel('old_basic_salary_id', 'Golongan Lama', MasterEmployeeGrade::class),
@@ -394,6 +399,7 @@ class StaffCrudRegistry
                 'fields' => [
                     self::text('decision_letter_number', 'Nomor SK', true),
                     self::date('movement_date', 'Tanggal Efektif', true, true),
+                    self::toggle('is_applied', 'Terapkan Langsung (Realisasi)', false),
                     self::selectStatic('type', 'Jenis Pergerakan', [
                         'promotion' => 'Promosi',
                         'demotion' => 'Demosi',
@@ -521,6 +527,7 @@ class StaffCrudRegistry
                     self::employee('employee_id'),
                     self::selectModel('master_employee_retirement_type_id', 'Jenis Pengunduran Diri', MasterEmployeeRetirementType::class),
                     self::date('retirement_date', 'Tanggal Efektif', true),
+                    self::toggle('is_applied', 'Terapkan Langsung (Realisasi)', false),
                     self::date('last_working_day', 'Hari Kerja Terakhir', true),
                     self::textarea('reason', 'Alasan'),
                     self::file('docs', 'Surat Pengunduran Diri', false, 'pdf,jpg,jpeg,png', 'retirement-docs'),

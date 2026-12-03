@@ -9,9 +9,10 @@
         @endif
     </div>
 
-    @if ($module === 'interview' && ! empty($interviewStats))
+    @php($statsCards = ! empty($interviewStats) ? $interviewStats : $moduleStats)
+    @if (! empty($statsCards))
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            @foreach ($interviewStats as $stat)
+            @foreach ($statsCards as $stat)
                 <div class="panel-card p-4 sm:p-5">
                     <div class="flex items-center justify-between gap-3">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">{{ $stat['label'] }}</p>
@@ -39,6 +40,18 @@
                     'rounded-xl px-3 py-1.5 text-xs font-semibold transition',
                     'bg-brand-700 text-white' => $interviewTab === $key,
                     'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50' => $interviewTab !== $key,
+                ])>{{ $label }}</button>
+            @endforeach
+        </div>
+    @endif
+
+    @if ($hasAppliedTab)
+        <div class="flex flex-wrap gap-2">
+            @foreach (['' => 'Semua', 'pending' => 'Usulan', 'applied' => 'Selesai'] as $key => $label)
+                <button type="button" wire:click="$set('appliedTab', '{{ $key }}')" @class([
+                    'rounded-xl px-3 py-1.5 text-xs font-semibold transition',
+                    'bg-brand-700 text-white' => $appliedTab === $key,
+                    'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50' => $appliedTab !== $key,
                 ])>{{ $label }}</button>
             @endforeach
         </div>
