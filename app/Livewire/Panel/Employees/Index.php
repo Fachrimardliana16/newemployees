@@ -710,13 +710,19 @@ class Index extends Component
                 ->all();
         });
 
-        return view('livewire.panel.employees.index', [
-            'employees' => $query->paginate($perPage),
+        $masterData = Cache::remember('employee_filter_master_data', now()->addHour(), fn (): array => [
             'departments' => MasterDepartment::query()->orderBy('name')->get(['id', 'name']),
             'positions' => MasterEmployeePosition::query()->orderBy('name')->get(['id', 'name']),
             'statuses' => MasterEmployeeStatusEmployment::query()->orderBy('name')->get(['id', 'name']),
+        ]);
+
+        return view('livewire.panel.employees.index', [
+            'employees' => $query->paginate($perPage),
+            'departments' => $masterData['departments'],
+            'positions' => $masterData['positions'],
+            'statuses' => $masterData['statuses'],
             'statusCounts' => $statusCounts,
-            'totalEmployees' => Employee::count(),
+            'totalEmployees' => $stats['totalEmployees'],
             'stats' => $stats,
             'importPreview' => $importPreview,
             'canDeleteEmployees' => Auth::user()->hasRole('superadmin')

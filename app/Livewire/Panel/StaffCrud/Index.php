@@ -694,7 +694,42 @@ class Index extends Component
         /** @var class-string<Model> $model */
         $model = $meta['model'];
 
-        return $model::query();
+        $query = $model::query();
+        $relations = $this->relationPaths($meta);
+
+        if ($relations !== []) {
+            $query->with($relations);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Eager-load every relation referenced by the list columns or search
+     * fields. This removes the per-row N+1 queries on modules such as data
+     * keluarga, dokumen pegawai, interview, and payroll.
+     *
+     * @param  array<string, mixed>  $meta
+     * @return array<int, string>
+     */
+    private function relationPaths(array $meta): array
+    {
+        $fields = array_merge(
+            array_map(fn (array $column): string => (string) ($column['field'] ?? ''), $meta['columns'] ?? []),
+            $meta['search'] ?? [],
+        );
+
+        $relations = [];
+
+        foreach ($fields as $field) {
+            if (! str_contains($field, '.')) {
+                continue;
+            }
+
+            $relations[] = substr($field, 0, (int) strrpos($field, '.'));
+        }
+
+        return array_values(array_unique($relations));
     }
 
     private function listQuery(): Builder
