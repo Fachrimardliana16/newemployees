@@ -558,11 +558,13 @@
                     </div>
                     <div>
                         <label class="panel-label">Pegawai</label>
-                        <select wire:model="holidayForm.employees" multiple size="7" class="panel-input">
-                            @foreach ($holidayEmployees as $id => $name)
-                                <option value="{{ $id }}">{{ $name }}</option>
-                            @endforeach
-                        </select>
+                        <x-panel.multi-select
+                            model="holidayForm.employees"
+                            :options="$holidayEmployees->all()"
+                            :selected="$holidayForm['employees'] ?? []"
+                            placeholder="Semua pegawai"
+                            search-placeholder="Cari nama pegawai…"
+                        />
                         <p class="mt-1 text-xs text-slate-400">Kosongkan untuk menerapkan ke semua pegawai.</p>
                         @error('holidayForm.employees.*') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
                     </div>

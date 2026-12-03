@@ -46,21 +46,29 @@
             </div>
             <div>
                 <label class="panel-label">Mesin</label>
-                <select wire:model.live="machineId" class="panel-input">
-                    <option value="">Semua mesin</option>
-                    @foreach ($machines as $id => $name)
-                        <option value="{{ $id }}">{{ $name }}</option>
-                    @endforeach
-                </select>
+                <x-panel.search-select
+                    model="machineId"
+                    :options="$machines->all()"
+                    :selected="$machineId"
+                    placeholder="Semua mesin"
+                    empty-label="Semua mesin"
+                    search-placeholder="Cari mesin…"
+                    allow-empty
+                    live
+                />
             </div>
             <div>
                 <label class="panel-label">Pegawai</label>
-                <select wire:model.live="employeeId" class="panel-input">
-                    <option value="">Semua pegawai</option>
-                    @foreach ($employees as $id => $name)
-                        <option value="{{ $id }}">{{ $name }}</option>
-                    @endforeach
-                </select>
+                <x-panel.search-select
+                    model="employeeId"
+                    :options="$employees->all()"
+                    :selected="$employeeId"
+                    placeholder="Semua pegawai"
+                    empty-label="Semua pegawai"
+                    search-placeholder="Cari pegawai…"
+                    allow-empty
+                    live
+                />
             </div>
             <div>
                 <label class="panel-label">Dari tanggal</label>
@@ -255,23 +263,31 @@
                     </div>
 
                     <div>
-                        <label class="panel-label">Pegawai <span class="font-normal text-slate-400">(opsional, bisa lebih dari satu)</span></label>
-                        <select name="employee_id[]" wire:model="logPrintForm.employee_ids" multiple size="8" class="panel-input min-h-[190px]">
-                            @foreach ($employees as $id => $name)
-                                <option value="{{ $id }}">{{ $name }}</option>
-                            @endforeach
-                        </select>
-                        <p class="mt-1 text-xs text-slate-400">Tahan Ctrl / Cmd untuk memilih lebih dari satu pegawai.</p>
+                        <label class="panel-label">Pegawai <span class="font-normal text-slate-400">(opsional)</span></label>
+                        <x-panel.multi-select
+                            model="logPrintForm.employee_ids"
+                            :options="$employees->all()"
+                            :selected="$logPrintForm['employee_ids'] ?? []"
+                            placeholder="Semua pegawai"
+                            search-placeholder="Cari pegawai…"
+                            name="employee_id[]"
+                        />
+                        <p class="mt-1 text-xs text-slate-400">Centang pegawai yang ingin dicetak. Kosongkan untuk semua pegawai.</p>
                     </div>
 
                     <div>
                         <label class="panel-label">Mesin</label>
-                        <select name="attendance_machine_id" wire:model="logPrintForm.attendance_machine_id" class="panel-input">
-                            <option value="">Semua mesin</option>
-                            @foreach ($machines as $id => $name)
-                                <option value="{{ $id }}">{{ $name }}</option>
-                            @endforeach
-                        </select>
+                        <x-panel.search-select
+                            model="logPrintForm.attendance_machine_id"
+                            :options="$machines->all()"
+                            :selected="$logPrintForm['attendance_machine_id'] ?? ''"
+                            placeholder="Semua mesin"
+                            empty-label="Semua mesin"
+                            search-placeholder="Cari mesin…"
+                            name="attendance_machine_id"
+                            allow-empty
+                            live
+                        />
                     </div>
 
                     <p class="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
@@ -309,23 +325,29 @@
                     </div>
 
                     <div>
-                        <label class="panel-label">Pegawai <span class="font-normal text-slate-400">(opsional, bisa lebih dari satu)</span></label>
-                        <select wire:model="reportForm.employee_ids" multiple size="8" class="panel-input min-h-[190px]">
-                            @foreach ($employees as $id => $name)
-                                <option value="{{ $id }}">{{ $name }}</option>
-                            @endforeach
-                        </select>
-                        <p class="mt-1 text-xs text-slate-400">Tahan Ctrl / Cmd untuk memilih lebih dari satu pegawai.</p>
+                        <label class="panel-label">Pegawai <span class="font-normal text-slate-400">(opsional)</span></label>
+                        <x-panel.multi-select
+                            model="reportForm.employee_ids"
+                            :options="$employees->all()"
+                            :selected="$reportForm['employee_ids'] ?? []"
+                            placeholder="Semua pegawai"
+                            search-placeholder="Cari pegawai…"
+                        />
+                        <p class="mt-1 text-xs text-slate-400">Centang pegawai yang ingin dicetak. Kosongkan untuk semua pegawai.</p>
                     </div>
 
                     <div>
                         <label class="panel-label">Mesin</label>
-                        <select wire:model="reportForm.attendance_machine_id" class="panel-input">
-                            <option value="">Semua mesin</option>
-                            @foreach ($machines as $id => $name)
-                                <option value="{{ $id }}">{{ $name }}</option>
-                            @endforeach
-                        </select>
+                        <x-panel.search-select
+                            model="reportForm.attendance_machine_id"
+                            :options="$machines->all()"
+                            :selected="$reportForm['attendance_machine_id'] ?? ''"
+                            placeholder="Semua mesin"
+                            empty-label="Semua mesin"
+                            search-placeholder="Cari mesin…"
+                            allow-empty
+                            live
+                        />
                     </div>
 
                     <div>

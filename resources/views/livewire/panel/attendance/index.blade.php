@@ -287,12 +287,16 @@
                 <form wire:submit="saveManual" class="mt-4 grid gap-4 sm:grid-cols-2">
                     <div class="sm:col-span-2">
                         <label class="panel-label">Pegawai</label>
-                        <select wire:model="manualForm.employee_id" class="panel-input">
-                            <option value="">Pilih pegawai…</option>
-                            @foreach ($employees as $id => $name)
-                                <option value="{{ $id }}">{{ $name }}</option>
-                            @endforeach
-                        </select>
+                        <x-panel.search-select
+                            model="manualForm.employee_id"
+                            :options="$employees->all()"
+                            :selected="$manualForm['employee_id'] ?? ''"
+                            placeholder="Pilih pegawai…"
+                            empty-label="Pilih pegawai…"
+                            search-placeholder="Cari nama pegawai…"
+                            allow-empty
+                            live
+                        />
                         @error('manualForm.employee_id') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
@@ -363,12 +367,17 @@
                     </div>
                     <div>
                         <label class="panel-label">Pegawai (opsional)</label>
-                        <select name="employee_id" wire:model="reportForm.employee_id" class="panel-input">
-                            <option value="">Semua pegawai</option>
-                            @foreach ($employees as $id => $name)
-                                <option value="{{ $id }}">{{ $name }}</option>
-                            @endforeach
-                        </select>
+                        <x-panel.search-select
+                            model="reportForm.employee_id"
+                            :options="$employees->all()"
+                            :selected="$reportForm['employee_id'] ?? ''"
+                            placeholder="Semua pegawai"
+                            empty-label="Semua pegawai"
+                            search-placeholder="Cari nama pegawai…"
+                            name="employee_id"
+                            allow-empty
+                            live
+                        />
                     </div>
                     <div>
                         <label class="panel-label">Lokasi (opsional)</label>
@@ -403,12 +412,17 @@
                     </div>
                     <div class="sm:col-span-2">
                         <label class="panel-label">Pegawai (opsional)</label>
-                        <select name="employee_id" wire:model="summaryForm.employee_id" class="panel-input">
-                            <option value="">Semua pegawai</option>
-                            @foreach ($employees as $id => $name)
-                                <option value="{{ $id }}">{{ $name }}</option>
-                            @endforeach
-                        </select>
+                        <x-panel.search-select
+                            model="summaryForm.employee_id"
+                            :options="$employees->all()"
+                            :selected="$summaryForm['employee_id'] ?? ''"
+                            placeholder="Semua pegawai"
+                            empty-label="Semua pegawai"
+                            search-placeholder="Cari nama pegawai…"
+                            name="employee_id"
+                            allow-empty
+                            live
+                        />
                     </div>
                     <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:col-span-2">
                         <button type="button" wire:click="closeSummary" class="panel-btn-secondary">Batal</button>

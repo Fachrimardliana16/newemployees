@@ -8,6 +8,7 @@
     'live' => false,
     'allowEmpty' => false,
     'searchable' => true,
+    'name' => null,
 ])
 
 @php
@@ -104,9 +105,9 @@
     {{ $attributes->merge(['class' => 'relative']) }}
 >
     @if ($live)
-        <select x-ref="select" wire:model.live="{{ $model }}" class="sr-only" tabindex="-1" aria-hidden="true">
+        <select x-ref="select" wire:model.live="{{ $model }}" @if ($name) name="{{ $name }}" @endif class="sr-only" tabindex="-1" aria-hidden="true">
     @else
-        <select x-ref="select" wire:model="{{ $model }}" class="sr-only" tabindex="-1" aria-hidden="true">
+        <select x-ref="select" wire:model="{{ $model }}" @if ($name) name="{{ $name }}" @endif class="sr-only" tabindex="-1" aria-hidden="true">
     @endif
         @if ($allowEmpty)
             <option value="">{{ $emptyText }}</option>
