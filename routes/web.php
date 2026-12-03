@@ -28,6 +28,7 @@ use App\Livewire\Panel\BackupManager as PanelBackupManager;
 use App\Livewire\Panel\CacheManager as PanelCacheManager;
 use App\Livewire\Panel\Dashboard as PanelDashboard;
 use App\Livewire\Panel\Documents as PanelDocuments;
+use App\Livewire\Panel\Employees\Edit as PanelEmployeeEdit;
 use App\Livewire\Panel\Employees\Index as PanelEmployeeIndex;
 use App\Livewire\Panel\Employees\Show as PanelEmployeeShow;
 use App\Livewire\Panel\Letters\Index as PanelLettersIndex;
@@ -834,6 +835,7 @@ Route::prefix('panel')->name('panel.')->group(function () {
                             null
                         );
                     })->name('employees.report-pdf');
+                    Route::get('/pegawai/{employee}/ubah', PanelEmployeeEdit::class)->name('employees.edit');
                     Route::get('/pegawai/{employee}', PanelEmployeeShow::class)->name('employees.show');
                     Route::get('/absensi', PanelAttendanceIndex::class)->name('attendance.index');
                     Route::get('/payroll', PanelPayrollIndex::class)->name('payroll.index');

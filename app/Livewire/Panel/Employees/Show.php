@@ -303,6 +303,8 @@ class Show extends Component
             ]);
         }
 
+        $canUpdateEmployees = PanelContext::allows(Auth::user(), 'update_employee');
+
         return view('livewire.panel.employees.show', compact(
             'families',
             'documents',
@@ -325,6 +327,7 @@ class Show extends Component
             'canViewPermissions',
             'canViewCareer',
             'canViewFamily',
+            'canUpdateEmployees',
         ));
     }
 }

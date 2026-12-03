@@ -5,6 +5,7 @@ namespace App\Livewire\Panel\Employees;
 use App\Support\EmployeeImportExport;
 use App\Models\Employee;
 use App\Models\MasterDepartment;
+use App\Models\MasterEmployeeEducation;
 use App\Models\MasterEmployeePosition;
 use App\Models\MasterEmployeeStatusEmployment;
 use App\Models\User;
@@ -72,6 +73,8 @@ class Index extends Component
     public bool $showImportPreview = false;
 
     public bool $showImportProgress = false;
+
+    public bool $showReportModal = false;
 
     public string $importMessage = '';
 
@@ -292,6 +295,18 @@ class Index extends Component
         $this->deleteSelection = false;
         $this->deletingEmployeeId = null;
         $this->deletingEmployeeName = '';
+    }
+
+    public function openReportModal(): void
+    {
+        abort_unless(PanelContext::allows(Auth::user(), 'report_employee_data'), 403);
+
+        $this->showReportModal = true;
+    }
+
+    public function closeReportModal(): void
+    {
+        $this->showReportModal = false;
     }
 
     public function openImportModal(): void
@@ -711,10 +726,11 @@ class Index extends Component
                 ->all();
         });
 
-        $masterData = Cache::remember('employee_filter_master_data', now()->addHour(), fn (): array => [
+        $masterData = Cache::remember('employee_filter_master_data_v2', now()->addHour(), fn (): array => [
             'departments' => MasterDepartment::query()->orderBy('name')->get(['id', 'name']),
             'positions' => MasterEmployeePosition::query()->orderBy('name')->get(['id', 'name']),
             'statuses' => MasterEmployeeStatusEmployment::query()->orderBy('name')->get(['id', 'name']),
+            'educations' => MasterEmployeeEducation::query()->orderBy('name')->get(['id', 'name']),
         ]);
 
         return view('livewire.panel.employees.index', [
@@ -722,6 +738,7 @@ class Index extends Component
             'departments' => $masterData['departments'],
             'positions' => $masterData['positions'],
             'statuses' => $masterData['statuses'],
+            'educations' => $masterData['educations'],
             'statusCounts' => $statusCounts,
             'totalEmployees' => $stats['totalEmployees'],
             'stats' => $stats,
@@ -732,6 +749,7 @@ class Index extends Component
             'canImportEmployees' => PanelContext::allows(Auth::user(), 'import_employee_data'),
             'canExportEmployees' => PanelContext::allows(Auth::user(), 'export_employee_data'),
             'canReportEmployees' => PanelContext::allows(Auth::user(), 'report_employee_data'),
+            'canUpdateEmployees' => PanelContext::allows(Auth::user(), 'update_employee'),
             'canRestoreEmployees' => PanelContext::allows(Auth::user(), 'restore_employee'),
         ]);
     }

@@ -21,6 +21,13 @@
                 <p class="text-sm text-slate-500">{{ $employee->name }}</p>
             </div>
         </div>
+
+        @if ($canUpdateEmployees)
+            <a href="{{ \App\Support\PanelContext::route('employees.edit', $employee->id) }}" class="panel-btn-primary">
+                <x-panel.icon name="pencil" class="h-4 w-4" />
+                Ubah Pegawai
+            </a>
+        @endif
     </div>
 
     <div class="panel-card overflow-hidden">

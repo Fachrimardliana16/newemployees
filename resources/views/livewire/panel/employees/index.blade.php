@@ -16,10 +16,10 @@
 
                     <div x-show="open" x-cloak x-transition class="absolute right-0 z-40 mt-2 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
                         @if ($canReportEmployees)
-                            <a href="{{ \App\Support\PanelContext::route('employees.report-pdf', array_filter(['department' => $department ?: null, 'position' => $position ?: null, 'status' => $status ?: null])) }}" target="_blank" rel="noopener" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                            <button type="button" wire:click="openReportModal" x-on:click="open = false" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50">
                                 <x-panel.icon name="document-text" class="h-4 w-4 text-slate-400" />
                                 Cetak Report PDF
-                            </a>
+                            </button>
                             <a href="{{ route('report.career-schedule', ['year' => now()->year]) }}" target="_blank" rel="noopener" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                                 <x-panel.icon name="calendar" class="h-4 w-4 text-slate-400" />
                                 Cetak Jadwal Kenaikan
@@ -441,6 +441,9 @@
                                         @if ($canViewEmployees)
                                             <x-panel.action-button icon="eye" label="Detail pegawai" tone="brand" href="{{ \App\Support\PanelContext::route('employees.show', $employee->id) }}" />
                                         @endif
+                                        @if ($canUpdateEmployees)
+                                            <x-panel.action-button icon="pencil" label="Ubah pegawai" href="{{ \App\Support\PanelContext::route('employees.edit', $employee->id) }}" />
+                                        @endif
                                         @if ($canDeleteEmployees)
                                             <x-panel.action-button icon="trash" label="Hapus pegawai" tone="rose" wire:click="confirmDelete({{ $employee->id }})" />
                                         @endif
@@ -645,6 +648,68 @@
                         <span wire:loading wire:target="submitImport">Memproses…</span>
                     </button>
                 </div>
+            </div>
+        </div>
+    @endif
+
+
+    @if ($showReportModal)
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl" style="max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto;">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">Cetak Report PDF</h3>
+                        <p class="mt-1 text-sm text-slate-500">Pilih filter data pegawai yang akan dicetak.</p>
+                    </div>
+                    <button type="button" wire:click="closeReportModal" class="text-slate-400 hover:text-slate-700">✕</button>
+                </div>
+
+                <form action="{{ \App\Support\PanelContext::route('employees.report-pdf') }}" method="GET" target="_blank" rel="noopener" class="mt-5 grid gap-3 sm:grid-cols-2">
+                    <div>
+                        <label class="panel-label">Departemen / Unit Kerja</label>
+                        <select name="department" class="panel-input">
+                            <option value="">Semua</option>
+                            @foreach ($departments as $item)
+                                <option value="{{ $item->id }}" @selected((string) $department === (string) $item->id)>{{ $item->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="panel-label">Jabatan</label>
+                        <select name="position" class="panel-input">
+                            <option value="">Semua</option>
+                            @foreach ($positions as $item)
+                                <option value="{{ $item->id }}" @selected((string) $position === (string) $item->id)>{{ $item->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="panel-label">Status Kepegawaian</label>
+                        <select name="status" class="panel-input">
+                            <option value="">Semua</option>
+                            @foreach ($statuses as $item)
+                                <option value="{{ $item->id }}" @selected((string) $status === (string) $item->id)>{{ $item->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="panel-label">Pendidikan</label>
+                        <select name="education" class="panel-input">
+                            <option value="">Semua</option>
+                            @foreach (($educations ?? []) as $item)
+                                <option value="{{ $item->id }}">{{ $item->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="mt-2 flex justify-end gap-2 sm:col-span-2">
+                        <button type="button" wire:click="closeReportModal" class="panel-btn-secondary">Batal</button>
+                        <button type="submit" class="panel-btn-primary">
+                            <x-panel.icon name="printer" class="h-4 w-4" />
+                            Cetak PDF
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
     @endif
