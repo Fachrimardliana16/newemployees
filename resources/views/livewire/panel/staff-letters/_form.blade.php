@@ -2,7 +2,9 @@
         @foreach ($meta['fields'] as $field)
             @continue($field['name'] === 'signatory_employee_id' && ($form['is_manual_signatory'] ?? false))
             @continue(in_array($field['name'], ['signatory_name', 'signatory_position'], true) && ! ($form['is_manual_signatory'] ?? false))
-            @php($fieldType = $field['type'])
+            @php
+                $fieldType = $field['type'];
+            @endphp
             <div class="{{ in_array($fieldType, ['textarea'], true) ? 'sm:col-span-2' : '' }}">
                 @if ($fieldType === 'toggle')
                     <label class="flex items-center gap-2 text-sm font-semibold text-slate-700">
@@ -12,7 +14,21 @@
                 @else
                     <label class="panel-label">{{ $field['label'] }}</label>
 
-                    @if ($fieldType === 'textarea')
+                    @if ($field['name'] === 'registration_number')
+                        <div class="flex gap-2">
+                            <input
+                                type="text"
+                                wire:model="form.registration_number"
+                                @readonly(! $registrationNumberEditable)
+                                class="panel-input {{ $registrationNumberEditable ? '' : 'bg-slate-50 text-slate-500' }}"
+                            >
+                            <button type="button" wire:click="toggleRegistrationNumberEdit" class="panel-btn-secondary shrink-0 px-3 py-2 text-xs">
+                                <x-panel.icon :name="$registrationNumberEditable ? 'check' : 'pencil'" class="h-4 w-4" />
+                                {{ $registrationNumberEditable ? 'Selesai' : 'Ubah Nomor' }}
+                            </button>
+                        </div>
+                        <p class="mt-1 text-xs text-slate-400">Nomor dibuat otomatis. Klik “Ubah Nomor” bila ingin menyesuaikan.</p>
+                    @elseif ($fieldType === 'textarea')
                         <textarea wire:model="form.{{ $field['name'] }}" rows="3" class="panel-input"></textarea>
                     @elseif ($fieldType === 'employee')
                         <x-panel.search-select
@@ -25,17 +41,18 @@
                             allow-empty
                         />
                     @elseif ($fieldType === 'position')
-                        <x-panel.search-select
-                            :model="'form.'.$field['name']"
-                            :options="$positions"
-                            :selected="$form[$field['name']] ?? ''"
-                            placeholder="Pilih jabatan…"
-                            empty-label="Pilih jabatan…"
-                            search-placeholder="Cari jabatan…"
-                            allow-empty
-                        />
+                        <input
+                            type="text"
+                            value="{{ $positions[$form[$field['name']] ?? ''] ?? '' }}"
+                            class="panel-input bg-slate-50 text-slate-700"
+                            readonly
+                            placeholder="Otomatis mengikuti pegawai"
+                        >
+                        <p class="mt-1 text-xs text-slate-400">Jabatan otomatis mengikuti pegawai yang dipilih.</p>
                     @elseif ($fieldType === 'select')
-                        @php($options = is_callable($field['options'] ?? null) ? ($field['options'])() : ($field['options'] ?? []))
+                        @php
+                            $options = is_callable($field['options'] ?? null) ? ($field['options'])() : ($field['options'] ?? []);
+                        @endphp
                         @if ($field['name'] === 'signatory_employee_id')
                             <x-panel.search-select
                                 :model="'form.'.$field['name']"
@@ -59,7 +76,12 @@
                             />
                         @endif
                     @elseif ($fieldType === 'date')
-                        <input type="date" wire:model.live="form.{{ $field['name'] }}" class="panel-input">
+                        <input
+                            type="date"
+                            wire:model.live="form.{{ $field['name'] }}"
+                            class="panel-input"
+                            @if ($field['name'] === 'end_date' && filled($form['start_date'] ?? null)) min="{{ $form['start_date'] }}" @endif
+                        >
                     @elseif ($fieldType === 'number')
                         <input type="number" min="0" step="1000" wire:model.live="form.{{ $field['name'] }}" class="panel-input">
                     @else
@@ -81,7 +103,7 @@
             </div>
             <div class="mt-2 space-y-2">
                 @forelse ($additionalEmployees as $index => $row)
-                    <div wire:key="additional-{{ $index }}" class="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-{{ $type === 'dinas' ? 4 : 3 }}">
+                    <div wire:key="additional-{{ $index }}" class="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
                         <div class="sm:col-span-2">
                             <label class="panel-label">Pegawai</label>
                             <x-panel.search-select
@@ -106,7 +128,7 @@
                                 <input type="number" wire:model="additionalEmployees.{{ $index }}.pocket_money_cost" class="panel-input bg-slate-50" readonly>
                             </div>
                         @endif
-                        <div class="flex items-end {{ $type === 'dinas' ? 'sm:col-span-4' : 'sm:col-span-3' }}">
+                        <div class="flex items-end sm:col-span-2">
                             <button type="button" wire:click="removeAdditional({{ $index }})" class="text-xs font-semibold text-rose-700 hover:text-rose-800">Hapus baris</button>
                         </div>
                     </div>
@@ -117,14 +139,70 @@
         </div>
 
         @if ($type === 'dinas')
+            @php
+                $travelDays = max(0, (int) ($form['trip_duration_days'] ?? 0));
+                $participants = collect();
+
+                if (! empty($form['employee_id'])) {
+                    $participants->push([
+                        'name' => $employees[$form['employee_id']] ?? 'Pegawai Utama',
+                        'position' => $positions[$employeePositionMap[$form['employee_id']] ?? ''] ?? '—',
+                        'pocket' => (float) ($form['pocket_money_cost'] ?? 0),
+                        'main' => true,
+                    ]);
+                }
+
+                foreach ($additionalEmployees as $row) {
+                    if (empty($row['employee_id'])) {
+                        continue;
+                    }
+
+                    $participants->push([
+                        'name' => $employees[$row['employee_id']] ?? 'Pegawai',
+                        'position' => $row['position'] ?? '—',
+                        'pocket' => (float) ($row['pocket_money_cost'] ?? 0),
+                        'main' => false,
+                    ]);
+                }
+
+                $totalPocket = $participants->sum(fn ($participant) => $participant['pocket'] * $travelDays);
+                $accommodation = (float) ($form['accommodation_reserve_cost'] ?? 0);
+                $calculatedTotal = $totalPocket + $accommodation;
+                $hasMissingPocket = $participants->contains(fn ($participant) => $participant['pocket'] <= 0);
+            @endphp
+
             <div class="rounded-xl border border-brand-200 bg-brand-50/60 p-4 sm:col-span-2">
                 <h4 class="text-sm font-bold text-brand-900">Ringkasan Biaya Perjalanan</h4>
-                <div class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-                    <div class="flex justify-between gap-3"><span class="text-slate-600">Lama perjalanan</span><span class="font-semibold text-slate-900">{{ (int) ($form['trip_duration_days'] ?? 0) }} hari</span></div>
-                    <div class="flex justify-between gap-3"><span class="text-slate-600">Total pegawai</span><span class="font-semibold text-slate-900">{{ (int) ($form['total_employees'] ?? 0) }} orang</span></div>
-                    <div class="flex justify-between gap-3"><span class="text-slate-600">Uang saku utama / hari</span><span class="font-semibold text-slate-900">Rp {{ number_format((float) ($form['pocket_money_cost'] ?? 0), 0, ',', '.') }}</span></div>
-                    <div class="flex justify-between gap-3"><span class="text-slate-600">Akomodasi & cadangan</span><span class="font-semibold text-slate-900">Rp {{ number_format((float) ($form['accommodation_reserve_cost'] ?? 0), 0, ',', '.') }}</span></div>
-                    <div class="flex justify-between gap-3 border-t border-brand-200 pt-2 sm:col-span-2"><span class="font-bold text-brand-900">Estimasi Total Biaya</span><span class="text-lg font-bold text-brand-900">Rp {{ number_format((float) ($form['total_cost'] ?? 0), 0, ',', '.') }}</span></div>
+
+                <div class="mt-3 space-y-2">
+                    @forelse ($participants as $participant)
+                        <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-sm">
+                            <div class="min-w-0">
+                                <p class="truncate font-semibold text-slate-900">
+                                    {{ $participant['name'] }}
+                                    <span class="ml-1 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-bold uppercase text-brand-700">{{ $participant['main'] ? 'Utama' : 'Pengikut' }}</span>
+                                </p>
+                                <p class="text-xs text-slate-500">{{ $participant['position'] }} · Rp {{ number_format($participant['pocket'], 0, ',', '.') }}/hari × {{ $travelDays }} hari</p>
+                            </div>
+                            <span class="font-semibold text-slate-900">Rp {{ number_format($participant['pocket'] * $travelDays, 0, ',', '.') }}</span>
+                        </div>
+                    @empty
+                        <p class="rounded-lg border border-dashed border-brand-200 px-3 py-3 text-center text-xs text-brand-700">Pilih pegawai utama terlebih dahulu.</p>
+                    @endforelse
+                </div>
+
+                @if ($hasMissingPocket)
+                    <p class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">
+                        Sebagian peserta belum memiliki uang saku. Pastikan kategori/zona SHS dan jabatan pegawai sudah sesuai.
+                    </p>
+                @endif
+
+                <div class="mt-3 grid gap-2 border-t border-brand-200 pt-3 text-sm sm:grid-cols-2">
+                    <div class="flex justify-between gap-3"><span class="text-slate-600">Lama perjalanan</span><span class="font-semibold text-slate-900">{{ $travelDays }} hari</span></div>
+                    <div class="flex justify-between gap-3"><span class="text-slate-600">Total peserta</span><span class="font-semibold text-slate-900">{{ $participants->count() }} orang</span></div>
+                    <div class="flex justify-between gap-3"><span class="text-slate-600">Subtotal uang saku</span><span class="font-semibold text-slate-900">Rp {{ number_format($totalPocket, 0, ',', '.') }}</span></div>
+                    <div class="flex justify-between gap-3"><span class="text-slate-600">Akomodasi & cadangan</span><span class="font-semibold text-slate-900">Rp {{ number_format($accommodation, 0, ',', '.') }}</span></div>
+                    <div class="flex justify-between gap-3 border-t border-brand-200 pt-3 sm:col-span-2"><span class="font-bold text-brand-900">Estimasi Total Biaya</span><span class="text-lg font-bold text-brand-900">Rp {{ number_format($calculatedTotal, 0, ',', '.') }}</span></div>
                 </div>
             </div>
 

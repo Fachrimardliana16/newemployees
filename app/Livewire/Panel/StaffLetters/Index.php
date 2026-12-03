@@ -83,6 +83,8 @@ class Index extends Component
 
     public $signedFile;
 
+    public bool $registrationNumberEditable = false;
+
     public bool $showForm = false;
     public ?int $editingId = null;
 
@@ -184,6 +186,7 @@ class Index extends Component
         $this->buktiRealisasi = [];
         $this->buktiUploads = [];
         $this->signedFile = null;
+        $this->registrationNumberEditable = false;
         $this->resetValidation();
         $this->showForm = true;
     }
@@ -252,8 +255,14 @@ class Index extends Component
 
         $this->buktiUploads = [];
         $this->signedFile = null;
+        $this->registrationNumberEditable = false;
         $this->resetValidation();
         $this->showForm = true;
+    }
+
+    public function toggleRegistrationNumberEdit(): void
+    {
+        $this->registrationNumberEditable = ! $this->registrationNumberEditable;
     }
 
     public function closeForm(): void
@@ -338,7 +347,14 @@ class Index extends Component
         $rules['buktiUploads.*'] = 'nullable|file|mimes:jpg,jpeg,png,webp|max:10240';
         $rules['signedFile'] = 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240';
 
-        $this->validate($rules, [], $attributes);
+        $this->validate($rules, [
+            'form.end_date.after_or_equal' => $this->type === 'dinas'
+                ? 'Tanggal kembali tidak boleh lebih awal dari tanggal berangkat.'
+                : 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.',
+            'form.end_date.required' => $this->type === 'dinas'
+                ? 'Tanggal kembali wajib diisi.'
+                : 'Tanggal selesai wajib diisi.',
+        ], $attributes);
 
         if ($this->type === 'tugas') {
             $this->form['additional_employees_detail'] = array_values(array_map(fn ($row) => [
@@ -712,6 +728,7 @@ class Index extends Component
             'employees' => Employee::query()->orderBy('name')->pluck('name', 'id'),
             'signatories' => Employee::getSignatoryEmployees(),
             'positions' => MasterEmployeePosition::query()->orderBy('name')->pluck('name', 'id'),
+            'employeePositionMap' => Employee::query()->pluck('employee_position_id', 'id'),
             'editingRecord' => $editingRecord,
             'canCreate' => $this->hasLetterPermission('create'),
             'canUpdate' => $this->hasLetterPermission('update'),
