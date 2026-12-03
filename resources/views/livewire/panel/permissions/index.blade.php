@@ -76,14 +76,6 @@
                     <option value="only">Hanya terhapus</option>
                 </select>
             </div>
-            <div>
-                <label class="panel-label">Baris</label>
-                <select wire:model.live="perPage" class="panel-input">
-                    @foreach ([15, 25, 50, 100] as $option)
-                        <option value="{{ $option }}">{{ $option }}</option>
-                    @endforeach
-                </select>
-            </div>
         </div>
         <div class="mt-3">
             <button type="button" wire:click="resetFilters" class="text-sm font-semibold text-brand-700 hover:text-brand-800">Reset filter</button>

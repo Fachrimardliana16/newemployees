@@ -161,8 +161,8 @@ class MachineLogs extends Component
     public function printRawLogs(): void
     {
         $params = array_filter([
-            'from_date' => $this->dateFrom,
-            'to_date' => $this->dateTo,
+            'from_date' => $this->dateFrom ?: now()->startOfMonth()->toDateString(),
+            'to_date' => $this->dateTo ?: now()->toDateString(),
             'employee_id' => $this->employeeId,
             'attendance_machine_id' => $this->machineId,
         ], fn ($value) => $value !== null && $value !== '');

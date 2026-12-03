@@ -7,6 +7,7 @@ use App\Models\AttendanceMachineLog;
 use App\Models\AttendanceMachineCommand;
 use App\Models\AttendanceMachineCommunication;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class AdmsController extends Controller
@@ -24,6 +25,17 @@ class AdmsController extends Controller
         ?string $error = null,
         ?AttendanceMachine $machine = null
     ): void {
+        $isSuccessfulHeartbeat = $endpoint === 'getrequest' && $error === null && $response === 'OK';
+        $heartbeatKey = 'adms:comm:'.$sn.':'.$endpoint;
+
+        if ($isSuccessfulHeartbeat && Cache::has($heartbeatKey)) {
+            return;
+        }
+
+        if ($isSuccessfulHeartbeat) {
+            Cache::put($heartbeatKey, true, now()->addMinutes(5));
+        }
+
         try {
             AttendanceMachineCommunication::create([
                 'attendance_machine_id' => $machine?->id,
@@ -71,7 +83,7 @@ class AdmsController extends Controller
             "Stamp=9999",
             "OpStamp=9999",
             "ErrorDelay=60",
-            "Delay=1",
+            "Delay=10",
             "TransTimes=00:00;14:05",
             "TransInterval=1",
             "TransFlag=TransData AttLog OpLog AttPhoto EnrollUser ChgUser EnrollFP ChgFP FACE UserPic",
@@ -151,11 +163,17 @@ class AdmsController extends Controller
                     Log::info("Auto-registered new attendance machine: " . $sn);
                 }
             } else {
-                $machine->update([
-                    'last_heard_at' => now(),
-                    'ip_address' => $request->ip(),
-                    'status' => 'online',
-                ]);
+                $shouldTouch = ! $machine->last_heard_at
+                    || $machine->last_heard_at->diffInSeconds(now()) >= 30
+                    || $machine->ip_address !== $request->ip();
+
+                if ($shouldTouch) {
+                    $machine->update([
+                        'last_heard_at' => now(),
+                        'ip_address' => $request->ip(),
+                        'status' => 'online',
+                    ]);
+                }
             }
 
             // If it's a POST, it's data upload
@@ -238,24 +256,32 @@ class AdmsController extends Controller
                     ]);
                 }
             } else {
-                $machine->update([
-                    'last_heard_at' => now(),
-                    'ip_address' => $request->ip(),
-                    'status' => 'online',
-                ]);
+                $shouldTouch = ! $machine->last_heard_at
+                    || $machine->last_heard_at->diffInSeconds(now()) >= 30
+                    || $machine->ip_address !== $request->ip();
+
+                if ($shouldTouch) {
+                    $machine->update([
+                        'last_heard_at' => now(),
+                        'ip_address' => $request->ip(),
+                        'status' => 'online',
+                    ]);
+                }
             }
 
             // Check for pending commands and timeout stale ones
             if ($machine) {
                 // --- Timeout Detection: mark 'sent' commands older than 2 min as 'failed' ---
-                AttendanceMachineCommand::where('attendance_machine_id', $machine->id)
-                    ->where('status', 'sent')
-                    ->where('sent_at', '<', now()->subMinutes(2))
-                    ->update([
-                        'status' => 'failed',
-                        'completed_at' => now(),
-                        'response_payload' => 'TIMEOUT: Mesin tidak merespons dalam 2 menit. Kemungkinan mesin tidak mendukung perintah ini.',
-                    ]);
+                if (Cache::add('adms:command-timeout:'.$machine->id, true, now()->addMinute())) {
+                    AttendanceMachineCommand::where('attendance_machine_id', $machine->id)
+                        ->where('status', 'sent')
+                        ->where('sent_at', '<', now()->subMinutes(2))
+                        ->update([
+                            'status' => 'failed',
+                            'completed_at' => now(),
+                            'response_payload' => 'TIMEOUT: Mesin tidak merespons dalam 2 menit. Kemungkinan mesin tidak mendukung perintah ini.',
+                        ]);
+                }
 
                 $pendingCommand = AttendanceMachineCommand::where('attendance_machine_id', $machine->id)
                     ->where('status', 'pending')
@@ -525,43 +551,46 @@ class AdmsController extends Controller
      */
     private function parseAttendanceLogs($machine, $sn, $content)
     {
-        $lines = explode("\n", $content);
-        $processedCount = 0;
+        if (! $machine) {
+            Log::warning('ADMS ATTLOG ignored: machine not registered', ['SN' => $sn]);
+
+            return;
+        }
+
+        $lines = preg_split('/\r\n|\r|\n/', (string) $content) ?: [];
+        $rows = [];
+        $latestTimestamp = null;
         $errorCount = 0;
 
         foreach ($lines as $line) {
             $line = trim($line);
-            if (empty($line)) continue;
+            if ($line === '') {
+                continue;
+            }
 
             try {
                 // Format: PIN\tTimestamp\tType\tVerifyMethod\tWorkCode\tReserved
                 $data = explode("\t", $line);
-                if (count($data) < 2) continue;
+                if (count($data) < 2) {
+                    continue;
+                }
 
-                $pin    = trim($data[0]);
-                $time   = trim($data[1]);
-                $type   = trim($data[2] ?? '0');
+                $pin = trim($data[0]);
+                $time = trim($data[1]);
+                $type = trim($data[2] ?? '0');
                 $verify = trim($data[3] ?? '0');
 
-                if (empty($pin) || empty($time)) continue;
+                if ($pin === '' || $time === '') {
+                    continue;
+                }
 
-                // Store raw log — updateOrCreate prevents duplicates
-                // NEVER sends CLEAR command back to machine
-                AttendanceMachineLog::updateOrCreate(
-                    [
-                        'serial_number' => $sn,
-                        'pin'           => $pin,
-                        'timestamp'     => $time,
-                    ],
-                    [
-                        'attendance_machine_id' => $machine?->id,
-                        'type'                  => $type,
-                        'raw_payload'           => $line,
-                    ]
-                );
-
-                // Sync to main attendance table
                 $attendanceTime = \Carbon\Carbon::parse($time);
+                $timestamp = $attendanceTime->format('Y-m-d H:i:s');
+
+                if (! $latestTimestamp || $attendanceTime->gt($latestTimestamp)) {
+                    $latestTimestamp = $attendanceTime;
+                }
+
                 $state = match ($type) {
                     '0' => 'check_in',
                     '1' => 'check_out',
@@ -569,45 +598,117 @@ class AdmsController extends Controller
                     '3' => 'break_in',
                     '4' => 'ot_in',
                     '5' => 'ot_out',
-                    default => 'check_in'
+                    default => 'check_in',
                 };
 
-                $employee = \App\Models\Employee::where('pin', $pin)->first();
-                \App\Models\EmployeeAttendanceRecord::updateOrCreate(
-                    [
-                        'pin'             => $pin,
-                        'attendance_time' => $attendanceTime->toDateTimeString(),
-                        'state'           => $state,
-                    ],
-                    [
-                        'employee_name'     => $employee ? $employee->name : "Unknown (PIN: {$pin})",
-                        'attendance_status' => 'on_time',
-                        'verification'      => $verify,
-                        'device'            => $machine ? $machine->name : $sn,
-                        'office_location_id' => $machine?->master_office_location_id,
-                    ]
-                );
+                $key = $pin.'|'.$timestamp.'|'.$state;
 
-                $processedCount++;
-            } catch (\Exception $e) {
+                $rows[$key] = [
+                    'pin' => $pin,
+                    'timestamp' => $timestamp,
+                    'type' => $type,
+                    'verify' => $verify,
+                    'state' => $state,
+                    'raw_payload' => $line,
+                ];
+            } catch (\Throwable $e) {
                 $errorCount++;
                 Log::error("ADMS Line Parse Error", [
-                    'SN'    => $sn,
-                    'line'  => $line,
+                    'SN' => $sn,
+                    'line' => $line,
                     'error' => $e->getMessage(),
                 ]);
             }
         }
 
-        Log::info("ADMS ATTLOG processed", [
-            'SN'         => $sn,
-            'total'      => count($lines),
-            'processed'  => $processedCount,
-            'errors'     => $errorCount,
-        ]);
+        if ($rows !== []) {
+            $employeeNames = \App\Models\Employee::query()
+                ->whereIn('pin', array_values(array_unique(array_column(array_values($rows), 'pin'))))
+                ->pluck('name', 'pin')
+                ->all();
 
-        if ($machine) {
-            $this->detectTimeDriftFromLogs($machine, $content);
+            $processedCount = 0;
+
+            foreach (array_chunk(array_values($rows), 250) as $chunk) {
+                $pins = array_values(array_unique(array_column($chunk, 'pin')));
+                $timestamps = array_column($chunk, 'timestamp');
+                $minTimestamp = min($timestamps);
+                $maxTimestamp = max($timestamps);
+
+                $existingLogs = \App\Models\AttendanceMachineLog::query()
+                    ->where('serial_number', $sn)
+                    ->whereIn('pin', $pins)
+                    ->whereBetween('timestamp', [$minTimestamp, $maxTimestamp])
+                    ->get(['pin', 'timestamp'])
+                    ->mapWithKeys(fn ($row) => [$row->pin.'|'.$row->timestamp->format('Y-m-d H:i:s') => true])
+                    ->all();
+
+                $existingAttendance = \App\Models\EmployeeAttendanceRecord::query()
+                    ->whereIn('pin', $pins)
+                    ->whereBetween('attendance_time', [$minTimestamp, $maxTimestamp])
+                    ->get(['pin', 'attendance_time', 'state'])
+                    ->mapWithKeys(fn ($row) => [$row->pin.'|'.$row->attendance_time->format('Y-m-d H:i:s').'|'.$row->state => true])
+                    ->all();
+
+                $newLogs = [];
+                $newAttendance = [];
+                $now = now();
+
+                foreach ($chunk as $row) {
+                    $logKey = $row['pin'].'|'.$row['timestamp'];
+
+                    if (! isset($existingLogs[$logKey])) {
+                        $newLogs[] = [
+                            'attendance_machine_id' => $machine?->id,
+                            'serial_number' => $sn,
+                            'pin' => $row['pin'],
+                            'timestamp' => $row['timestamp'],
+                            'type' => $row['type'],
+                            'raw_payload' => $row['raw_payload'],
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ];
+                    }
+
+                    $attendanceKey = $row['pin'].'|'.$row['timestamp'].'|'.$row['state'];
+
+                    if (! isset($existingAttendance[$attendanceKey])) {
+                        $newAttendance[] = [
+                            'pin' => $row['pin'],
+                            'employee_name' => $employeeNames[$row['pin']] ?? 'Unknown (PIN: '.$row['pin'].')',
+                            'attendance_time' => $row['timestamp'],
+                            'state' => $row['state'],
+                            'attendance_status' => 'on_time',
+                            'verification' => $row['verify'],
+                            'device' => $machine ? $machine->name : $sn,
+                            'office_location_id' => $machine?->master_office_location_id,
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ];
+                    }
+
+                    $processedCount++;
+                }
+
+                if ($newLogs !== []) {
+                    \App\Models\AttendanceMachineLog::insert($newLogs);
+                }
+
+                if ($newAttendance !== []) {
+                    \App\Models\EmployeeAttendanceRecord::insert($newAttendance);
+                }
+            }
+
+            Log::info("ADMS ATTLOG processed", [
+                'SN' => $sn,
+                'total' => count($lines),
+                'processed' => $processedCount,
+                'errors' => $errorCount,
+            ]);
+        }
+
+        if ($machine && $latestTimestamp) {
+            $this->detectTimeDriftFromLogs($machine, $latestTimestamp);
         }
     }
 
@@ -663,53 +764,33 @@ class AdmsController extends Controller
      * The machine sends ATTLOG in real-time when Realtime=1, so the latest entry's
      * timestamp reflects the machine's current clock.
      */
-    private function detectTimeDriftFromLogs(AttendanceMachine $machine, string $content): void
+    private function detectTimeDriftFromLogs(AttendanceMachine $machine, \Carbon\Carbon $latestTimestamp): void
     {
         try {
-            $lines = explode("\n", $content);
-            $latestTimestamp = null;
-
-            foreach ($lines as $line) {
-                $line = trim($line);
-                if (empty($line)) continue;
-
-                $data = explode("\t", $line);
-                if (count($data) >= 2) {
-                    $time = \Carbon\Carbon::parse($data[1]);
-                    if (!$latestTimestamp || $time->gt($latestTimestamp)) {
-                        $latestTimestamp = $time;
-                    }
-                }
-            }
-
-            if (!$latestTimestamp) return;
-
             $serverNow = now()->timezone('Asia/Jakarta');
-
-            // Only consider as "live" if the log is within 2 hours of server time
-            // (to account for drift up to ~2 hours but reject old historical data)
             $absDiffMinutes = abs($serverNow->diffInMinutes($latestTimestamp));
 
-            if ($absDiffMinutes <= 120) {
-                // This is a live scan — calculate drift
-                $driftSeconds = $latestTimestamp->diffInSeconds($serverNow, false);
-                $driftSeconds = -$driftSeconds; // positive = machine ahead
-
-                $machine->update([
-                    'machine_datetime' => $latestTimestamp,
-                    'time_checked_at' => $serverNow,
-                    'time_drift_seconds' => $driftSeconds,
-                ]);
-
-                Log::info("ADMS Time Drift (from ATTLOG)", [
-                    'SN' => $machine->serial_number,
-                    'machine_time' => $latestTimestamp->toDateTimeString(),
-                    'server_time' => $serverNow->toDateTimeString(),
-                    'drift_seconds' => $driftSeconds,
-                    'drift_label' => $machine->fresh()->time_drift_label,
-                ]);
+            // Only consider as "live" if the log is within 2 hours of server time.
+            if ($absDiffMinutes > 120) {
+                return;
             }
-        } catch (\Exception $e) {
+
+            $driftSeconds = $latestTimestamp->diffInSeconds($serverNow, false);
+            $driftSeconds = -$driftSeconds; // positive = machine ahead
+
+            $machine->update([
+                'machine_datetime' => $latestTimestamp,
+                'time_checked_at' => $serverNow,
+                'time_drift_seconds' => $driftSeconds,
+            ]);
+
+            Log::info("ADMS Time Drift (from ATTLOG)", [
+                'SN' => $machine->serial_number,
+                'machine_time' => $latestTimestamp->toDateTimeString(),
+                'server_time' => $serverNow->toDateTimeString(),
+                'drift_seconds' => $driftSeconds,
+            ]);
+        } catch (\Throwable $e) {
             Log::warning("ADMS Drift detection failed", [
                 'SN' => $machine->serial_number,
                 'error' => $e->getMessage(),

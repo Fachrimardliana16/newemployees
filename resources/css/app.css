@@ -60,6 +60,30 @@
         padding-right: 0.875rem;
     }
 
+    .panel-table th {
+        text-align: center;
+        position: relative;
+    }
+
+    .panel-table th:not(:last-child)::after {
+        content: "|";
+        position: absolute;
+        right: 0.25rem;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #cbd5e1;
+        font-weight: 400;
+        line-height: 1;
+    }
+
+    .panel-table td[data-label="Aksi"] {
+        white-space: nowrap;
+    }
+
+    .panel-table td[data-label="Aksi"] > div {
+        flex-wrap: nowrap;
+    }
+
     .panel-label {
         @apply mb-1.5 block text-sm font-semibold text-slate-700;
     }

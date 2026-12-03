@@ -661,6 +661,13 @@ Route::middleware(['auth'])->group(function () {
             'view_employee',
         ]), 404);
 
+        if (! $request->filled('from_date') && ! $request->filled('to_date')) {
+            $request->merge([
+                'from_date' => now()->startOfMonth()->toDateString(),
+                'to_date' => now()->toDateString(),
+            ]);
+        }
+
         $query = AttendanceMachineLog::with(['machine.officeLocation', 'employee'])
             ->when($request->from_date, fn ($q, $date) => $q->whereDate('timestamp', '>=', $date))
             ->when($request->to_date, fn ($q, $date) => $q->whereDate('timestamp', '<=', $date))
@@ -674,7 +681,8 @@ Route::middleware(['auth'])->group(function () {
             ->when($request->attendance_machine_id, fn ($q, $id) => $q->where('attendance_machine_id', $id))
             ->orderBy('timestamp', 'asc'); // Use ASC to process properly for duplicate detection
 
-        $records = $query->get();
+        $records = $query->limit(5000)->get();
+        $truncated = $records->count() >= 5000;
 
         $dayMap = [
             'monday' => 'SENIN', 'tuesday' => 'SELASA', 'wednesday' => 'RABU',
@@ -722,6 +730,7 @@ Route::middleware(['auth'])->group(function () {
                     : Employee::find($request->employee_id)?->name
             ) : false,
             'singleMachine' => $request->filled('attendance_machine_id') ? AttendanceMachine::find($request->attendance_machine_id)?->name : false,
+            'truncated' => $truncated,
         ]);
     })->name('attendance.logs.report.pdf');
 });

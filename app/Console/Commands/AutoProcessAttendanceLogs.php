@@ -32,45 +32,75 @@ class AutoProcessAttendanceLogs extends Command
 
         $this->info("Processing attendance logs for: {$date->format('Y-m-d')}");
 
-        $logs = AttendanceMachineLog::whereDate('timestamp', $date)->get();
+        $count = 0;
 
-        if ($logs->isEmpty()) {
-            $this->warn('No logs found for this date.');
+        AttendanceMachineLog::query()
+            ->with('machine:id,name,master_office_location_id')
+            ->whereDate('timestamp', $date)
+            ->chunkById(500, function ($logs) use (&$count): void {
+                $pins = $logs->pluck('pin')->unique()->values()->all();
+                $employees = Employee::query()->whereIn('pin', $pins)->pluck('name', 'pin')->all();
+                $timestamps = $logs->pluck('timestamp')->map(fn ($timestamp) => $timestamp->format('Y-m-d H:i:s'))->all();
+
+                if ($timestamps === []) {
+                    return;
+                }
+
+                $minTimestamp = min($timestamps);
+                $maxTimestamp = max($timestamps);
+
+                $existing = EmployeeAttendanceRecord::query()
+                    ->whereIn('pin', $pins)
+                    ->whereBetween('attendance_time', [$minTimestamp, $maxTimestamp])
+                    ->get(['pin', 'attendance_time', 'state'])
+                    ->mapWithKeys(fn ($row) => [$row->pin.'|'.$row->attendance_time->format('Y-m-d H:i:s').'|'.$row->state => true])
+                    ->all();
+
+                $rows = [];
+                $now = now();
+
+                foreach ($logs as $log) {
+                    $state = match ((string) $log->type) {
+                        '0' => 'check_in',
+                        '1' => 'check_out',
+                        '2' => 'break_out',
+                        '3' => 'break_in',
+                        '4' => 'ot_in',
+                        '5' => 'ot_out',
+                        default => 'check_in',
+                    };
+
+                    $key = $log->pin.'|'.$log->timestamp->format('Y-m-d H:i:s').'|'.$state;
+
+                    if (isset($existing[$key])) {
+                        continue;
+                    }
+
+                    $rows[] = [
+                        'pin' => $log->pin,
+                        'employee_name' => $employees[$log->pin] ?? 'Unknown (PIN: '.$log->pin.')',
+                        'attendance_time' => $log->timestamp->format('Y-m-d H:i:s'),
+                        'state' => $state,
+                        'attendance_status' => 'on_time',
+                        'device' => $log->machine?->name,
+                        'office_location_id' => $log->machine?->master_office_location_id,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                }
+
+                if ($rows !== []) {
+                    EmployeeAttendanceRecord::insert($rows);
+                    $count += count($rows);
+                }
+            });
+
+        if ($count === 0) {
+            $this->warn('No new attendance logs to process for this date.');
+
             return 0;
         }
 
-        $count = 0;
-        $bar = $this->output->createProgressBar($logs->count());
-        $bar->start();
-
-        foreach ($logs as $record) {
-            $employee = Employee::where('pin', $record->pin)->first();
-            $state = match ($record->type) {
-                '0' => 'check_in',
-                '1' => 'check_out',
-                '2' => 'break_out',
-                '3' => 'break_in',
-                '4' => 'ot_in',
-                '5' => 'ot_out',
-                default => 'check_in'
-            };
-
-            EmployeeAttendanceRecord::updateOrCreate(
-                ['pin' => $record->pin, 'attendance_time' => $record->timestamp->toDateTimeString(), 'state' => $state],
-                [
-                    'employee_name' => $employee ? $employee->name : "Unknown (PIN: {$record->pin})",
-                    'attendance_status' => 'on_time',
-                    'device' => $record->machine?->name,
-                    'office_location_id' => $record->machine?->master_office_location_id,
-                ]
-            );
-            $count++;
-
-            $bar->advance();
-        }
-
-        $bar->finish();
-        $this->newLine(2);
         $this->info("✅ Processed {$count} attendance logs.");
 
         return 0;

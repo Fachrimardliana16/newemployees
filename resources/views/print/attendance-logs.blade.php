@@ -31,6 +31,12 @@
             <p class="text-xs mt-1">Periode: {{ \Carbon\Carbon::parse($startDate)->translatedFormat('d F Y') }} s/d {{ \Carbon\Carbon::parse($endDate)->translatedFormat('d F Y') }}</p>
         </div>
 
+        @if (! empty($truncated))
+            <p class="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-[10px] font-semibold text-amber-800">
+                Data dibatasi maksimal 5.000 baris. Persempit filter tanggal, pegawai, atau mesin untuk mencetak data yang lebih spesifik.
+            </p>
+        @endif
+
         <!-- Summary Context -->
         <div class="mb-4 grid grid-cols-2 text-[10px]">
             <div class="space-y-1">
