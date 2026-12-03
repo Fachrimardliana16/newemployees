@@ -219,14 +219,7 @@
                                         @endif
                                     @else
                                         @if ($module === 'mesin-absensi' && ! $isTrashed)
-                                            @if ($canUpdate)
-                                                <x-panel.action-button icon="download" label="Tarik data absensi" tone="amber" wire:click="machineCommand({{ $recordId }}, 'sync_logs')" />
-                                                <x-panel.action-button icon="users" label="Tarik data user" tone="sky" wire:click="machineCommand({{ $recordId }}, 'sync_users')" />
-                                                <x-panel.action-button icon="arrow-path" label="Restart mesin" tone="slate" wire:click="machineCommand({{ $recordId }}, 'restart')" wire:confirm="Restart mesin ini?" />
-                                                <x-panel.action-button icon="clock" label="Paksa set waktu" tone="indigo" wire:click="machineCommand({{ $recordId }}, 'set_time')" />
-                                                <x-panel.action-button icon="clock" label="Cek jam mesin" tone="sky" wire:click="machineCommand({{ $recordId }}, 'check_time')" />
-                                            @endif
-                                            <x-panel.action-button icon="server-stack" label="Log komunikasi" wire:click="openMachineCommunications({{ $recordId }})" />
+                                            <x-panel.action-button icon="cog" label="Perintah mesin & log" tone="brand" wire:click="openMachineCommands({{ $recordId }})" />
                                         @endif
                                         <x-panel.action-button icon="eye" label="Lihat detail" wire:click="openDetail({{ $recordId }})" />
                                     @endif
@@ -495,6 +488,54 @@
                 </dl>
                 <div class="mt-6 flex justify-end">
                     <button type="button" wire:click="closeDetail" class="panel-btn-secondary">Tutup</button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($showMachineCommands && $machineCommandId)
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">Perintah Mesin</h3>
+                        <p class="mt-1 text-sm text-slate-500">{{ $machineCommandName }}</p>
+                    </div>
+                    <button type="button" wire:click="closeMachineCommands" class="text-slate-400 hover:text-slate-700">✕</button>
+                </div>
+
+                @if ($canUpdate)
+                    <div class="mt-5 grid gap-2 sm:grid-cols-2">
+                        <button type="button" wire:click="machineCommand({{ $machineCommandId }}, 'sync_logs')" class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-50">
+                            <x-panel.icon name="download" class="h-4 w-4 text-amber-600" />
+                            Tarik Data Absensi
+                        </button>
+                        <button type="button" wire:click="machineCommand({{ $machineCommandId }}, 'sync_users')" class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-50">
+                            <x-panel.icon name="users" class="h-4 w-4 text-sky-600" />
+                            Tarik Data User
+                        </button>
+                        <button type="button" wire:click="machineCommand({{ $machineCommandId }}, 'check_time')" class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-50">
+                            <x-panel.icon name="clock" class="h-4 w-4 text-slate-500" />
+                            Cek Jam Mesin
+                        </button>
+                        <button type="button" wire:click="machineCommand({{ $machineCommandId }}, 'set_time')" class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-50">
+                            <x-panel.icon name="clock" class="h-4 w-4 text-indigo-600" />
+                            Paksa Set Waktu
+                        </button>
+                        <button type="button" wire:click="machineCommand({{ $machineCommandId }}, 'restart')" wire:confirm="Restart mesin ini?" class="flex items-center gap-2 rounded-xl border border-rose-200 px-3 py-2.5 text-left text-xs font-semibold text-rose-700 transition hover:bg-rose-50 sm:col-span-2">
+                            <x-panel.icon name="arrow-path" class="h-4 w-4" />
+                            Restart Mesin
+                        </button>
+                    </div>
+                @endif
+
+                <button type="button" wire:click="openMachineCommunications({{ $machineCommandId }})" class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50">
+                    <x-panel.icon name="server-stack" class="h-4 w-4" />
+                    Lihat Log Komunikasi & Riwayat Perintah
+                </button>
+
+                <div class="mt-5 flex justify-end">
+                    <button type="button" wire:click="closeMachineCommands" class="panel-btn-secondary">Tutup</button>
                 </div>
             </div>
         </div>

@@ -122,7 +122,7 @@
         x-on:click="toggle()"
         x-on:keydown.down.prevent="move(1)"
         x-on:keydown.up.prevent="move(-1)"
-        class="panel-input flex w-full items-center justify-between gap-2 text-left"
+        class="panel-input flex w-full items-center justify-between gap-3 pr-5 text-left" style="padding-right: 1.25rem;"
         aria-haspopup="listbox"
         x-bind:aria-expanded="open"
     >

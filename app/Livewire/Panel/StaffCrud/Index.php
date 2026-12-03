@@ -159,6 +159,9 @@ class Index extends Component
     public array $machineCommunications = [];
     /** @var array<int, array<string, string>> */
     public array $machineCommands = [];
+    public bool $showMachineCommands = false;
+    public ?int $machineCommandId = null;
+    public string $machineCommandName = '';
 
     public function mount(string $module): void
     {
@@ -360,6 +363,23 @@ class Index extends Component
         session()->flash('success', 'Import libur nasional selesai: '.count($rows).' jadwal dibuat, '.$skipped.' data dilewati.');
     }
 
+    public function openMachineCommands(int $id): void
+    {
+        $this->authorizeModule('view_any');
+
+        $machine = AttendanceMachine::query()->find($id);
+        abort_unless($machine, 404);
+
+        $this->machineCommandId = $machine->id;
+        $this->machineCommandName = $machine->name;
+        $this->showMachineCommands = true;
+    }
+
+    public function closeMachineCommands(): void
+    {
+        $this->reset('showMachineCommands', 'machineCommandId', 'machineCommandName');
+    }
+
     public function machineCommand(int $id, string $command): void
     {
         $this->authorizeModule('update');
@@ -381,6 +401,7 @@ class Index extends Component
         ]);
 
         $this->forgetStatsCache();
+        $this->closeMachineCommands();
         session()->flash('success', 'Perintah "'.$this->machineCommandLabel($command).'" dikirim ke '.$machine->name.'.');
     }
 
@@ -461,6 +482,7 @@ class Index extends Component
         $machine = AttendanceMachine::query()->find($id);
         abort_unless($machine, 404);
 
+        $this->showMachineCommands = false;
         $this->machineCommunicationId = $machine->id;
         $this->machineCommands = $machine->commands()
             ->latest()

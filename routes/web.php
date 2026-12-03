@@ -570,6 +570,47 @@ Route::middleware(['auth'])->group(function () {
         ]);
     })->name('attendance.summary.report');
 
+    Route::get('/permissions-report', function (Request $request) {
+        $user = auth()->user();
+        abort_unless($user->hasRole('superadmin') || $user->hasAnyPermission([
+            'view_any_employee_permission',
+            'view_employee_permission',
+            'view_any_employee',
+            'view_employee',
+        ]), 404);
+
+        $query = EmployeePermission::query()
+            ->with(['employee:id,name,nippam', 'permission:id,name', 'approver:id,name'])
+            ->when($request->filled('date_from'), fn ($query) => $query->whereDate('start_permission_date', '>=', $request->date_from))
+            ->when($request->filled('date_to'), fn ($query) => $query->whereDate('start_permission_date', '<=', $request->date_to))
+            ->when($request->filled('permission_id'), fn ($query) => $query->where('permission_id', $request->permission_id))
+            ->when($request->filled('approval_status'), fn ($query) => $query->where('approval_status', $request->approval_status))
+            ->when($request->filled('employee_id'), fn ($query) => $query->where('employee_id', $request->employee_id))
+            ->orderBy('start_permission_date', 'desc');
+
+        $records = $query->get();
+
+        $permissionName = $request->filled('permission_id')
+            ? \App\Models\MasterEmployeePermission::find($request->permission_id)?->name
+            : null;
+        $employeeName = $request->filled('employee_id') ? Employee::find($request->employee_id)?->name : null;
+        $statusLabels = [
+            'pending' => 'Menunggu',
+            'approved' => 'Disetujui',
+            'rejected' => 'Ditolak',
+            'cancelled' => 'Dibatalkan',
+        ];
+
+        return view('print.permissions-report', [
+            'records' => $records,
+            'startDate' => $request->date_from,
+            'endDate' => $request->date_to,
+            'permissionName' => $permissionName,
+            'employeeName' => $employeeName,
+            'statusLabel' => $statusLabels[$request->approval_status] ?? null,
+        ]);
+    })->name('permissions.report');
+
     Route::get('/daily-reports-report', function (Request $request) {
         $user = auth()->user();
         abort_unless($user->hasRole('superadmin') || $user->hasAnyPermission([

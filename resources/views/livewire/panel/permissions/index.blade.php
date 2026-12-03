@@ -6,9 +6,15 @@
                 {{ $canManage ? 'Kelola pengajuan izin dan cuti pegawai beserta persetujuannya.' : 'Riwayat pengajuan izin dan cuti Anda.' }}
             </p>
         </div>
-        @if ($employee || $canManage)
-            <a href="{{ \App\Support\PanelContext::route('permissions.create') }}" class="panel-btn-primary">+ Ajukan Izin</a>
-        @endif
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button" wire:click="openReport" class="panel-btn-secondary">
+                <x-panel.icon name="printer" class="h-4 w-4" />
+                Cetak Laporan
+            </button>
+            @if ($employee || $canManage)
+                <a href="{{ \App\Support\PanelContext::route('permissions.create') }}" class="panel-btn-primary">+ Ajukan Izin</a>
+            @endif
+        </div>
     </div>
 
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -185,6 +191,58 @@
 
     @if ($permissions->hasPages())
         <div>{{ $permissions->links() }}</div>
+    @endif
+
+    @if ($showReport)
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
+            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+                <h3 class="text-lg font-bold text-slate-900">Cetak Laporan Izin & Cuti</h3>
+                <p class="mt-1 text-sm text-slate-500">Filter laporan berdasarkan periode, jenis izin/cuti, dan status persetujuan.</p>
+
+                <form method="get" action="{{ route('permissions.report') }}" target="_blank" class="mt-5 grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <label class="panel-label">Dari tanggal</label>
+                        <input type="date" name="date_from" wire:model="reportForm.date_from" class="panel-input">
+                    </div>
+                    <div>
+                        <label class="panel-label">Sampai tanggal</label>
+                        <input type="date" name="date_to" wire:model="reportForm.date_to" class="panel-input">
+                    </div>
+                    <div>
+                        <label class="panel-label">Jenis Izin/Cuti</label>
+                        <select name="permission_id" wire:model="reportForm.permission_id" class="panel-input">
+                            <option value="">Semua jenis</option>
+                            @foreach ($reportPermissionTypes as $id => $name)
+                                <option value="{{ $id }}">{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="panel-label">Status Persetujuan</label>
+                        <select name="approval_status" wire:model="reportForm.approval_status" class="panel-input">
+                            <option value="">Semua status</option>
+                            <option value="pending">Menunggu</option>
+                            <option value="approved">Disetujui</option>
+                            <option value="rejected">Ditolak</option>
+                            <option value="cancelled">Dibatalkan</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="panel-label">Pegawai <span class="font-normal text-slate-400">(opsional)</span></label>
+                        <select name="employee_id" wire:model="reportForm.employee_id" class="panel-input">
+                            <option value="">Semua pegawai</option>
+                            @foreach ($employees as $id => $name)
+                                <option value="{{ $id }}">{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:col-span-2">
+                        <button type="button" wire:click="closeReport" class="panel-btn-secondary">Batal</button>
+                        <button type="submit" class="panel-btn-primary">Cetak Laporan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
     @endif
 
     @if ($selectedId)

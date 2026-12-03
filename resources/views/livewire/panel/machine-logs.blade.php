@@ -1,14 +1,27 @@
 <div class="space-y-6">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
             <h1 class="text-2xl font-bold tracking-tight text-slate-900">Log Mesin Presensi</h1>
             <p class="mt-1 text-sm text-slate-500">Data absensi mentah dari mesin fingerprint/ADMS. Log yang sah otomatis tersinkron ke kehadiran saat diterima, tanpa proses manual.</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-            <button type="button" wire:click="detectDuplicates" class="panel-btn-secondary">Deteksi Duplikat</button>
-            <button type="button" wire:click="openReport" class="panel-btn-secondary">Cetak Laporan</button>
+        <div class="flex flex-wrap items-center gap-2 sm:justify-end">
+            <button type="button" wire:click="detectDuplicates" class="panel-btn-secondary px-3 py-2 text-xs">
+                <x-panel.icon name="search" class="h-4 w-4" />
+                Deteksi Duplikat
+            </button>
+            <button type="button" wire:click="openReport" class="panel-btn-secondary px-3 py-2 text-xs">
+                <x-panel.icon name="printer" class="h-4 w-4" />
+                Cetak Laporan
+            </button>
+            <button type="button" wire:click="printRawLogs" class="panel-btn-secondary px-3 py-2 text-xs">
+                <x-panel.icon name="document-text" class="h-4 w-4" />
+                Cetak Log
+            </button>
             @if ($canDelete)
-                <button type="button" wire:click="openCleanup" class="panel-btn-secondary text-rose-700">Bersihkan Log Lama</button>
+                <button type="button" wire:click="openCleanup" class="panel-btn-secondary border-rose-200 px-3 py-2 text-xs text-rose-700 hover:bg-rose-50">
+                    <x-panel.icon name="trash" class="h-4 w-4" />
+                    Bersihkan Log Lama
+                </button>
             @endif
         </div>
     </div>
@@ -227,25 +240,30 @@
         <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
             <div class="max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
                 <h3 class="text-lg font-bold text-slate-900">Cetak / Export Laporan</h3>
-                <form wire:submit="runReport" class="mt-4 grid gap-4 sm:grid-cols-2">
-                    <div>
-                        <label class="panel-label">Dari tanggal</label>
-                        <input type="date" wire:model="reportForm.from_date" class="panel-input">
-                        @error('reportForm.from_date') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                <form wire:submit="runReport" class="mt-5 space-y-5">
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label class="panel-label">Dari tanggal</label>
+                            <input type="date" wire:model="reportForm.from_date" class="panel-input">
+                            @error('reportForm.from_date') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="panel-label">Sampai tanggal</label>
+                            <input type="date" wire:model="reportForm.to_date" class="panel-input">
+                            @error('reportForm.to_date') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                        </div>
                     </div>
+
                     <div>
-                        <label class="panel-label">Sampai tanggal</label>
-                        <input type="date" wire:model="reportForm.to_date" class="panel-input">
-                        @error('reportForm.to_date') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
-                    </div>
-                    <div>
-                        <label class="panel-label">Pegawai (bisa lebih dari satu)</label>
-                        <select wire:model="reportForm.employee_ids" multiple size="6" class="panel-input">
+                        <label class="panel-label">Pegawai <span class="font-normal text-slate-400">(opsional, bisa lebih dari satu)</span></label>
+                        <select wire:model="reportForm.employee_ids" multiple size="8" class="panel-input min-h-[190px]">
                             @foreach ($employees as $id => $name)
                                 <option value="{{ $id }}">{{ $name }}</option>
                             @endforeach
                         </select>
+                        <p class="mt-1 text-xs text-slate-400">Tahan Ctrl / Cmd untuk memilih lebih dari satu pegawai.</p>
                     </div>
+
                     <div>
                         <label class="panel-label">Mesin</label>
                         <select wire:model="reportForm.attendance_machine_id" class="panel-input">
@@ -254,14 +272,36 @@
                                 <option value="{{ $id }}">{{ $name }}</option>
                             @endforeach
                         </select>
-                        <label class="panel-label mt-4">Jenis Laporan</label>
-                        <select wire:model="reportForm.report_type" class="panel-input">
-                            <option value="summary_pdf">Analisa Kehadiran (PDF - Persentase)</option>
-                            <option value="log_pdf">Rekap Log Absensi (PDF - Dengan Kop)</option>
-                            <option value="log_excel">Rekap Log Absensi (Excel - Data Mentah)</option>
-                        </select>
                     </div>
-                    <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:col-span-2">
+
+                    <div>
+                        <label class="panel-label">Jenis Laporan</label>
+                        <div class="grid gap-2 sm:grid-cols-3">
+                            <label class="cursor-pointer">
+                                <input type="radio" wire:model.live="reportForm.report_type" value="summary_pdf" class="peer sr-only">
+                                <span class="flex h-full flex-col gap-1 rounded-xl border border-slate-200 px-3 py-3 text-xs text-slate-600 transition peer-checked:border-brand-500 peer-checked:bg-brand-50 peer-checked:text-brand-800">
+                                    <span class="font-bold">Analisa Kehadiran</span>
+                                    <span class="text-[11px] text-slate-500">PDF persentase</span>
+                                </span>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" wire:model.live="reportForm.report_type" value="log_pdf" class="peer sr-only">
+                                <span class="flex h-full flex-col gap-1 rounded-xl border border-slate-200 px-3 py-3 text-xs text-slate-600 transition peer-checked:border-brand-500 peer-checked:bg-brand-50 peer-checked:text-brand-800">
+                                    <span class="font-bold">Rekap Log PDF</span>
+                                    <span class="text-[11px] text-slate-500">Dengan kop</span>
+                                </span>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" wire:model.live="reportForm.report_type" value="log_excel" class="peer sr-only">
+                                <span class="flex h-full flex-col gap-1 rounded-xl border border-slate-200 px-3 py-3 text-xs text-slate-600 transition peer-checked:border-brand-500 peer-checked:bg-brand-50 peer-checked:text-brand-800">
+                                    <span class="font-bold">Rekap Excel</span>
+                                    <span class="text-[11px] text-slate-500">Data mentah</span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="sticky bottom-0 z-10 -mx-6 -mb-6 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4">
                         <button type="button" wire:click="closeReport" class="panel-btn-secondary">Batal</button>
                         <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled">Cetak / Export</button>
                     </div>

@@ -158,6 +158,18 @@ class MachineLogs extends Component
         $this->reset('showReport');
     }
 
+    public function printRawLogs(): void
+    {
+        $params = array_filter([
+            'from_date' => $this->dateFrom,
+            'to_date' => $this->dateTo,
+            'employee_id' => $this->employeeId,
+            'attendance_machine_id' => $this->machineId,
+        ], fn ($value) => $value !== null && $value !== '');
+
+        $this->dispatch('open-url', url: route('attendance.logs.report.pdf', $params));
+    }
+
     public function runReport()
     {
         $this->validate([

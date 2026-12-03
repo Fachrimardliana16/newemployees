@@ -64,6 +64,10 @@ class Index extends Component
     /** @var array<string, mixed> */
     public array $editForm = [];
 
+    public bool $showReport = false;
+    /** @var array<string, mixed> */
+    public array $reportForm = [];
+
     public function mount(): void
     {
         $this->trashed = in_array($this->trashed, ['with', 'only'], true) ? $this->trashed : '';
@@ -200,6 +204,23 @@ class Index extends Component
         Cache::forget('permissions_panel_stats_'.now()->year);
         session()->flash('success', 'Pengajuan berhasil dibatalkan.');
         $this->resetPage();
+    }
+
+    public function openReport(): void
+    {
+        $this->reportForm = [
+            'date_from' => $this->dateFrom,
+            'date_to' => $this->dateTo,
+            'permission_id' => $this->permissionId,
+            'approval_status' => $this->status,
+            'employee_id' => '',
+        ];
+        $this->showReport = true;
+    }
+
+    public function closeReport(): void
+    {
+        $this->reset('showReport');
     }
 
     public function openDetail(int $id): void
@@ -412,6 +433,7 @@ class Index extends Component
             'stats' => $this->stats(),
             'detail' => $this->detailId !== null ? $this->findRecord($this->detailId, true) : null,
             'permissionTypes' => MasterEmployeePermission::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id'),
+            'reportPermissionTypes' => MasterEmployeePermission::query()->orderBy('name')->pluck('name', 'id'),
             'employees' => Employee::query()->orderBy('name')->pluck('name', 'id'),
         ]);
     }

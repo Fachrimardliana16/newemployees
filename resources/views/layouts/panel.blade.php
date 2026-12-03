@@ -15,6 +15,20 @@
         }
     </script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <style>
+        select.panel-input:not([multiple]) {
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke-width='1.8' stroke='%2394a3b8'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='m19.5 8.25-7.5 7.5-7.5-7.5'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 1rem center;
+            background-size: 1rem 1rem;
+            padding-right: 2.75rem;
+        }
+
+        select.panel-input[multiple] {
+            padding-right: 0.875rem;
+        }
+    </style>
     @livewireStyles
 </head>
 <body class="min-h-full bg-slate-100 text-slate-900 antialiased">
