@@ -79,7 +79,7 @@
                                                 'in_progress' => 'bg-blue-50 text-blue-700 ring-1 ring-blue-200',
                                                 default => 'bg-slate-100 text-slate-600 ring-1 ring-slate-200',
                                             })
-                                            <span class="panel-badge {{ $class }}">{{ $column['map'][$value] ?? ($value ?: '—') }}</span>
+                                            <span class="panel-badge {{ $class }}">{{ $column['map'][$value ?? ''] ?? ($value ?: '—') }}</span>
                                         @elseif (($column['type'] ?? 'text') === 'file')
                                             @if ($value)
                                                 <a href="{{ \App\Support\PanelFiles::url($value) }}" target="_blank" class="font-semibold text-brand-700 hover:text-brand-800">Lihat</a>

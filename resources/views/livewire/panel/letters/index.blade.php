@@ -55,7 +55,7 @@
                                                 'on progress' => 'bg-amber-50 text-amber-700 ring-1 ring-amber-200',
                                                 default => 'bg-slate-100 text-slate-600 ring-1 ring-slate-200',
                                             })
-                                            <span class="panel-badge {{ $class }}">{{ $column['map'][$value] ?? ($value ?: '—') }}</span>
+                                            <span class="panel-badge {{ $class }}">{{ $column['map'][$value ?? ''] ?? ($value ?: '—') }}</span>
                                         @elseif (! empty($column['muted']))
                                             <span class="text-slate-500" @if ($value) title="{{ $value }}" @endif>
                                                 {{ $value !== null && $value !== '' ? \Illuminate\Support\Str::limit((string) $value, 60) : '—' }}

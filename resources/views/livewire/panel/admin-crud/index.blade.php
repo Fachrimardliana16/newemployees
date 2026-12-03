@@ -47,7 +47,7 @@
                                             'bg-slate-100 text-slate-600 ring-1 ring-slate-200' => ! (bool) $value,
                                         ])>{{ $value ? 'Aktif' : 'Nonaktif' }}</span>
                                     @elseif (($column['type'] ?? 'text') === 'map')
-                                        <span class="panel-badge bg-slate-100 text-slate-600 ring-1 ring-slate-200">{{ $column['map'][$value] ?? ($value ?: '—') }}</span>
+                                        <span class="panel-badge bg-slate-100 text-slate-600 ring-1 ring-slate-200">{{ $column['map'][$value ?? ''] ?? ($value ?: '—') }}</span>
                                     @elseif (($column['type'] ?? 'text') === 'money')
                                         <span class="font-semibold text-slate-900">{{ $value !== null ? 'Rp '.number_format((float) $value, 0, ',', '.') : '—' }}</span>
                                     @else
@@ -108,7 +108,7 @@
                                 @if (($column['type'] ?? 'text') === 'boolean')
                                     {{ $value ? 'Aktif' : 'Nonaktif' }}
                                 @elseif (($column['type'] ?? 'text') === 'map')
-                                    {{ $column['map'][$value] ?? ($value ?: '—') }}
+                                    {{ $column['map'][$value ?? ''] ?? ($value ?: '—') }}
                                 @elseif (($column['type'] ?? 'text') === 'money')
                                     {{ $value !== null ? 'Rp '.number_format((float) $value, 0, ',', '.') : '—' }}
                                 @else

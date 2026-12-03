@@ -5,7 +5,7 @@
         </a>
         <div>
             <h1 class="text-2xl font-bold tracking-tight text-slate-900">Ajukan Izin / Cuti</h1>
-            <p class="mt-1 text-sm text-slate-500">Lengkapi data pengajuan. Status awal selalu menunggu persetujuan.</p>
+            <p class="mt-1 text-sm text-slate-500">{{ $canManage ? 'Lengkapi data pengajuan dan tentukan status persetujuannya.' : 'Lengkapi data pengajuan. Status awal selalu menunggu persetujuan.' }}</p>
         </div>
     </div>
 
@@ -70,6 +70,27 @@
             @error('scan_doc') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
             <div wire:loading wire:target="scan_doc" class="mt-1 text-xs text-brand-700">Mengunggah…</div>
         </div>
+
+        @if ($canManage)
+            <div class="space-y-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+                <div>
+                    <label class="panel-label">Status Persetujuan</label>
+                    <select wire:model="approval_status" class="panel-input">
+                        <option value="pending">Menunggu Persetujuan</option>
+                        <option value="approved">Disetujui</option>
+                        <option value="rejected">Ditolak</option>
+                        <option value="cancelled">Dibatalkan</option>
+                    </select>
+                    @error('approval_status') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label class="panel-label">Catatan Persetujuan</label>
+                    <textarea wire:model="approval_notes" rows="3" class="panel-input" placeholder="Catatan (opsional)…"></textarea>
+                    @error('approval_notes') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
+                </div>
+                <p class="text-xs text-slate-400">Jika status disetujui/ditolak, sistem mencatat Anda sebagai pemroses pada waktu sekarang.</p>
+            </div>
+        @endif
 
         <div class="flex flex-col-reverse gap-2 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
             <a href="{{ \App\Support\PanelContext::route('permissions.index') }}" class="panel-btn-secondary">Batal</a>

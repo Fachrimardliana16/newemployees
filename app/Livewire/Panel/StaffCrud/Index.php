@@ -2,6 +2,9 @@
 
 namespace App\Livewire\Panel\StaffCrud;
 
+use App\Models\AttendanceMachine;
+use App\Models\AttendanceMachineCommand;
+use App\Models\AttendanceSpecialSchedule;
 use App\Models\Employee;
 use App\Services\EmployeeCareerService;
 use App\Services\NotificationService;
@@ -12,6 +15,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -143,6 +148,15 @@ class Index extends Component
     public string $dateTo = '';
     public string $trashedFilter = '';
 
+    public bool $showHolidayImport = false;
+    /** @var array<string, mixed> */
+    public array $holidayForm = [];
+    public ?int $machineCommunicationId = null;
+    /** @var array<int, array<string, string>> */
+    public array $machineCommunications = [];
+    /** @var array<int, array<string, string>> */
+    public array $machineCommands = [];
+
     public function mount(string $module): void
     {
         $this->module = $module;
@@ -200,6 +214,300 @@ class Index extends Component
     {
         $this->reset('search', 'interviewTab', 'interviewResultFilter', 'appliedTab', 'filterValues', 'dateFrom', 'dateTo', 'trashedFilter');
         $this->resetPage();
+    }
+
+    public function openHolidayImport(): void
+    {
+        $this->authorizeModule('create');
+        $this->abortIfReadOnly();
+
+        $this->holidayForm = [
+            'year' => (string) now()->year,
+            'employees' => [],
+            'skip_existing' => true,
+        ];
+        $this->resetValidation();
+        $this->showHolidayImport = true;
+    }
+
+    public function closeHolidayImport(): void
+    {
+        $this->reset('showHolidayImport', 'holidayForm');
+        $this->resetValidation();
+    }
+
+    public function saveHolidayImport(): void
+    {
+        $this->authorizeModule('create');
+        $this->abortIfReadOnly();
+
+        $this->validate([
+            'holidayForm.year' => ['required', 'integer', 'min:2020', 'max:2100'],
+            'holidayForm.employees' => ['nullable', 'array'],
+            'holidayForm.employees.*' => ['integer', 'exists:employees,id'],
+            'holidayForm.skip_existing' => ['boolean'],
+        ]);
+
+        $year = (int) $this->holidayForm['year'];
+        $employeeIds = array_values(array_map('intval', $this->holidayForm['employees'] ?? []));
+
+        if ($employeeIds === []) {
+            $employeeIds = Employee::query()->pluck('id')->map(fn ($id) => (int) $id)->all();
+        }
+
+        if ($employeeIds === []) {
+            session()->flash('error', 'Belum ada data pegawai untuk menerima jadwal libur.');
+
+            return;
+        }
+
+        try {
+            $response = Http::timeout(10)->get('https://libur.deno.dev/api', ['year' => $year]);
+        } catch (\Throwable $exception) {
+            report($exception);
+            session()->flash('error', 'Gagal mengambil data libur nasional: '.$exception->getMessage());
+
+            return;
+        }
+
+        if (! $response->successful()) {
+            session()->flash('error', 'Tidak dapat mengambil data libur nasional dari API.');
+
+            return;
+        }
+
+        $holidays = collect($response->json())->filter(fn ($item) => is_array($item) && ! empty($item['date']) && ! empty($item['name']))->values();
+
+        if ($holidays->isEmpty()) {
+            session()->flash('error', 'Tidak ada data libur nasional untuk tahun '.$year.'.');
+
+            return;
+        }
+
+        $groups = $holidays->groupBy('name')->map(fn ($items) => $items->pluck('date')->all());
+        $officialDays = [
+            'Tahun Baru' => 1, 'Imlek' => 1, 'Nyepi' => 1, 'Isra' => 1, 'Wafat' => 1,
+            'Paskah' => 1, 'Buruh' => 1, 'Kenaikan' => 1, 'Waisak' => 1, 'Pancasila' => 1,
+            'Idul Fitri' => 2, 'Idul Adha' => 1, 'Muharam' => 1, 'Kemerdekaan' => 1,
+            'Maulid' => 1, 'Natal' => 1,
+        ];
+
+        $existing = [];
+        if ((bool) ($this->holidayForm['skip_existing'] ?? true)) {
+            $existing = AttendanceSpecialSchedule::query()
+                ->whereIn('employee_id', $employeeIds)
+                ->whereBetween('date', [$year.'-01-01', $year.'-12-31'])
+                ->get(['employee_id', 'date'])
+                ->mapWithKeys(fn ($row) => [$row->employee_id.'|'.$row->date->format('Y-m-d') => true])
+                ->all();
+        }
+
+        $rows = [];
+        $skipped = 0;
+
+        foreach ($holidays as $holiday) {
+            $name = (string) $holiday['name'];
+            $date = (string) $holiday['date'];
+            $type = 'libur_nasional';
+            $limit = 1;
+
+            foreach ($officialDays as $keyword => $days) {
+                if (stripos($name, $keyword) !== false) {
+                    $limit = $days;
+                    break;
+                }
+            }
+
+            $dates = $groups->get($name, []);
+            if (count($dates) > $limit) {
+                $position = array_search($date, $dates, true);
+                if ($position !== false && $position >= $limit) {
+                    $type = 'cuti_bersama';
+                }
+            }
+
+            $description = ($type === 'cuti_bersama' ? 'Cuti Bersama: ' : 'Libur Nasional: ').$name;
+
+            foreach ($employeeIds as $employeeId) {
+                if (isset($existing[$employeeId.'|'.$date])) {
+                    $skipped++;
+                    continue;
+                }
+
+                $rows[] = [
+                    'employee_id' => $employeeId,
+                    'date' => $date,
+                    'is_working' => false,
+                    'type' => $type,
+                    'description' => $description,
+                    'users_id' => Auth::id(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ];
+            }
+        }
+
+        foreach (array_chunk($rows, 500) as $chunk) {
+            AttendanceSpecialSchedule::query()->upsert($chunk, ['employee_id', 'date'], ['is_working', 'type', 'description', 'users_id', 'updated_at']);
+        }
+
+        $this->forgetStatsCache();
+        $this->closeHolidayImport();
+        $this->resetPage();
+        session()->flash('success', 'Import libur nasional selesai: '.count($rows).' jadwal dibuat, '.$skipped.' data dilewati.');
+    }
+
+    public function machineCommand(int $id, string $command): void
+    {
+        $this->authorizeModule('update');
+        $this->abortIfReadOnly();
+
+        $machine = AttendanceMachine::query()->find($id);
+        abort_unless($machine, 404);
+
+        $payload = $this->machineCommandPayload($command);
+
+        if ($payload === null) {
+            abort(404);
+        }
+
+        AttendanceMachineCommand::create([
+            'attendance_machine_id' => $machine->id,
+            'command' => $payload,
+            'status' => 'pending',
+        ]);
+
+        $this->forgetStatsCache();
+        session()->flash('success', 'Perintah "'.$this->machineCommandLabel($command).'" dikirim ke '.$machine->name.'.');
+    }
+
+    public function syncAllMachines(): void
+    {
+        $this->authorizeModule('update');
+        $this->abortIfReadOnly();
+
+        $machines = AttendanceMachine::query()
+            ->where('last_heard_at', '>=', now()->subMinutes(5))
+            ->get(['id', 'name']);
+
+        foreach ($machines as $machine) {
+            AttendanceMachineCommand::create([
+                'attendance_machine_id' => $machine->id,
+                'command' => 'DATA QUERY ATTLOG',
+                'status' => 'pending',
+            ]);
+        }
+
+        $this->forgetStatsCache();
+        session()->flash('success', 'Perintah tarik data dijadwalkan untuk '.$machines->count().' mesin online.');
+    }
+
+    public function fixAllMachineClocks(): void
+    {
+        $this->authorizeModule('update');
+        $this->abortIfReadOnly();
+
+        $machines = AttendanceMachine::query()
+            ->whereNotNull('time_drift_seconds')
+            ->whereRaw('ABS(time_drift_seconds) > 20')
+            ->get(['id', 'name']);
+
+        foreach ($machines as $machine) {
+            AttendanceMachineCommand::create([
+                'attendance_machine_id' => $machine->id,
+                'command' => 'REBOOT',
+                'status' => 'pending',
+            ]);
+        }
+
+        $this->forgetStatsCache();
+        session()->flash('success', 'Perintah restart dijadwalkan untuk '.$machines->count().' mesin dengan jam tidak sinkron.');
+    }
+
+    public function bulkMachineCommand(string $command): void
+    {
+        $this->authorizeModule('update');
+        $this->abortIfReadOnly();
+
+        $payload = $this->machineCommandPayload($command);
+
+        if ($payload === null || $this->selected === []) {
+            return;
+        }
+
+        $count = 0;
+
+        foreach (AttendanceMachine::query()->whereIn('id', $this->selected)->pluck('id') as $machineId) {
+            AttendanceMachineCommand::create([
+                'attendance_machine_id' => $machineId,
+                'command' => $payload,
+                'status' => 'pending',
+            ]);
+            $count++;
+        }
+
+        $this->selected = [];
+        $this->forgetStatsCache();
+        session()->flash('success', 'Perintah "'.$this->machineCommandLabel($command).'" dikirim ke '.$count.' mesin.');
+    }
+
+    public function openMachineCommunications(int $id): void
+    {
+        $this->authorizeModule('view_any');
+
+        $machine = AttendanceMachine::query()->find($id);
+        abort_unless($machine, 404);
+
+        $this->machineCommunicationId = $machine->id;
+        $this->machineCommands = $machine->commands()
+            ->latest()
+            ->limit(20)
+            ->get()
+            ->map(fn ($command) => [
+                'time' => $command->created_at?->format('d/m/Y H:i:s') ?? '—',
+                'command' => (string) $command->command,
+                'status' => (string) $command->status,
+            ])
+            ->all();
+        $this->machineCommunications = $machine->communications()
+            ->latest()
+            ->limit(50)
+            ->get()
+            ->map(fn ($log) => [
+                'time' => $log->created_at?->format('d/m/Y H:i:s') ?? '—',
+                'direction' => trim((string) (($log->method ?? '').' '.($log->endpoint ?? ''))) ?: '—',
+                'message' => \Illuminate\Support\Str::limit((string) ($log->error_message ?: $log->response_body ?: $log->request_body ?: $log->request_params ?: ''), 300),
+            ])
+            ->all();
+    }
+
+    public function closeMachineCommunications(): void
+    {
+        $this->reset('machineCommunicationId', 'machineCommunications', 'machineCommands');
+    }
+
+    private function machineCommandPayload(string $command): ?string
+    {
+        return match ($command) {
+            'sync_logs' => 'DATA QUERY ATTLOG',
+            'sync_users' => 'DATA QUERY USERINFO',
+            'restart' => 'REBOOT',
+            'check_time' => 'DATA QUERY INFO',
+            'set_time' => 'SET OPTIONS DateTime='.now()->format('Y-m-d H:i:s'),
+            default => null,
+        };
+    }
+
+    private function machineCommandLabel(string $command): string
+    {
+        return match ($command) {
+            'sync_logs' => 'Tarik Data Absensi',
+            'sync_users' => 'Tarik Data User',
+            'restart' => 'Restart Mesin',
+            'check_time' => 'Cek Jam Mesin',
+            'set_time' => 'Paksa Set Waktu',
+            default => $command,
+        };
     }
 
     public function updatedFormEmployeeId(mixed $value): void
@@ -899,6 +1207,21 @@ class Index extends Component
             $fields[$field['label']] = $value;
         }
 
+        if ($this->module === 'mesin-absensi') {
+            $record->loadMissing(['officeLocation', 'latestCommand']);
+
+            $fields['Status Koneksi'] = $record->is_online ? 'Online' : 'Offline';
+            $fields['Terakhir Aktif'] = $record->last_heard_at?->translatedFormat('d M Y H:i:s') ?? '—';
+            $fields['Sinkronisasi Waktu'] = $record->time_drift_label;
+            $fields['Komunikasi Berhasil'] = number_format((int) $record->communication_success_count, 0, ',', '.');
+            $fields['Komunikasi Gagal'] = number_format((int) $record->communication_error_count, 0, ',', '.');
+            $fields['Error Terakhir'] = $record->last_error_at?->translatedFormat('d M Y H:i:s') ?? '—';
+            $fields['Pesan Error Terakhir'] = $record->last_error_message ?: '—';
+            $fields['Perintah Terakhir'] = $record->latestCommand
+                ? $record->latestCommand->command.' · '.$record->latestCommand->status.' · '.($record->latestCommand->created_at?->translatedFormat('d M Y H:i:s') ?? '—')
+                : 'Belum ada';
+        }
+
         $this->detailId = $id;
         $this->detailFields = $fields;
         $this->showDetail = true;
@@ -1060,6 +1383,40 @@ class Index extends Component
             now()->addMinutes(5),
             function () use ($meta): array {
                 $model = $meta['model'];
+
+                if ($this->module === 'mesin-absensi') {
+                    $online = $model::query()->where('last_heard_at', '>=', now()->subMinutes(5))->count();
+                    $drift = $model::query()->whereNotNull('time_drift_seconds')->whereRaw('ABS(time_drift_seconds) > 20')->count();
+
+                    return [
+                        ['label' => 'Total Mesin', 'value' => $model::query()->count(), 'hint' => 'Terdaftar di sistem', 'icon' => 'server'],
+                        ['label' => 'Online', 'value' => $online, 'hint' => 'Aktif ≤ 5 menit', 'icon' => 'check'],
+                        ['label' => 'Offline', 'value' => max(0, $model::query()->count() - $online), 'hint' => 'Tidak mengirim heartbeat', 'icon' => 'x'],
+                        ['label' => 'Jam Tidak Sinkron', 'value' => $drift, 'hint' => 'Selisih > 20 detik', 'icon' => 'clock'],
+                    ];
+                }
+
+                if ($this->module === 'jadwal-khusus') {
+                    $month = $model::query()->whereMonth('date', now()->month)->whereYear('date', now()->year);
+
+                    return [
+                        ['label' => 'Jadwal Bulan Ini', 'value' => (clone $month)->count(), 'hint' => 'Semua jadwal khusus', 'icon' => 'calendar'],
+                        ['label' => 'Libur Nasional', 'value' => (clone $month)->where('type', 'libur_nasional')->count(), 'hint' => 'Bulan ini', 'icon' => 'calendar'],
+                        ['label' => 'Cuti Bersama', 'value' => (clone $month)->where('type', 'cuti_bersama')->count(), 'hint' => 'Bulan ini', 'icon' => 'calendar'],
+                        ['label' => 'Wajib Masuk', 'value' => (clone $month)->where('is_working', true)->count(), 'hint' => 'Pengecualian kerja', 'icon' => 'check'],
+                    ];
+                }
+
+                if ($this->module === 'laporan-harian') {
+                    $today = $model::query()->whereDate('daily_report_date', today());
+
+                    return [
+                        ['label' => 'Laporan Hari Ini', 'value' => (clone $today)->count(), 'hint' => 'Total laporan masuk', 'icon' => 'document'],
+                        ['label' => 'Selesai', 'value' => (clone $today)->where('work_status', 'completed')->count(), 'hint' => 'Pekerjaan tuntas', 'icon' => 'check'],
+                        ['label' => 'Berjalan', 'value' => (clone $today)->where('work_status', 'in_progress')->count(), 'hint' => 'Sedang dikerjakan', 'icon' => 'clock'],
+                        ['label' => 'Tertunda', 'value' => (clone $today)->where('work_status', 'pending')->count(), 'hint' => 'Belum dikerjakan', 'icon' => 'x'],
+                    ];
+                }
 
                 if ($this->module === 'kontrak') {
                     return [
@@ -1231,6 +1588,9 @@ class Index extends Component
             'hasAppliedTab' => $hasAppliedTab,
             'applyConfig' => $this->applyConfig(),
             'supportsTrashed' => $this->supportsTrashed(),
+            'holidayEmployees' => $this->module === 'jadwal-khusus'
+                ? Employee::query()->orderBy('name')->pluck('name', 'id')
+                : collect(),
         ]);
     }
 
@@ -1318,9 +1678,17 @@ class Index extends Component
         foreach ($meta['filters'] ?? [] as $field => $filter) {
             $value = $this->filterValues[$field] ?? '';
 
-            if ($value !== '') {
-                $query->where($field, $value);
+            if ($value === '') {
+                continue;
             }
+
+            if (is_callable($filter['query'] ?? null)) {
+                $query = ($filter['query'])($query, $value);
+
+                continue;
+            }
+
+            $query->where($field, $value);
         }
 
         if (! empty($meta['filter_date'])) {

@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Employee;
 use App\Models\EmployeeAgreement;
 use App\Models\EmployeeAppointment;
+use App\Models\EmployeeAssignmentLetter;
+use App\Models\EmployeeBusinessTravelLetter;
 use App\Models\EmployeeCareerMovement;
 use App\Models\EmployeeMutation;
 use App\Models\EmployeePeriodicSalaryIncrease;
@@ -121,6 +123,70 @@ class ReportController extends Controller
             'career_movement' => 'Laporan Promosi & Demosi Pegawai',
             default => 'Laporan Operasional Pegawai',
         };
+    }
+
+    public function assignmentLetters(Request $request)
+    {
+        $this->authorizeLetterReport('employee_assignment_letter');
+
+        return $this->letterReport(
+            $request,
+            EmployeeAssignmentLetter::query()->with('assigningEmployee'),
+            'Surat Tugas',
+            'assigning_employee_id',
+            'Report_Surat_Tugas_',
+        );
+    }
+
+    public function businessTravelLetters(Request $request)
+    {
+        $this->authorizeLetterReport('employee_business_travel_letter');
+
+        return $this->letterReport(
+            $request,
+            EmployeeBusinessTravelLetter::query()->with('employee'),
+            'Surat Perjalanan Dinas (SPPD)',
+            'employee_id',
+            'Report_SPPD_',
+        );
+    }
+
+    private function letterReport(Request $request, $query, string $title, string $employeeColumn, string $filenamePrefix)
+    {
+        $query
+            ->when($request->filled('date_from'), fn ($query) => $query->whereDate('start_date', '>=', $request->date_from))
+            ->when($request->filled('date_until'), fn ($query) => $query->whereDate('end_date', '<=', $request->date_until))
+            ->when($request->filled('employee_id'), fn ($query) => $query->where($employeeColumn, $request->employee_id));
+
+        $records = $query->orderBy('start_date', 'desc')->get();
+        $employeeName = $request->filled('employee_id') ? Employee::find($request->employee_id)?->name : null;
+
+        $pdf = Pdf::loadView('pdf.report-summary', [
+            'title' => $title,
+            'data' => $records,
+            'startDate' => $request->date_from,
+            'endDate' => $request->date_until,
+            'employeeName' => $employeeName,
+        ]);
+
+        return response()->streamDownload(function () use ($pdf): void {
+            print ($pdf->output());
+        }, $filenamePrefix.now()->format('YmdHis').'.pdf');
+    }
+
+    private function authorizeLetterReport(string $resource): void
+    {
+        $user = auth()->user();
+
+        abort_unless(
+            $user && ($user->hasRole('superadmin') || $user->hasAnyPermission([
+                "view_any_{$resource}",
+                "view_{$resource}",
+                'view_any_employee',
+                'view_employee',
+            ])),
+            404,
+        );
     }
 
     public function careerSchedule(Request $request)

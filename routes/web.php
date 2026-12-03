@@ -572,7 +572,12 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('/daily-reports-report', function (Request $request) {
         $user = auth()->user();
-        abort_unless($user->hasRole('superadmin') || $user->hasAnyPermission(['view_any_employee', 'view_employee']), 404);
+        abort_unless($user->hasRole('superadmin') || $user->hasAnyPermission([
+            'view_any_employee_daily_report',
+            'view_employee_daily_report',
+            'view_any_employee',
+            'view_employee',
+        ]), 404);
 
         $query = EmployeeDailyReport::query()->with('employee');
 
@@ -603,6 +608,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/promotion-schedule-report', [ReportController::class, 'promotionSchedule'])->name('report.promotion-schedule');
     Route::get('/contract-schedule-report', [ReportController::class, 'contractSchedule'])->name('report.contract-schedule');
     Route::get('/employee-agreement-report', [ReportController::class, 'employeeAgreementReport'])->name('report.employee-agreement');
+    Route::get('/assignment-letters-report', [ReportController::class, 'assignmentLetters'])->name('report.assignment-letters');
+    Route::get('/business-travel-letters-report', [ReportController::class, 'businessTravelLetters'])->name('report.business-travel-letters');
 
     Route::get('/attendance-logs-report-pdf', function (Request $request) {
         $user = auth()->user();

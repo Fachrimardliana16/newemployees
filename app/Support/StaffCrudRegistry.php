@@ -531,11 +531,20 @@ class StaffCrudRegistry
                 'order_direction' => 'desc',
                 'search' => ['work_description', 'employee.name'],
                 'track_user' => true,
+                'filters' => [
+                    'employee_id' => ['label' => 'Pegawai', 'options' => fn () => Employee::query()->orderBy('name')->pluck('name', 'id')->all()],
+                    'work_status' => ['label' => 'Status Kerja', 'options' => PersonalDataRegistry::workStatuses()],
+                ],
+                'filter_date' => 'daily_report_date',
+                'reports' => [['label' => 'Cetak Laporan', 'route' => 'daily-reports.report']],
                 'columns' => [
                     ['field' => 'employee.name', 'label' => 'Pegawai', 'primary' => true],
                     ['field' => 'daily_report_date', 'label' => 'Tanggal', 'type' => 'date'],
                     ['field' => 'work_status', 'label' => 'Status', 'type' => 'map', 'map' => PersonalDataRegistry::workStatuses()],
                     ['field' => 'work_description', 'label' => 'Laporan', 'muted' => true],
+                    ['field' => 'image', 'label' => 'Gambar', 'type' => 'image'],
+                    ['field' => 'user.name', 'label' => 'Dibuat Oleh'],
+                    ['field' => 'created_at', 'label' => 'Dibuat', 'type' => 'datetime'],
                 ],
                 'fields' => [
                     self::employee('employee_id'),
@@ -543,6 +552,7 @@ class StaffCrudRegistry
                     self::selectStatic('work_status', 'Status Kerja', PersonalDataRegistry::workStatuses(), default: 'completed'),
                     self::textarea('work_description', 'Isi Laporan'),
                     self::textarea('desc', 'Catatan'),
+                    self::file('image', 'Gambar Bukti', false, 'jpg,jpeg,png', 'daily-reports'),
                 ],
             ],
 
@@ -600,26 +610,47 @@ class StaffCrudRegistry
             'mesin-absensi' => [
                 'label' => 'Mesin Absensi',
                 'title' => 'Mesin Absensi',
-                'description' => 'Daftar mesin fingerprint/ADMS beserta lokasinya.',
+                'description' => 'Daftar mesin fingerprint/ADMS beserta status koneksi dan perintahnya.',
                 'model' => AttendanceMachine::class,
                 'order' => 'name',
-                'search' => ['serial_number', 'name'],
+                'search' => ['serial_number', 'name', 'device_model'],
+                'filters' => [
+                    'master_office_location_id' => ['label' => 'Lokasi Kantor', 'options' => fn () => MasterOfficeLocation::query()->orderBy('name')->pluck('name', 'id')->all()],
+                    'online' => [
+                        'label' => 'Status Mesin',
+                        'options' => ['1' => 'Online saja'],
+                        'query' => fn ($query, $value) => $value === '1' ? $query->where('last_heard_at', '>=', now()->subMinutes(5)) : $query,
+                    ],
+                    'time_drift' => [
+                        'label' => 'Sinkronisasi Waktu',
+                        'options' => ['1' => 'Jam tidak sinkron (>20 detik)'],
+                        'query' => fn ($query, $value) => $value === '1'
+                            ? $query->whereNotNull('time_drift_seconds')->whereRaw('ABS(time_drift_seconds) > 20')
+                            : $query,
+                    ],
+                ],
                 'columns' => [
-                    ['field' => 'serial_number', 'label' => 'Serial Number', 'primary' => true],
-                    ['field' => 'name', 'label' => 'Nama Mesin'],
+                    ['field' => 'name', 'label' => 'Nama Mesin', 'primary' => true],
+                    ['field' => 'serial_number', 'label' => 'SN'],
+                    ['field' => 'device_model', 'label' => 'Tipe'],
                     ['field' => 'officeLocation.name', 'label' => 'Lokasi'],
-                    ['field' => 'status', 'label' => 'Status'],
-                    ['field' => 'last_heard_at', 'label' => 'Terakhir Aktif', 'type' => 'date'],
+                    ['field' => 'is_online', 'label' => 'Online', 'type' => 'boolean'],
+                    ['field' => 'time_drift_label', 'label' => 'Sinkron Waktu'],
+                    ['field' => 'latestCommand.status', 'label' => 'Perintah Terakhir', 'type' => 'map', 'map' => [
+                        'pending' => 'Menunggu',
+                        'sent' => 'Terkirim',
+                        'completed' => 'Berhasil',
+                        'failed' => 'Gagal',
+                    ]],
+                    ['field' => 'last_heard_at', 'label' => 'Terakhir Aktif', 'type' => 'datetime'],
+                    ['field' => 'auto_sync_time', 'label' => 'Auto Sync Jam', 'type' => 'boolean'],
                 ],
                 'fields' => [
                     self::text('serial_number', 'Serial Number (SN)', true),
                     self::text('name', 'Nama Mesin', true),
                     self::selectModel('master_office_location_id', 'Lokasi Kantor', MasterOfficeLocation::class),
-                    self::text('ip_address', 'Alamat IP'),
-                    self::text('device_model', 'Model Perangkat'),
                     self::toggle('auto_sync_time', 'Auto Sinkron Jam', false),
                     self::integer('timezone_offset', 'Offset Timezone (jam)', false, 7),
-                    self::text('status', 'Status'),
                 ],
             ],
 
@@ -633,6 +664,16 @@ class StaffCrudRegistry
                 'order_direction' => 'desc',
                 'search' => ['description', 'employee.name'],
                 'track_user' => true,
+                'filters' => [
+                    'employee_id' => ['label' => 'Pegawai', 'options' => fn () => Employee::query()->orderBy('name')->pluck('name', 'id')->all()],
+                    'type' => ['label' => 'Tipe', 'options' => [
+                        'libur_nasional' => 'Libur Nasional',
+                        'cuti_bersama' => 'Cuti Bersama',
+                        'lainnya' => 'Lainnya',
+                    ]],
+                    'is_working' => ['label' => 'Wajib Masuk', 'options' => ['1' => 'Wajib masuk', '0' => 'Libur']],
+                ],
+                'filter_date' => 'date',
                 'columns' => [
                     ['field' => 'employee.name', 'label' => 'Pegawai', 'primary' => true],
                     ['field' => 'date', 'label' => 'Tanggal', 'type' => 'date'],

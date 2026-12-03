@@ -3,19 +3,34 @@
         <div>
             <h1 class="text-2xl font-bold tracking-tight text-slate-900">Izin & Cuti</h1>
             <p class="mt-1 text-sm text-slate-500">
-                {{ $canManage ? 'Kelola pengajuan izin dan cuti pegawai.' : 'Riwayat pengajuan izin dan cuti Anda.' }}
+                {{ $canManage ? 'Kelola pengajuan izin dan cuti pegawai beserta persetujuannya.' : 'Riwayat pengajuan izin dan cuti Anda.' }}
             </p>
         </div>
-        @if ($employee)
+        @if ($employee || $canManage)
             <a href="{{ \App\Support\PanelContext::route('permissions.create') }}" class="panel-btn-primary">+ Ajukan Izin</a>
         @endif
     </div>
 
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        @foreach ($stats as $stat)
+            <div class="panel-card p-4 sm:p-5">
+                <div class="flex items-center justify-between gap-3">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">{{ $stat['label'] }}</p>
+                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                        <x-panel.icon :name="$stat['icon']" class="h-4 w-4" />
+                    </span>
+                </div>
+                <p class="mt-2 text-2xl font-bold tracking-tight text-slate-900">{{ $stat['value'] }}</p>
+                <p class="mt-1 text-xs text-slate-500">{{ $stat['hint'] }}</p>
+            </div>
+        @endforeach
+    </div>
+
     <x-panel.filter
-        :active="(filled($status) ? 1 : 0) + ($canManage && filled($search) ? 1 : 0)"
+        :active="(filled($status) ? 1 : 0) + (filled($permissionId) ? 1 : 0) + ($canManage && filled($search) ? 1 : 0) + (filled($dateFrom) ? 1 : 0) + (filled($dateTo) ? 1 : 0) + (filled($trashed) ? 1 : 0)"
         :summary="'Menampilkan '.$permissions->count().' dari '.$permissions->total().' pengajuan'"
     >
-        <div class="grid gap-3 sm:grid-cols-2">
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div>
                 <label class="panel-label">Status</label>
                 <x-panel.search-select
@@ -29,14 +44,71 @@
                     live
                 />
             </div>
+            <div>
+                <label class="panel-label">Jenis Izin/Cuti</label>
+                <x-panel.search-select
+                    model="permissionId"
+                    :options="$permissionTypes->all()"
+                    :selected="$permissionId"
+                    placeholder="Semua jenis"
+                    empty-label="Semua jenis"
+                    search-placeholder="Cari jenis…"
+                    allow-empty
+                    live
+                />
+            </div>
             @if ($canManage)
-                <div>
+                <div class="xl:col-span-2">
                     <label class="panel-label" for="perm-search">Cari pegawai</label>
                     <input id="perm-search" type="search" wire:model.live.debounce.400ms="search" class="panel-input" placeholder="Nama atau NIPPAM">
                 </div>
             @endif
+            <div>
+                <label class="panel-label">Dari tanggal</label>
+                <input type="date" wire:model.live="dateFrom" class="panel-input">
+            </div>
+            <div>
+                <label class="panel-label">Sampai tanggal</label>
+                <input type="date" wire:model.live="dateTo" class="panel-input">
+            </div>
+            <div>
+                <label class="panel-label">Data terhapus</label>
+                <select wire:model.live="trashed" class="panel-input">
+                    <option value="">Tidak termasuk</option>
+                    <option value="with">Termasuk terhapus</option>
+                    <option value="only">Hanya terhapus</option>
+                </select>
+            </div>
+            <div>
+                <label class="panel-label">Baris</label>
+                <select wire:model.live="perPage" class="panel-input">
+                    @foreach ([15, 25, 50, 100] as $option)
+                        <option value="{{ $option }}">{{ $option }}</option>
+                    @endforeach
+                </select>
+            </div>
+        </div>
+        <div class="mt-3">
+            <button type="button" wire:click="resetFilters" class="text-sm font-semibold text-brand-700 hover:text-brand-800">Reset filter</button>
         </div>
     </x-panel.filter>
+
+    @if (count($selected) > 0)
+        <div class="flex flex-wrap items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm">
+            <span class="font-semibold text-brand-800">{{ count($selected) }} pengajuan dipilih</span>
+            @if ($canDelete)
+                @if ($trashed !== 'only')
+                    <button type="button" wire:click="bulkDelete" wire:confirm="Hapus pengajuan terpilih?" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white">Hapus terpilih</button>
+                @endif
+                @if ($trashed !== '')
+                    <button type="button" wire:click="bulkRestore" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white">Pulihkan terpilih</button>
+                @endif
+                @if ($trashed === 'only' || $trashed === 'with')
+                    <button type="button" wire:click="bulkForceDelete" wire:confirm="Hapus permanen pengajuan terpilih?" class="rounded-lg bg-slate-700 px-3 py-1.5 text-xs font-semibold text-white">Hapus permanen</button>
+                @endif
+            @endif
+        </div>
+    @endif
 
     <div class="space-y-3">
         @forelse ($permissions as $permission)
@@ -44,21 +116,28 @@
                 $days = $permission->start_permission_date && $permission->end_permission_date
                     ? (int) $permission->start_permission_date->diffInDays($permission->end_permission_date) + 1
                     : null;
+                $isTrashed = method_exists($permission, 'trashed') && $permission->trashed();
             @endphp
             <div class="panel-card p-4 sm:p-5">
                 <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
-                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                        <x-panel.icon name="calendar" class="h-5 w-5" />
+                    <div class="flex items-center gap-3">
+                        <input type="checkbox" wire:model.live="selected" value="{{ $permission->id }}" class="h-4 w-4 rounded border-slate-300 text-brand-700 focus:ring-brand-500">
+                        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                            <x-panel.icon name="calendar" class="h-5 w-5" />
+                        </div>
                     </div>
 
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
                             <h2 class="text-sm font-bold text-slate-900">{{ $permission->permission?->name ?? 'Izin' }}</h2>
                             <x-panel.status-badge :status="$permission->approval_status" />
+                            @if ($isTrashed)
+                                <span class="panel-badge bg-slate-100 text-slate-500 ring-1 ring-slate-200">Terhapus</span>
+                            @endif
                         </div>
 
                         @if ($canManage)
-                            <p class="mt-1 text-sm font-medium text-slate-700">{{ $permission->employee?->name ?? '—' }}</p>
+                            <p class="mt-1 text-sm font-medium text-slate-700">{{ $permission->employee?->name ?? '—' }} @if ($permission->employee?->nippam)<span class="text-xs text-slate-400">· {{ $permission->employee->nippam }}</span>@endif</p>
                         @endif
 
                         <p class="mt-1 text-sm text-slate-500">
@@ -76,6 +155,18 @@
                                 <a href="{{ \App\Support\PanelFiles::url($permission->signed_form_path) }}" target="_blank" class="text-emerald-700 hover:text-emerald-800">Form TTD</a>
                             @endif
                             <button type="button" wire:click="downloadForm({{ $permission->id }})" class="text-slate-600 hover:text-slate-900">Unduh form cuti</button>
+                            <button type="button" wire:click="openDetail({{ $permission->id }})" class="text-slate-600 hover:text-slate-900">Detail</button>
+                            @if ($canUpdate && ! $isTrashed)
+                                <button type="button" wire:click="openEdit({{ $permission->id }})" class="text-slate-600 hover:text-slate-900">Ubah</button>
+                            @endif
+                            @if ($canDelete)
+                                @if ($isTrashed)
+                                    <button type="button" wire:click="restoreRecord({{ $permission->id }})" class="text-emerald-700 hover:text-emerald-800">Pulihkan</button>
+                                    <button type="button" wire:click="forceDeleteRecord({{ $permission->id }})" wire:confirm="Hapus permanen pengajuan ini?" class="text-rose-700 hover:text-rose-800">Hapus permanen</button>
+                                @else
+                                    <button type="button" wire:click="deleteRecord({{ $permission->id }})" wire:confirm="Hapus pengajuan ini?" class="text-rose-700 hover:text-rose-800">Hapus</button>
+                                @endif
+                            @endif
                         </div>
 
                         @if ($permission->approval_notes)
@@ -86,7 +177,7 @@
                         @endif
                     </div>
 
-                    @if ($canApprove && $permission->approval_status === 'pending')
+                    @if ($canApprove && $permission->approval_status === 'pending' && ! $isTrashed)
                         <div class="flex shrink-0 flex-wrap gap-2">
                             <button type="button" wire:click="openAction({{ $permission->id }}, 'approved')" class="panel-btn-secondary px-3 py-2 text-xs text-emerald-700 hover:bg-emerald-50">
                                 <x-panel.icon name="check" class="h-4 w-4" /> Setujui
@@ -95,7 +186,7 @@
                                 <x-panel.icon name="x" class="h-4 w-4" /> Tolak
                             </button>
                         </div>
-                    @elseif ($employee && (int) $permission->employee_id === (int) $employee->id && $permission->approval_status === 'pending')
+                    @elseif ($employee && (int) $permission->employee_id === (int) $employee->id && $permission->approval_status === 'pending' && ! $isTrashed)
                         <button type="button" wire:click="cancelRequest({{ $permission->id }})" wire:confirm="Batalkan pengajuan ini?" class="panel-btn-secondary px-3 py-2 text-xs text-rose-700 hover:bg-rose-50">Batalkan</button>
                     @endif
                 </div>
@@ -135,6 +226,105 @@
                         {{ $action === 'approved' ? 'Setujui' : 'Tolak' }}
                     </button>
                 </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($showDetail && $detail)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+            <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">Detail Izin & Cuti</h3>
+                        <p class="mt-1 text-sm text-slate-500">{{ $detail->employee?->name ?? '—' }} · {{ $detail->permission?->name ?? 'Izin' }}</p>
+                    </div>
+                    <button type="button" wire:click="closeDetail" class="text-slate-400 hover:text-slate-700">✕</button>
+                </div>
+
+                <dl class="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Status</dt><dd class="mt-1"><x-panel.status-badge :status="$detail->approval_status" /></dd></div>
+                    <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Tanggal</dt><dd class="mt-1 text-sm text-slate-900">{{ $detail->start_permission_date?->translatedFormat('d F Y') }} – {{ $detail->end_permission_date?->translatedFormat('d F Y') }}</dd></div>
+                    <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Lama</dt><dd class="mt-1 text-sm text-slate-900">{{ $detail->start_permission_date && $detail->end_permission_date ? ((int) $detail->start_permission_date->diffInDays($detail->end_permission_date) + 1).' hari' : '—' }}</dd></div>
+                    <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Sisa Cuti</dt><dd class="mt-1 text-sm text-slate-900">{{ $detail->employee?->remaining_leave_balance !== null ? $detail->employee->remaining_leave_balance.' hari' : '—' }}</dd></div>
+                    <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Diproses Oleh</dt><dd class="mt-1 text-sm text-slate-900">{{ $detail->approver?->name ?? 'Belum ada' }}</dd></div>
+                    <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Tanggal Keputusan</dt><dd class="mt-1 text-sm text-slate-900">{{ $detail->approved_at?->translatedFormat('d M Y H:i') ?? '—' }}</dd></div>
+                    <div class="sm:col-span-2"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Alasan / Deskripsi</dt><dd class="mt-1 whitespace-pre-line text-sm text-slate-700">{{ $detail->permission_desc }}</dd></div>
+                    <div class="sm:col-span-2"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Catatan Persetujuan</dt><dd class="mt-1 whitespace-pre-line text-sm text-slate-700">{{ $detail->approval_notes ?: '—' }}</dd></div>
+                </dl>
+
+                <div class="mt-4 flex flex-wrap gap-3 text-sm font-semibold">
+                    @if ($detail->scan_doc)
+                        <a href="{{ \App\Support\PanelFiles::url($detail->scan_doc) }}" target="_blank" class="text-brand-700 hover:text-brand-800">Dokumen pendukung</a>
+                    @endif
+                    @if ($detail->signed_form_path)
+                        <a href="{{ \App\Support\PanelFiles::url($detail->signed_form_path) }}" target="_blank" class="text-emerald-700 hover:text-emerald-800">Form TTD</a>
+                    @endif
+                    <button type="button" wire:click="downloadForm({{ $detail->id }})" class="text-slate-600 hover:text-slate-900">Unduh form cuti</button>
+                </div>
+
+                <div class="mt-6 flex justify-end">
+                    <button type="button" wire:click="closeDetail" class="panel-btn-secondary">Tutup</button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($showEdit)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+            <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+                <h3 class="text-lg font-bold text-slate-900">Ubah Pengajuan Izin/Cuti</h3>
+                <form wire:submit="saveEdit" class="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div class="sm:col-span-2">
+                        <label class="panel-label">Pegawai</label>
+                        <select wire:model="editForm.employee_id" class="panel-input">
+                            @foreach ($employees as $id => $name)
+                                <option value="{{ $id }}">{{ $name }}</option>
+                            @endforeach
+                        </select>
+                        @error('editForm.employee_id') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="panel-label">Jenis Izin/Cuti</label>
+                        <select wire:model="editForm.permission_id" class="panel-input">
+                            @foreach ($permissionTypes as $id => $name)
+                                <option value="{{ $id }}">{{ $name }}</option>
+                            @endforeach
+                        </select>
+                        @error('editForm.permission_id') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="panel-label">Status</label>
+                        <select wire:model="editForm.approval_status" class="panel-input">
+                            <option value="pending">Menunggu</option>
+                            <option value="approved">Disetujui</option>
+                            <option value="rejected">Ditolak</option>
+                            <option value="cancelled">Dibatalkan</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="panel-label">Tanggal Mulai</label>
+                        <input type="date" wire:model="editForm.start_permission_date" class="panel-input">
+                        @error('editForm.start_permission_date') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="panel-label">Tanggal Selesai</label>
+                        <input type="date" wire:model="editForm.end_permission_date" class="panel-input">
+                        @error('editForm.end_permission_date') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="panel-label">Alasan / Deskripsi</label>
+                        <textarea wire:model="editForm.permission_desc" rows="3" class="panel-input"></textarea>
+                        @error('editForm.permission_desc') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="panel-label">Catatan Persetujuan</label>
+                        <textarea wire:model="editForm.approval_notes" rows="2" class="panel-input"></textarea>
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2 sm:col-span-2">
+                        <button type="button" wire:click="closeEdit" class="panel-btn-secondary">Batal</button>
+                        <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled">Simpan Perubahan</button>
+                    </div>
+                </form>
             </div>
         </div>
     @endif

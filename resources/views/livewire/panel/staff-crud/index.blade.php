@@ -11,6 +11,13 @@
             @foreach ($meta['reports'] ?? [] as $report)
                 <a href="{{ route($report['route'], $report['params'] ?? []) }}" target="_blank" class="panel-btn-secondary">{{ $report['label'] }}</a>
             @endforeach
+            @if ($module === 'jadwal-khusus' && $canCreate)
+                <button type="button" wire:click="openHolidayImport" class="panel-btn-secondary">Import Libur Nasional</button>
+            @endif
+            @if ($module === 'mesin-absensi' && $canUpdate)
+                <button type="button" wire:click="syncAllMachines" wire:confirm="Kirim perintah tarik data ke semua mesin online?" class="panel-btn-secondary">Auto-Sync Semua Mesin</button>
+                <button type="button" wire:click="fixAllMachineClocks" wire:confirm="Kirim perintah restart ke semua mesin yang jamnya tidak sinkron?" class="panel-btn-secondary">Perbaiki Semua Jam</button>
+            @endif
         </div>
     </div>
 
@@ -134,6 +141,12 @@
             @if ($canDelete && $trashedFilter !== 'only')
                 <button type="button" wire:click="bulkDelete" wire:confirm="Hapus data terpilih?" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white">Hapus terpilih</button>
             @endif
+            @if ($module === 'mesin-absensi' && $canUpdate)
+                <button type="button" wire:click="bulkMachineCommand('sync_logs')" class="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white">Tarik data</button>
+                <button type="button" wire:click="bulkMachineCommand('sync_users')" class="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white">Tarik user</button>
+                <button type="button" wire:click="bulkMachineCommand('check_time')" class="rounded-lg bg-slate-600 px-3 py-1.5 text-xs font-semibold text-white">Cek jam</button>
+                <button type="button" wire:click="bulkMachineCommand('restart')" wire:confirm="Restart semua mesin terpilih?" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white">Restart</button>
+            @endif
             @if ($supportsTrashed && $canDelete)
                 @if ($trashedFilter !== '')
                     <button type="button" wire:click="bulkRestoreRecords" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white">Pulihkan terpilih</button>
@@ -180,8 +193,18 @@
                                         </span>
                                     @elseif (($column['type'] ?? 'text') === 'money')
                                         <span class="font-semibold text-slate-900">{{ $value !== null && $value !== '' ? 'Rp '.number_format((float) $value, 0, ',', '.') : '—' }}</span>
+                                    @elseif (($column['type'] ?? 'text') === 'image')
+                                        @if ($value)
+                                            <a href="{{ \App\Support\PanelFiles::url($value) }}" target="_blank" class="inline-block">
+                                                <img src="{{ \App\Support\PanelFiles::url($value) }}" alt="" class="h-10 w-10 rounded-lg object-cover ring-1 ring-slate-200">
+                                            </a>
+                                        @else
+                                            <span class="text-slate-400">—</span>
+                                        @endif
+                                    @elseif (($column['type'] ?? 'text') === 'datetime')
+                                        <span class="text-slate-600">{{ $value ? \Illuminate\Support\Carbon::parse($value)->translatedFormat('d M Y H:i') : '—' }}</span>
                                     @elseif (($column['type'] ?? 'text') === 'map')
-                                        <span class="panel-badge bg-slate-100 text-slate-600 ring-1 ring-slate-200">{{ $column['map'][$value] ?? ($value ?: '—') }}</span>
+                                        <span class="panel-badge bg-slate-100 text-slate-600 ring-1 ring-slate-200">{{ $column['map'][$value ?? ''] ?? ($value ?: '—') }}</span>
                                     @else
                                         <span class="{{ ! empty($column['primary']) ? 'font-semibold text-slate-900' : 'text-slate-600' }}">
                                             {{ $value !== null && $value !== '' ? $value : '—' }}
@@ -200,6 +223,16 @@
                                             <a href="{{ route('job-applications.print-interview-result', $row->job_application_id) }}" target="_blank" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Cetak</a>
                                         @endif
                                     @else
+                                        @if ($module === 'mesin-absensi' && ! $isTrashed)
+                                            @if ($canUpdate)
+                                                <button type="button" wire:click="machineCommand({{ $recordId }}, 'sync_logs')" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-50">Tarik Data</button>
+                                                <button type="button" wire:click="machineCommand({{ $recordId }}, 'sync_users')" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-50">Tarik User</button>
+                                                <button type="button" wire:click="machineCommand({{ $recordId }}, 'restart')" wire:confirm="Restart mesin ini?" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">Restart</button>
+                                                <button type="button" wire:click="machineCommand({{ $recordId }}, 'set_time')" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">Set Waktu</button>
+                                                <button type="button" wire:click="machineCommand({{ $recordId }}, 'check_time')" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Cek Jam</button>
+                                            @endif
+                                            <button type="button" wire:click="openMachineCommunications({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Log Komunikasi</button>
+                                        @endif
                                         <button type="button" wire:click="openDetail({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Lihat</button>
                                     @endif
 
@@ -277,6 +310,7 @@
                                         :empty-label="'Pilih '.$field['label']"
                                         :search-placeholder="'Cari '.$field['label'].'…'"
                                         allow-empty
+                                        live
                                     />
                                 @elseif ($field['type'] === 'date')
                                     <input type="date" wire:model="form.{{ $field['name'] }}" class="panel-input">
@@ -468,6 +502,83 @@
                 </dl>
                 <div class="mt-6 flex justify-end">
                     <button type="button" wire:click="closeDetail" class="panel-btn-secondary">Tutup</button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($showHolidayImport)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+            <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+                <h3 class="text-lg font-bold text-slate-900">Import Libur Nasional</h3>
+                <p class="mt-1 text-sm text-slate-500">Ambil data libur nasional Indonesia dan terapkan ke jadwal khusus pegawai.</p>
+                <form wire:submit="saveHolidayImport" class="mt-4 space-y-4">
+                    <div>
+                        <label class="panel-label">Tahun</label>
+                        <select wire:model="holidayForm.year" class="panel-input">
+                            @for ($year = now()->year - 1; $year <= now()->year + 3; $year++)
+                                <option value="{{ $year }}">{{ $year }}</option>
+                            @endfor
+                        </select>
+                        @error('holidayForm.year') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="panel-label">Pegawai</label>
+                        <select wire:model="holidayForm.employees" multiple size="7" class="panel-input">
+                            @foreach ($holidayEmployees as $id => $name)
+                                <option value="{{ $id }}">{{ $name }}</option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 text-xs text-slate-400">Kosongkan untuk menerapkan ke semua pegawai.</p>
+                        @error('holidayForm.employees.*') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <label class="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                        <input type="checkbox" wire:model="holidayForm.skip_existing" class="h-4 w-4 rounded border-slate-300 text-brand-700 focus:ring-brand-500">
+                        Lewati jika jadwal pada tanggal tersebut sudah ada
+                    </label>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" wire:click="closeHolidayImport" class="panel-btn-secondary">Batal</button>
+                        <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled">Import</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    @if ($machineCommunicationId)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+            <div class="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+                <h3 class="text-lg font-bold text-slate-900">Log Komunikasi Mesin</h3>
+                @if (! empty($machineCommands))
+                    <div class="mt-4">
+                        <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-400">Perintah Terakhir</h4>
+                        <div class="mt-2 space-y-1">
+                            @foreach ($machineCommands as $command)
+                                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs">
+                                    <span class="font-mono text-slate-700">{{ $command['command'] }}</span>
+                                    <span class="font-semibold text-slate-500">{{ $command['status'] }} · {{ $command['time'] }}</span>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+                <div class="mt-4 space-y-2">
+                    @forelse ($machineCommunications as $communication)
+                        <div class="rounded-xl border border-slate-200 p-3 text-sm">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <span class="font-semibold text-slate-900">{{ $communication['direction'] }}</span>
+                                <span class="text-xs text-slate-400">{{ $communication['time'] }}</span>
+                            </div>
+                            @if ($communication['message'] !== '')
+                                <p class="mt-1 whitespace-pre-line break-words text-xs text-slate-500">{{ $communication['message'] }}</p>
+                            @endif
+                        </div>
+                    @empty
+                        <p class="py-8 text-center text-sm text-slate-400">Belum ada komunikasi tercatat.</p>
+                    @endforelse
+                </div>
+                <div class="mt-6 flex justify-end">
+                    <button type="button" wire:click="closeMachineCommunications" class="panel-btn-secondary">Tutup</button>
                 </div>
             </div>
         </div>

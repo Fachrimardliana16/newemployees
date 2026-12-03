@@ -32,6 +32,10 @@ class Create extends Component
 
     public string $permission_desc = '';
 
+    public string $approval_status = 'pending';
+
+    public string $approval_notes = '';
+
     public $scan_doc;
 
     public function mount(): void
@@ -54,6 +58,8 @@ class Create extends Component
             'start_permission_date' => ['required', 'date'],
             'end_permission_date' => ['required', 'date', 'after_or_equal:start_permission_date'],
             'permission_desc' => ['required', 'string', 'max:1000'],
+            'approval_status' => ['required', 'in:pending,approved,rejected,cancelled'],
+            'approval_notes' => ['nullable', 'string', 'max:500'],
             'scan_doc' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
         ];
     }
@@ -126,6 +132,9 @@ class Create extends Component
 
         $path = $this->scan_doc ? $this->scan_doc->store('permissions', 'local') : null;
 
+        $approvalStatus = $this->canManage() ? $this->approval_status : 'pending';
+        $isFinal = in_array($approvalStatus, ['approved', 'rejected'], true);
+
         $permission = EmployeePermission::create([
             'employee_id' => $this->employee_id,
             'permission_id' => $this->permission_id,
@@ -133,9 +142,14 @@ class Create extends Component
             'end_permission_date' => $this->end_permission_date,
             'permission_desc' => $this->permission_desc,
             'scan_doc' => $path,
-            'approval_status' => 'pending',
+            'approval_status' => $approvalStatus,
+            'approval_notes' => $this->canManage() ? ($this->approval_notes ?: null) : null,
+            'approved_by' => $isFinal && $this->canManage() ? Auth::id() : null,
+            'approved_at' => $isFinal && $this->canManage() ? now() : null,
             'users_id' => Auth::id(),
         ]);
+
+        \Illuminate\Support\Facades\Cache::forget('permissions_panel_stats_'.now()->year);
 
         app(NotificationService::class)->sendToStaff(
             'izin',
@@ -148,7 +162,9 @@ class Create extends Component
             'calendar',
         );
 
-        session()->flash('success', 'Pengajuan izin/cuti berhasil dikirim dan menunggu persetujuan.');
+        session()->flash('success', $isFinal && $this->canManage()
+            ? 'Pengajuan izin/cuti berhasil disimpan dengan status '.$approvalStatus.'.'
+            : 'Pengajuan izin/cuti berhasil dikirim dan menunggu persetujuan.');
 
         return $this->redirectRoute(PanelContext::routeName('permissions.index'), navigate: false);
     }
