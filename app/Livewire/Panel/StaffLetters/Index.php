@@ -43,6 +43,8 @@ class Index extends Component
 
     public string $type = 'tugas';
 
+    public bool $formPage = false;
+
     #[Url(as: 'q', except: '')]
     public string $search = '';
 
@@ -96,7 +98,7 @@ class Index extends Component
     /** @var array<string, mixed> */
     public array $reportForm = [];
 
-    public function mount(string $type): void
+    public function mount(string $type, ?int $letter = null): void
     {
         abort_unless(in_array($type, ['tugas', 'dinas'], true), 404);
 
@@ -108,6 +110,18 @@ class Index extends Component
             'date_until' => '',
             'employee_id' => '',
         ];
+
+        $routeName = (string) request()->route()?->getName();
+        $this->formPage = str_ends_with($routeName, '.staff-letters.create')
+            || str_ends_with($routeName, '.staff-letters.edit');
+
+        if ($this->formPage) {
+            if ($letter !== null) {
+                $this->openEdit($letter);
+            } else {
+                $this->openCreate();
+            }
+        }
     }
 
     public function updated(string $property, mixed $value = null): void
@@ -183,6 +197,10 @@ class Index extends Component
         if ($record->status === 'selesai') {
             session()->flash('error', 'Surat yang sudah selesai tidak dapat diubah.');
 
+            if ($this->formPage) {
+                $this->redirectRoute(PanelContext::routeName('staff-letters.index'), ['type' => $this->type], navigate: false);
+            }
+
             return;
         }
 
@@ -240,6 +258,12 @@ class Index extends Component
 
     public function closeForm(): void
     {
+        if ($this->formPage) {
+            $this->redirectRoute(PanelContext::routeName('staff-letters.index'), ['type' => $this->type], navigate: false);
+
+            return;
+        }
+
         $this->reset(['showForm', 'editingId', 'form', 'additionalEmployees', 'buktiRealisasi', 'buktiUploads', 'signedFile']);
         $this->resetValidation();
     }
@@ -382,9 +406,16 @@ class Index extends Component
         }
 
         $this->forgetStatsCache();
+        session()->flash('success', $message);
+
+        if ($this->formPage) {
+            $this->redirectRoute(PanelContext::routeName('staff-letters.index'), ['type' => $this->type], navigate: false);
+
+            return;
+        }
+
         $this->closeForm();
         $this->resetPage();
-        session()->flash('success', $message);
     }
 
     public function generatePdf(int $id): void
@@ -671,26 +702,34 @@ class Index extends Component
 
     public function render(): View
     {
-        $this->authorizeLetter('view_any');
+        $this->authorizeLetter($this->formPage ? ($this->editingId !== null ? 'update' : 'create') : 'view_any');
 
         $meta = $this->meta();
+        $editingRecord = $this->editingId !== null ? $this->findRecord($this->editingId) : null;
 
-        return view('livewire.panel.staff-letters.index', [
+        $data = [
             'meta' => $meta,
             'employees' => Employee::query()->orderBy('name')->pluck('name', 'id'),
             'signatories' => Employee::getSignatoryEmployees(),
             'positions' => MasterEmployeePosition::query()->orderBy('name')->pluck('name', 'id'),
+            'editingRecord' => $editingRecord,
+            'canCreate' => $this->hasLetterPermission('create'),
+            'canUpdate' => $this->hasLetterPermission('update'),
+            'canDelete' => $this->hasLetterPermission('delete'),
+        ];
+
+        if ($this->formPage) {
+            return view('livewire.panel.staff-letters.form', $data);
+        }
+
+        return view('livewire.panel.staff-letters.index', array_merge($data, [
             'items' => $this->listQuery()->orderByDesc('start_date')->paginate($this->perPageCount()),
             'deleting' => $this->deletingId !== null ? $this->findRecord($this->deletingId) : null,
             'uploading' => $this->uploadingId !== null ? $this->findRecord($this->uploadingId) : null,
             'detail' => $this->detailId !== null ? $this->findRecord($this->detailId) : null,
-            'editingRecord' => $this->editingId !== null ? $this->findRecord($this->editingId) : null,
             'stats' => $this->stats(),
             'shsLocations' => $this->type === 'dinas' ? $this->shsLocationOptions() : [],
-            'canCreate' => $this->hasLetterPermission('create'),
-            'canUpdate' => $this->hasLetterPermission('update'),
-            'canDelete' => $this->hasLetterPermission('delete'),
-        ]);
+        ]));
     }
 
     /**

@@ -800,6 +800,8 @@ Route::prefix('panel')->name('panel.')->group(function () {
                     Route::get('/log-mesin', PanelMachineLogs::class)->name('machine-logs.index');
                     Route::get('/log-saya', PanelMyActivityLog::class)->name('my-activity.index');
                     Route::get('/simulasi-payroll', PanelPayrollSimulation::class)->name('payroll-simulation');
+                    Route::get('/surat-staf/{type}/buat', PanelStaffLetters::class)->name('staff-letters.create');
+                    Route::get('/surat-staf/{type}/{letter}/ubah', PanelStaffLetters::class)->name('staff-letters.edit');
                     Route::get('/surat-staf/{type}', PanelStaffLetters::class)->name('staff-letters.index');
                     Route::get('/rekrutmen/lamaran', PanelRecruitmentApplications::class)->name('recruitment.applications.index');
                     Route::get('/rekrutmen/lamaran/{application}', PanelRecruitmentApplicationShow::class)->name('recruitment.applications.show');
