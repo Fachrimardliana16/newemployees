@@ -6,6 +6,7 @@ use App\Support\EmployeeImportExport;
 use App\Models\Employee;
 use App\Models\MasterDepartment;
 use App\Models\MasterEmployeeEducation;
+use App\Models\MasterEmployeeGrade;
 use App\Models\MasterEmployeePosition;
 use App\Models\MasterEmployeeStatusEmployment;
 use App\Models\User;
@@ -610,7 +611,9 @@ class Index extends Component
             ->select(['id', 'name', 'nippam', 'pin', 'email', 'departments_id', 'employee_position_id', 'employment_status_id', 'image'])
             ->with([
                 'department:id,name',
+                'subDepartment:id,name',
                 'position:id,name',
+                'grade:id,name',
                 'employmentStatus:id,name',
             ])
             ->when($this->search !== '', function (Builder $query): void {
@@ -726,11 +729,12 @@ class Index extends Component
                 ->all();
         });
 
-        $masterData = Cache::remember('employee_filter_master_data_v2', now()->addHour(), fn (): array => [
+        $masterData = Cache::remember('employee_filter_master_data_v3', now()->addHour(), fn (): array => [
             'departments' => MasterDepartment::query()->orderBy('name')->get(['id', 'name']),
             'positions' => MasterEmployeePosition::query()->orderBy('name')->get(['id', 'name']),
             'statuses' => MasterEmployeeStatusEmployment::query()->orderBy('name')->get(['id', 'name']),
             'educations' => MasterEmployeeEducation::query()->orderBy('name')->get(['id', 'name']),
+            'grades' => MasterEmployeeGrade::query()->orderBy('name')->get(['id', 'name']),
         ]);
 
         return view('livewire.panel.employees.index', [
@@ -739,6 +743,7 @@ class Index extends Component
             'positions' => $masterData['positions'],
             'statuses' => $masterData['statuses'],
             'educations' => $masterData['educations'],
+            'grades' => $masterData['grades'],
             'statusCounts' => $statusCounts,
             'totalEmployees' => $stats['totalEmployees'],
             'stats' => $stats,

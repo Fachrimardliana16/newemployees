@@ -832,7 +832,9 @@ Route::prefix('panel')->name('panel.')->group(function () {
                             $request->filled('department') ? (int) $request->query('department') : null,
                             $request->filled('position') ? (int) $request->query('position') : null,
                             $request->filled('status') ? (int) $request->query('status') : null,
-                            null
+                            $request->filled('education') ? (int) $request->query('education') : null,
+                            $request->filled('grade') ? (int) $request->query('grade') : null,
+                            in_array($request->query('gender'), ['male', 'female'], true) ? $request->query('gender') : null,
                         );
                     })->name('employees.report-pdf');
                     Route::get('/pegawai/{employee}/ubah', PanelEmployeeEdit::class)->name('employees.edit');

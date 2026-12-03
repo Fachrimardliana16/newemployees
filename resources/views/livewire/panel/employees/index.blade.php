@@ -50,7 +50,7 @@
 
                     <div x-show="open" x-cloak x-transition class="absolute right-0 z-40 mt-2 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
                         <button type="button" wire:click="openImportModal" x-on:click="open = false" class="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-slate-50">
-                            <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+                            <span class="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
                                 <x-panel.icon name="users" class="h-4 w-4" />
                             </span>
                             <span class="min-w-0">
@@ -60,7 +60,7 @@
                         </button>
 
                         <button type="button" wire:click="openFamilyImport" x-on:click="open = false" class="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-slate-50">
-                            <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+                            <span class="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
                                 <x-panel.icon name="user-group" class="h-4 w-4" />
                             </span>
                             <span class="min-w-0">
@@ -126,7 +126,7 @@
 
     @if ($actionMessage !== '')
         <div class="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-            <x-panel.icon name="check" class="mt-0.5 h-5 w-5 shrink-0" />
+            <x-panel.icon name="check" class="mt-1 h-5 w-5 shrink-0" />
             <p>{{ $actionMessage }}</p>
         </div>
     @endif
@@ -328,15 +328,15 @@
                 <dl class="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 text-sm">
                     <div>
                         <dt class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Departemen</dt>
-                        <dd class="mt-0.5 truncate font-medium text-slate-700">{{ $employee->department?->name ?? '—' }}</dd>
+                        <dd class="mt-1 truncate font-medium text-slate-700">{{ $employee->department?->name ?? '—' }}</dd>
                     </div>
                     <div>
                         <dt class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Jabatan</dt>
-                        <dd class="mt-0.5 truncate font-medium text-slate-700">{{ $employee->position?->name ?? '—' }}</dd>
+                        <dd class="mt-1 truncate font-medium text-slate-700">{{ $employee->position?->name ?? '—' }}</dd>
                     </div>
                     <div>
                         <dt class="text-[10px] font-bold uppercase tracking-wide text-slate-400">PIN Absensi</dt>
-                        <dd class="mt-0.5 truncate font-medium text-slate-700">{{ $employee->attendancePin() }}</dd>
+                        <dd class="mt-1 truncate font-medium text-slate-700">{{ $employee->attendancePin() }}</dd>
                     </div>
                 </dl>
 
@@ -390,9 +390,7 @@
                             <th class="w-10 px-3 py-3"><span class="sr-only">Pilih</span></th>
                         @endif
                         <th class="px-5 py-3 font-semibold">Pegawai</th>
-                        <th class="px-5 py-3 font-semibold">NIPPAM</th>
-                        <th class="px-5 py-3 font-semibold">PIN</th>
-                        <th class="px-5 py-3 font-semibold">Departemen</th>
+                        <th class="px-5 py-3 font-semibold">Unit Kerja</th>
                         <th class="px-5 py-3 font-semibold">Jabatan</th>
                         <th class="px-5 py-3 font-semibold">Status</th>
                         <th class="px-5 py-3 text-right font-semibold">Aksi</th>
@@ -419,15 +417,29 @@
                                     </div>
                                     <div class="min-w-0">
                                         <p class="truncate font-semibold text-slate-900">{{ $employee->name }}</p>
-                                        <p class="truncate text-xs text-slate-500">{{ $employee->email }}</p>
+                                        <p class="truncate text-xs text-slate-500">{{ $employee->email ?: '—' }}</p>
+                                        <p class="mt-1 truncate text-xs text-slate-400">NIPPAM {{ $employee->nippam ?: '—' }} · PIN {{ $employee->attendancePin() }}</p>
                                     </div>
                                 </div>
                             </td>
-                            <td class="px-5 py-3 text-slate-600" data-label="NIPPAM">{{ $employee->nippam ?: '—' }}</td>
-                            <td class="px-5 py-3 text-slate-600" data-label="PIN">{{ $employee->attendancePin() }}</td>
-                            <td class="px-5 py-3 text-slate-600" data-label="Departemen">{{ $employee->department?->name ?? '—' }}</td>
-                            <td class="px-5 py-3 text-slate-600" data-label="Jabatan">{{ $employee->position?->name ?? '—' }}</td>
-                            <td class="px-5 py-3 text-slate-600" data-label="Status">{{ $employee->employmentStatus?->name ?? '—' }}</td>
+                            <td class="px-5 py-3 text-slate-600" data-label="Unit Kerja">
+                                <p class="font-medium text-slate-800">{{ $employee->department?->name ?? '—' }}</p>
+                                @if ($employee->subDepartment)
+                                    <p class="text-xs text-slate-500">{{ $employee->subDepartment->name }}</p>
+                                @endif
+                            </td>
+                            <td class="px-5 py-3 text-slate-600" data-label="Jabatan">
+                                <p class="font-medium text-slate-800">{{ $employee->position?->name ?? '—' }}</p>
+                                @if ($employee->grade)
+                                    <p class="text-xs text-slate-500">Gol. {{ $employee->grade->name }}</p>
+                                @endif
+                            </td>
+                            <td class="px-5 py-3 text-slate-600" data-label="Status">
+                                <span class="panel-badge bg-slate-50 text-slate-700 ring-1 ring-slate-200">{{ $employee->employmentStatus?->name ?? '—' }}</span>
+                                @if ($employee->entry_date)
+                                    <p class="mt-1 text-xs text-slate-400">Masuk {{ $employee->entry_date->translatedFormat('d M Y') }}</p>
+                                @endif
+                            </td>
                             <td class="px-5 py-3 text-right" data-label="Aksi">
                                 <div class="flex items-center justify-end gap-1">
                                     @if ($showArchived)
@@ -453,7 +465,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ $showArchived ? 7 : 8 }}" class="px-5 py-12 text-center text-sm text-slate-400">{{ $showArchived ? 'Tidak ada pegawai di arsip.' : 'Tidak ada pegawai yang cocok dengan filter.' }}</td>
+                            <td colspan="{{ $showArchived ? 5 : 6 }}" class="px-5 py-12 text-center text-sm text-slate-400">{{ $showArchived ? 'Tidak ada pegawai di arsip.' : 'Tidak ada pegawai yang cocok dengan filter.' }}</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -699,6 +711,23 @@
                             @foreach (($educations ?? []) as $item)
                                 <option value="{{ $item->id }}">{{ $item->name }}</option>
                             @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="panel-label">Golongan</label>
+                        <select name="grade" class="panel-input">
+                            <option value="">Semua</option>
+                            @foreach (($grades ?? []) as $item)
+                                <option value="{{ $item->id }}">{{ $item->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="panel-label">Jenis Kelamin</label>
+                        <select name="gender" class="panel-input">
+                            <option value="">Semua</option>
+                            <option value="male">Laki-laki</option>
+                            <option value="female">Perempuan</option>
                         </select>
                     </div>
 

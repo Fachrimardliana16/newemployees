@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Employee;
 use App\Models\MasterDepartment;
 use App\Models\MasterEmployeeEducation;
+use App\Models\MasterEmployeeGrade;
 use App\Models\MasterEmployeePosition;
 use App\Models\MasterEmployeeStatusEmployment;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -34,19 +35,25 @@ class EmployeeReport
         }, 'Report_Pegawai_' . now()->format('Y-m-d_H-i-s') . '.pdf');
     }
 
-    public static function generateFilteredPDFReport($departmentId = null, $positionId = null, $statusId = null, $educationId = null)
+    public static function generateFilteredPDFReport($departmentId = null, $positionId = null, $statusId = null, $educationId = null, $gradeId = null, $gender = null)
     {
         static::preparePdfGeneration();
 
         try {
             $pdf = Pdf::loadView('reports.employee-report', [
-                'data' => static::getFilteredReportData($departmentId, $positionId, $statusId, $educationId),
+                'data' => static::getFilteredReportData($departmentId, $positionId, $statusId, $educationId, $gradeId, $gender),
                 'generated_at' => now()->setTimezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
                 'filters' => [
                     'department' => $departmentId ? MasterDepartment::find($departmentId)?->name : 'Semua',
                     'position' => $positionId ? MasterEmployeePosition::find($positionId)?->name : 'Semua',
                     'status' => $statusId ? MasterEmployeeStatusEmployment::find($statusId)?->name : 'Semua',
                     'education' => $educationId ? MasterEmployeeEducation::find($educationId)?->name : 'Semua',
+                    'grade' => $gradeId ? MasterEmployeeGrade::find($gradeId)?->name : 'Semua',
+                    'gender' => match ($gender) {
+                        'male' => 'Laki-laki',
+                        'female' => 'Perempuan',
+                        default => 'Semua',
+                    },
                 ],
             ])->setPaper('a4', 'landscape');
 
@@ -104,7 +111,7 @@ class EmployeeReport
         ]);
     }
 
-    protected static function getFilteredReportData($departmentId = null, $positionId = null, $statusId = null, $educationId = null)
+    protected static function getFilteredReportData($departmentId = null, $positionId = null, $statusId = null, $educationId = null, $gradeId = null, $gender = null)
     {
         $query = Employee::with([
             'department',
@@ -125,6 +132,12 @@ class EmployeeReport
         }
         if ($educationId) {
             $query->where('employee_education_id', $educationId);
+        }
+        if ($gradeId) {
+            $query->where('basic_salary_id', $gradeId);
+        }
+        if (in_array($gender, ['male', 'female'], true)) {
+            $query->where('gender', $gender);
         }
 
         $employees = $query->get();

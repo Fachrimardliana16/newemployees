@@ -297,7 +297,9 @@
                 Departemen: {{ $filters['department'] }} |
                 Posisi: {{ $filters['position'] }} |
                 Status: {{ $filters['status'] }} |
-                Pendidikan: {{ $filters['education'] }}
+                Pendidikan: {{ $filters['education'] }} |
+                Grade: {{ $filters['grade'] ?? 'Semua' }} |
+                Jenis Kelamin: {{ $filters['gender'] ?? 'Semua' }}
             </div>
         @endif
     </div>
