@@ -141,10 +141,6 @@ class PanelMenu
             self::group('Pengaturan Penggajian', [
                 self::internalParams($panel, 'Standar UMK & Gaji', 'master.index', 'currency-dollar', ['module' => 'standar-umk']),
             ]),
-            self::group('Bantuan', [
-                self::internal($panel, 'Manual Book', 'manual-book', 'book'),
-                self::internal($panel, 'Log Aktivitas Saya', 'my-activity.index', 'clipboard'),
-            ]),
         ]);
     }
 
@@ -176,9 +172,6 @@ class PanelMenu
                 self::internalParams($panel, 'Surat Tugas', 'letters.index', 'document-text', ['type' => 'tugas'], 'letters.*', $badges['assignment'] ?? null),
                 self::internalParams($panel, 'Perjalanan Dinas', 'letters.index', 'briefcase', ['type' => 'dinas'], 'letters.*', $badges['travel'] ?? null),
             ] : []),
-            self::group('Bantuan', [
-                self::internal($panel, 'Manual Book', 'manual-book', 'book'),
-            ]),
         ]);
     }
 

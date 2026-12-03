@@ -173,6 +173,16 @@
                                         <x-panel.icon name="bell" class="h-4 w-4" />
                                         Pengaturan Notifikasi
                                     </a>
+                                    <a href="{{ \App\Support\PanelContext::route('manual-book') }}" class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                                        <x-panel.icon name="book" class="h-4 w-4" />
+                                        Manual Book
+                                    </a>
+                                    @if ($panel['key'] === 'employee')
+                                        <a href="{{ \App\Support\PanelContext::route('my-activity.index') }}" class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                                            <x-panel.icon name="clipboard" class="h-4 w-4" />
+                                            Log Aktivitas Saya
+                                        </a>
+                                    @endif
 
                                     @if ($isUserPanel)
                                         <a href="{{ \App\Support\PanelContext::route('permissions.index') }}" class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
@@ -182,10 +192,6 @@
                                         <a href="{{ \App\Support\PanelContext::route('my-attendance') }}" class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                                             <x-panel.icon name="clock" class="h-4 w-4" />
                                             Absensi Saya
-                                        </a>
-                                        <a href="{{ \App\Support\PanelContext::route('manual-book') }}" class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                                            <x-panel.icon name="book" class="h-4 w-4" />
-                                            Buku Panduan
                                         </a>
                                     @endif
                                 </div>
