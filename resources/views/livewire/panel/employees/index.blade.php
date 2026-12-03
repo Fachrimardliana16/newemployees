@@ -334,6 +334,10 @@
                         <dt class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Jabatan</dt>
                         <dd class="mt-0.5 truncate font-medium text-slate-700">{{ $employee->position?->name ?? '—' }}</dd>
                     </div>
+                    <div>
+                        <dt class="text-[10px] font-bold uppercase tracking-wide text-slate-400">PIN Absensi</dt>
+                        <dd class="mt-0.5 truncate font-medium text-slate-700">{{ $employee->attendancePin() }}</dd>
+                    </div>
                 </dl>
 
                 @if ($showArchived)
@@ -387,6 +391,7 @@
                         @endif
                         <th class="px-5 py-3 font-semibold">Pegawai</th>
                         <th class="px-5 py-3 font-semibold">NIPPAM</th>
+                        <th class="px-5 py-3 font-semibold">PIN</th>
                         <th class="px-5 py-3 font-semibold">Departemen</th>
                         <th class="px-5 py-3 font-semibold">Jabatan</th>
                         <th class="px-5 py-3 font-semibold">Status</th>
@@ -419,6 +424,7 @@
                                 </div>
                             </td>
                             <td class="px-5 py-3 text-slate-600" data-label="NIPPAM">{{ $employee->nippam ?: '—' }}</td>
+                            <td class="px-5 py-3 text-slate-600" data-label="PIN">{{ $employee->attendancePin() }}</td>
                             <td class="px-5 py-3 text-slate-600" data-label="Departemen">{{ $employee->department?->name ?? '—' }}</td>
                             <td class="px-5 py-3 text-slate-600" data-label="Jabatan">{{ $employee->position?->name ?? '—' }}</td>
                             <td class="px-5 py-3 text-slate-600" data-label="Status">{{ $employee->employmentStatus?->name ?? '—' }}</td>
@@ -444,7 +450,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="px-5 py-12 text-center text-sm text-slate-400">{{ $showArchived ? 'Tidak ada pegawai di arsip.' : 'Tidak ada pegawai yang cocok dengan filter.' }}</td>
+                            <td colspan="{{ $showArchived ? 7 : 8 }}" class="px-5 py-12 text-center text-sm text-slate-400">{{ $showArchived ? 'Tidak ada pegawai di arsip.' : 'Tidak ada pegawai yang cocok dengan filter.' }}</td>
                         </tr>
                     @endforelse
                 </tbody>

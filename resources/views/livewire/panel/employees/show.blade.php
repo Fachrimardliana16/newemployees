@@ -40,6 +40,7 @@
                     </p>
                     <div class="mt-3 flex flex-wrap gap-2 text-xs">
                         <span class="rounded-full bg-white/15 px-3 py-1 font-semibold">NIPPAM {{ $employee->nippam ?: '—' }}</span>
+                        <span class="rounded-full bg-white/15 px-3 py-1 font-semibold">PIN {{ $employee->attendancePin() }}</span>
                         <span class="rounded-full bg-white/15 px-3 py-1 font-semibold">{{ $employee->employmentStatus?->name ?? 'Status belum diisi' }}</span>
                         @if ($employee->grade)
                             <span class="rounded-full bg-white/15 px-3 py-1 font-semibold">Golongan {{ $employee->grade->name }}</span>
@@ -158,6 +159,7 @@
                     'Unit kerja' => $employee->department?->name,
                     'Sub unit kerja' => $employee->subDepartment?->name,
                     'Jabatan' => $employee->position?->name,
+                    'PIN Absensi' => $employee->attendancePin(),
                     'Status kepegawaian' => $employee->employmentStatus?->name,
                     'Pendidikan terakhir' => $employee->education?->name,
                     'Golongan' => $employee->grade?->name,
