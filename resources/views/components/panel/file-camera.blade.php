@@ -1,11 +1,11 @@
 @props([
     'model',
-    'accept' => '.pdf,.jpg,.jpeg,.png',
-    'hint' => 'PDF/JPG/PNG, maks. 10 MB.',
+    'accept' => '.pdf,.jpg,.jpeg,.png,.webp',
+    'hint' => 'PDF/JPG/PNG/WebP, maks. 10 MB. Gambar otomatis dioptimalkan ke WebP.',
     'camera' => true,
 ])
 
-<div x-data="{ fileName: '' }" wire:key="file-camera-{{ md5($model) }}" class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3">
+<div x-data="{ fileName: '' }" wire:key="file-camera-{{ md5($model) }}" class="rounded-xl border border-dashed border-[var(--color-border-brand)] bg-[var(--color-brand-soft-bg)]/50 p-3">
     <input
         x-ref="fileInput"
         type="file"
@@ -40,10 +40,10 @@
             </button>
         @endif
 
-        <span class="text-xs text-slate-500" x-show="fileName" x-text="fileName"></span>
-        <span class="text-xs font-semibold text-brand-700" wire:loading wire:target="{{ $model }}">Mengunggah…</span>
+        <span class="truncate text-xs font-medium text-[var(--color-text-secondary)]" x-show="fileName" x-text="fileName"></span>
+        <span class="text-xs font-semibold text-[var(--color-brand-soft-text)]" wire:loading wire:target="{{ $model }}">Mengunggah…</span>
     </div>
 
-    <p class="mt-1.5 text-xs text-slate-400">{{ $hint }}</p>
+    <p class="mt-1.5 text-xs text-[var(--color-text-muted)]">{{ $hint }}</p>
     @error($model) <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
 </div>

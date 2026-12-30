@@ -3,14 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light">
     <title>REKAPITULASI KEHADIRAN PEGAWAI</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    @vite(['resources/css/app.css'])
     <style>
         @media print {
+            @page { size: A4; margin: 15mm; }
             .no-print { display: none !important; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
             body { background: white; padding: 0; }
             .report-container { box-shadow: none !important; border: none !important; padding: 0 !important; max-width: none !important; }
             table { border-collapse: collapse; width: 100%; border: 1px solid black; }
+            thead { display: table-header-group; }
+            tr { break-inside: avoid; }
             th, td { border: 1px solid black !important; padding: 6px !important; font-size: 10px !important; }
             th { background-color: #f3f4f6 !important; color: black !important; font-weight: bold; text-transform: uppercase; }
         }
@@ -19,16 +24,14 @@
 </head>
 <body class="bg-slate-100 p-4 md:p-10 antialiased font-sans">
     <div class="report-container max-w-5xl mx-auto bg-white p-8 md:p-12 shadow-sm border border-slate-200 relative overflow-hidden text-black">
-        
+
         @include('partials.kop-surat')
 
-        <!-- Document Title -->
         <div class="text-center mb-8">
             <h3 class="text-lg font-bold uppercase decoration-1 underline underline-offset-4">LAPORAN REKAPITULASI KEHADIRAN PEGAWAI</h3>
             <p class="text-sm mt-1">Periode: {{ \Carbon\Carbon::parse($startDate)->translatedFormat('d F Y') }} s/d {{ \Carbon\Carbon::parse($endDate)->translatedFormat('d F Y') }}</p>
         </div>
 
-        <!-- Summary Context -->
         <div class="mb-6 grid grid-cols-2 gap-4 text-xs">
             <div class="flex gap-2">
                 <span class="font-bold w-24">Pegawai</span>
@@ -40,78 +43,88 @@
             </div>
         </div>
 
-        <!-- Attendance Table -->
         <div class="overflow-x-auto mb-10">
             <table class="w-full text-left border-collapse border border-black">
                 <thead>
                     <tr class="bg-gray-100 text-[10px] font-bold">
                         <th class="py-2 px-2 border border-black text-center w-10">NO</th>
-                        <th class="py-2 px-2 border border-black">TANGGAL & WAKTU</th>
+                        <th class="py-2 px-2 border border-black">TANGGAL</th>
                         <th class="py-2 px-2 border border-black">PEGAWAI (PIN)</th>
-                        <th class="py-2 px-2 border border-black text-center">STATUS</th>
+                        <th class="py-2 px-2 border border-black text-center">JAM MASUK</th>
+                        <th class="py-2 px-2 border border-black text-center">JAM PULANG</th>
+                        <th class="py-2 px-2 border border-black text-center">STATUS HARIAN</th>
                         <th class="py-2 px-2 border border-black text-center">KETEPATAN</th>
                         <th class="py-2 px-2 border border-black">LOKASI</th>
-                        <th class="py-2 px-2 border border-black text-center">JARAK (M)</th>
+                        <th class="py-2 px-2 border border-black text-center">JARAK (M/P)</th>
                     </tr>
                 </thead>
                 <tbody class="text-[10px]">
                     @forelse($records as $index => $record)
-                    @php 
-                        $isPermission = ($record->state === 'permission');
+                    @php
+                        $isPermission = (bool) ($record->is_permission ?? false);
+                        $checkInTime = $record->check_in_time ?? null;
+                        $checkOutTime = $record->check_out_time ?? null;
+                        $checkInStatus = $record->check_in_status ?? null;
+                        $checkOutStatus = $record->check_out_status ?? null;
+
+                        $mapStatus = static function ($status) {
+                            return match($status) {
+                                'late' => 'TERLAMBAT',
+                                'early', 'early_out' => 'PULANG CEPAT',
+                                'on_time' => 'TEPAT WAKTU',
+                                default => '-',
+                            };
+                        };
                     @endphp
                     <tr class="border-b border-black {{ $isPermission ? 'bg-amber-50' : '' }}">
                         <td class="py-2 px-2 border-x border-black text-center">{{ $index + 1 }}</td>
                         <td class="py-2 px-2 border-x border-black font-semibold">
-                            {{ \Carbon\Carbon::parse($record->attendance_time)->translatedFormat('d/m/Y') }}
-                            @if(!$isPermission)
-                                <span class="block font-normal text-gray-500">{{ \Carbon\Carbon::parse($record->attendance_time)->format('H:i') }} WIB</span>
-                            @endif
+                            {{ \Carbon\Carbon::parse($record->attendance_date)->translatedFormat('d/m/Y') }}
                         </td>
                         <td class="py-2 px-2 border-x border-black">
                             <span class="font-bold border-b border-dotted border-gray-300">{{ $record->employee_name }}</span>
-                            <span class="block text-gray-400">PIN: {{ $record->pin }}</span>
+                            <span class="block text-gray-500">PIN: {{ $record->pin }}</span>
                         </td>
-                        <td class="py-2 px-2 border-x border-black text-center uppercase font-bold text-[8px]">
-                            @if($isPermission)
+                        <td class="py-2 px-2 border-x border-black text-center uppercase font-bold text-[9px]">
+                            {{ $checkInTime ? $checkInTime.' WIB' : '-' }}
+                        </td>
+                        <td class="py-2 px-2 border-x border-black text-center uppercase font-bold text-[9px]">
+                            {{ $checkOutTime ? $checkOutTime.' WIB' : '-' }}
+                        </td>
+                        <td class="py-2 px-2 border-x border-black text-center uppercase font-bold text-[9px]">
+                            @if($isPermission && !$checkInTime && !$checkOutTime)
                                 <span class="text-amber-700">{{ $record->permission_name ?? 'IZIN/CUTI' }}</span>
+                            @elseif($checkInTime && $checkOutTime)
+                                HADIR LENGKAP
+                            @elseif($checkInTime || $checkOutTime)
+                                HADIR PARSIAL
                             @else
-                                {{ match($record->state) {
-                                    'in', 'check_in' => 'Masuk',
-                                    'out', 'check_out' => 'Keluar',
-                                    'dl_in' => 'Dinas Luar (M)',
-                                    'dl_out' => 'Dinas Luar (P)',
-                                    'ot_in' => 'Lembur (M)',
-                                    'ot_out' => 'Lembur (P)',
-                                    default => $record->state
-                                } }}
+                                -
                             @endif
                         </td>
                         <td class="py-2 px-2 border-x border-black text-center font-bold">
-                            @if($isPermission)
+                            @if($isPermission && !$checkInTime && !$checkOutTime)
                                 <span class="text-amber-600 italic">IZIN RESMI</span>
                             @else
-                                @if($record->attendance_status === 'late')
-                                    <span class="text-red-700">TERLAMBAT</span>
-                                @elseif($record->attendance_status === 'early')
-                                    <span class="text-amber-600">PLG CEPAT</span>
-                                @else
-                                    <span class="text-emerald-700">TEPAT WAKTU</span>
-                                @endif
+                                <span class="block text-[8px] text-slate-700">M: {{ $mapStatus($checkInStatus) }}</span>
+                                <span class="block text-[8px] text-slate-700">P: {{ $mapStatus($checkOutStatus) }}</span>
                             @endif
                         </td>
-                        <td class="py-2 px-2 border-x border-black text-[9px]">{{ $record->officeLocation->name ?? '-' }}</td>
-                        <td class="py-2 px-2 border-x border-black text-center">{{ $record->distance_from_office ?? '-' }}</td>
+                        <td class="py-2 px-2 border-x border-black text-[9px]">{{ $record->location_name ?? '-' }}</td>
+                        <td class="py-2 px-2 border-x border-black text-center text-[8px]">
+                            M: {{ $record->check_in_distance ?? '-' }}<br>
+                            P: {{ $record->check_out_distance ?? '-' }}
+                        </td>
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" class="py-10 text-center italic text-gray-400">Pencarian data tidak ditemukan untuk kriteria ini.</td>
+                        <td colspan="9" class="py-10 text-center italic text-gray-400">Pencarian data tidak ditemukan untuk kriteria ini.</td>
                     </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
 
-        <!-- Summary Footer & Signature -->
         <div class="flex justify-between items-start mt-12">
             <div class="text-[10px] italic text-gray-400">
                 <p>Dokumen ini diterbitkan secara otomatis secara digital.</p>
@@ -127,10 +140,8 @@
             </div>
         </div>
 
-        <!-- Floating Controls (No-Print) -->
         <div class="fixed bottom-8 right-8 flex gap-3 no-print">
-            <button onclick="window.print()" class="bg-black text-white px-8 py-3 rounded shadow-2xl font-bold flex items-center gap-3 hover:bg-slate-800 transition transform hover:-translate-y-1">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+            <button onclick="window.print()" class="bg-brand-700 text-white px-8 py-3 rounded shadow-2xl font-bold flex items-center gap-3 hover:bg-brand-800 transition">
                 CETAK DOKUMEN
             </button>
             <button onclick="window.close()" class="bg-white text-slate-600 px-6 py-3 rounded shadow-xl font-bold border border-slate-200 hover:bg-slate-50 transition">
@@ -138,10 +149,5 @@
             </button>
         </div>
     </div>
-    <script>
-        window.onload = function() {
-            window.print();
-        };
-    </script>
 </body>
 </html>

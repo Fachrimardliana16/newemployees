@@ -2,8 +2,6 @@
 
 namespace App\Livewire\Panel\Letters;
 
-use App\Livewire\Concerns\HasPerPage;
-
 use App\Models\Employee;
 use App\Support\EmployeeResolver;
 use App\Support\LetterRegistry;
@@ -16,6 +14,7 @@ use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -23,7 +22,7 @@ use Livewire\WithPagination;
 /**
  * Daftar surat resmi milik pegawai: surat tugas dan perjalanan dinas.
  * Hanya surat yang sudah ditandatangani yang ditampilkan, sama seperti
- * layar panel pasangannya.
+ * layar Filament pasangannya.
  */
 #[Layout('layouts.panel')]
 #[Title('Surat Resmi')]

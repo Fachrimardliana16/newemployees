@@ -4,17 +4,37 @@ namespace App\Support;
 
 use App\Models\Employee;
 use App\Models\User;
+use Illuminate\Support\Facades\Schema;
 
 class EmployeeResolver
 {
     /**
-     * Resolve the employee profile for a user using the same fallback order
-     * as the mobile portal (users_id, email, office_email).
+     * Resolve the employee profile for a user prioritizing account_user_id,
+     * then legacy users_id, and finally a unique email/office_email match.
      */
     public static function for(User $user): ?Employee
     {
+        if (Schema::hasColumn('employees', 'account_user_id')) {
+            $byAccount = Employee::query()
+                ->where('account_user_id', $user->id)
+                ->limit(2)
+                ->get();
+
+            if ($byAccount->count() > 1) {
+                return null;
+            }
+
+            if ($byAccount->count() === 1) {
+                return $byAccount->first();
+            }
+        }
+
         $linked = Employee::query()
             ->where('users_id', $user->id)
+            ->when(
+                Schema::hasColumn('employees', 'account_user_id'),
+                fn ($query) => $query->whereNull('account_user_id')
+            )
             ->limit(2)
             ->get();
 

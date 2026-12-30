@@ -136,7 +136,10 @@ class EmployeePromotion extends Model
 
     public function scopeForYear($query, $year)
     {
-        return $query->whereYear('promotion_date', $year);
+        $start = sprintf('%04d-01-01', (int) $year);
+        $end = sprintf('%04d-12-31', (int) $year);
+
+        return $query->whereBetween('promotion_date', [$start, $end]);
     }
 
     // Accessors

@@ -11,6 +11,7 @@ use App\Models\EmployeePromotion;
 use App\Models\InterviewProcess;
 use App\Models\JobApplication;
 use App\Models\User;
+use App\Services\AttendanceService;
 use App\Support\EmployeeResolver;
 use App\Support\PanelContext;
 use Illuminate\Support\Carbon;
@@ -96,9 +97,14 @@ class Dashboard extends Component
                 ? JobApplication::where('created_at', '>=', now()->startOfMonth())->count()
                 : 0;
 
+            $monthStart = now()->startOfMonth()->toDateString();
+            $monthEnd = now()->endOfMonth()->toDateString();
+            $todayStr = today()->toDateString();
+            $yearStart = now()->startOfYear()->toDateString();
+            $yearEnd = now()->endOfYear()->toDateString();
+
             $scheduledInterviews = $canSeeInterviews
-                ? InterviewProcess::whereMonth('interview_date', now()->month)
-                    ->whereYear('interview_date', now()->year)
+                ? InterviewProcess::whereBetween('interview_date', [$monthStart, $monthEnd])
                     ->count()
                 : 0;
 
@@ -108,13 +114,13 @@ class Dashboard extends Component
 
             $currentLeaveCount = $canSeePermissions ? EmployeePermission::query()
                 ->where('approval_status', 'approved')
-                ->whereDate('start_permission_date', '<=', today())
-                ->whereDate('end_permission_date', '>=', today())
+                ->where('start_permission_date', '<=', $todayStr)
+                ->where('end_permission_date', '>=', $todayStr)
                 ->count() : 0;
 
             $contractRenewalCount = $canSeeAgreements ? Employee::query()
                 ->whereNotNull('agreement_date_end')
-                ->whereYear('agreement_date_end', now()->year)
+                ->whereBetween('agreement_date_end', [$yearStart, $yearEnd])
                 ->count() : 0;
 
             if ($canSeeEmployees) {
@@ -175,7 +181,7 @@ class Dashboard extends Component
                 $cards = [
                     ['label' => 'Total pengguna', 'value' => number_format(User::count(), 0, ',', '.'), 'hint' => User::where('is_verified', true)->count().' terverifikasi', 'icon' => 'users'],
                     ['label' => 'Total peran', 'value' => number_format(Role::count(), 0, ',', '.'), 'hint' => 'Role dan hak akses panel', 'icon' => 'shield-check'],
-                    ['label' => 'Aktivitas hari ini', 'value' => number_format(Activity::whereDate('created_at', today())->count(), 0, ',', '.'), 'hint' => 'Perubahan data tercatat', 'icon' => 'clipboard'],
+                    ['label' => 'Aktivitas hari ini', 'value' => number_format(Activity::where('created_at', '>=', $startOfDay)->where('created_at', '<', $endOfDay)->count(), 0, ',', '.'), 'hint' => 'Perubahan data tercatat', 'icon' => 'clipboard'],
                 ];
             } elseif ($canSeeEmployees) {
                 $cards[] = [
@@ -300,6 +306,15 @@ class Dashboard extends Component
                 ->get()
             : collect();
 
+        $monthlyStats = null;
+        if (! $isStaffPanel && $employee) {
+            try {
+                $monthlyStats = AttendanceService::getMonthlyStatsForEmployee($employee, (int) now()->month, (int) now()->year);
+            } catch (\Throwable) {
+                $monthlyStats = null;
+            }
+        }
+
         $hour = (int) now()->format('H');
         $greeting = $hour < 11 ? 'Selamat pagi' : ($hour < 15 ? 'Selamat siang' : ($hour < 18 ? 'Selamat sore' : 'Selamat malam'));
 
@@ -313,6 +328,7 @@ class Dashboard extends Component
             'cards',
             'primaryStats',
             'ownAttendanceToday',
+            'monthlyStats',
             'recentPermissions',
             'pendingPermissionItems',
             'todayAttendance',
@@ -349,6 +365,11 @@ class Dashboard extends Component
     {
         $lists = [];
         $month = now()->month;
+        $yearStart = sprintf('%04d-01-01', $year);
+        $yearEnd = sprintf('%04d-12-31', $year);
+        $yearStartDt = Carbon::create($year, 1, 1)->startOfDay();
+        $yearEndDt = Carbon::create($year, 12, 31)->endOfDay();
+        $todayStr = today()->toDateString();
 
         if (PanelContext::allows($user, 'view_any_employee')) {
             $birthdays = Employee::query()
@@ -374,7 +395,7 @@ class Dashboard extends Component
         if (PanelContext::allows($user, 'view_any_employee_periodic_salary_increase')) {
             $increases = EmployeePeriodicSalaryIncrease::query()
                 ->with(['employee:id,name', 'newSalaryGrade:id,name'])
-                ->whereYear('date_periodic_salary_increase', $year)
+                ->whereBetween('date_periodic_salary_increase', [$yearStart, $yearEnd])
                 ->latest('date_periodic_salary_increase')
                 ->limit(5)
                 ->get();
@@ -395,7 +416,7 @@ class Dashboard extends Component
         if (PanelContext::allows($user, 'view_any_employee_promotion')) {
             $promotions = EmployeePromotion::query()
                 ->with(['employee:id,name', 'newSalaryGrade:id,name'])
-                ->whereYear('promotion_date', $year)
+                ->whereBetween('promotion_date', [$yearStart, $yearEnd])
                 ->latest('promotion_date')
                 ->limit(5)
                 ->get();
@@ -427,7 +448,7 @@ class Dashboard extends Component
             $lateEmployees = EmployeeAttendanceRecord::query()
                 ->select('pin', 'employee_name', DB::raw('count(*) as total'))
                 ->where('attendance_status', 'late')
-                ->whereYear('attendance_time', $year)
+                ->whereBetween('attendance_time', [$yearStartDt, $yearEndDt])
                 ->whereNotNull('pin')
                 ->groupBy('pin', 'employee_name')
                 ->orderByDesc('total')
@@ -451,7 +472,7 @@ class Dashboard extends Component
             $absentEmployees = EmployeePayroll::query()
                 ->join('employees', 'employees.id', '=', 'employee_payrolls.employee_id')
                 ->whereNull('employees.deleted_at')
-                ->whereYear('employee_payrolls.payroll_period', $year)
+                ->whereBetween('employee_payrolls.payroll_period', [$yearStart, $yearEnd])
                 ->select('employees.id', 'employees.name', DB::raw('sum(employee_payrolls.absent_count) as total'))
                 ->groupBy('employees.id', 'employees.name')
                 ->havingRaw('sum(employee_payrolls.absent_count) > 0')
@@ -505,12 +526,12 @@ class Dashboard extends Component
             $contracts = Employee::query()
                 ->with(['agreement:id,name'])
                 ->whereNotNull('agreement_date_end')
-                ->whereYear('agreement_date_end', $year)
+                ->whereBetween('agreement_date_end', [$yearStart, $yearEnd])
                 // Surface contracts expiring within 30 days first, then the
                 // rest of the year chronologically.
                 ->orderByRaw(
                     'case when agreement_date_end between ? and ? then 0 else 1 end',
-                    [today()->startOfDay(), today()->addDays(30)->endOfDay()]
+                    [$todayStr, today()->addDays(30)->toDateString()]
                 )
                 ->orderBy('agreement_date_end')
                 ->limit(5)
@@ -533,8 +554,8 @@ class Dashboard extends Component
             $currentPermissions = EmployeePermission::query()
                 ->with(['employee:id,name', 'permission:id,name'])
                 ->where('approval_status', 'approved')
-                ->whereDate('start_permission_date', '<=', today())
-                ->whereDate('end_permission_date', '>=', today())
+                ->where('start_permission_date', '<=', $todayStr)
+                ->where('end_permission_date', '>=', $todayStr)
                 ->orderBy('end_permission_date')
                 ->limit(5)
                 ->get();
@@ -555,7 +576,7 @@ class Dashboard extends Component
         if (PanelContext::allows($user, 'view_any_employee')) {
             $retirements = Employee::query()
                 ->with(['position:id,name'])
-                ->whereYear('retirement', $year)
+                ->whereBetween('retirement', [$yearStart, $yearEnd])
                 ->orderBy('retirement')
                 ->limit(5)
                 ->get();

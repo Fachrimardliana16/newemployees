@@ -55,13 +55,15 @@ class EmployeeFamilyImport
         $instructions = self::instructionRow();
         $sample = self::sampleRow();
 
-        return response()->streamDownload(function () use ($headers, $instructions, $sample): void {
+        $callback = function () use ($headers, $instructions, $sample): void {
             $file = fopen('php://output', 'w');
             fputcsv($file, $headers);
             fputcsv($file, $instructions);
-            fputcsv($file, $sample);
+            fputcsv($file, SpreadsheetSanitizer::sanitizeRow($sample));
             fclose($file);
-        }, 'template_import_keluarga.csv');
+        };
+
+        return response()->streamDownload($callback, 'template_import_keluarga.csv');
     }
 
     public static function templateExcel()
@@ -75,7 +77,7 @@ class EmployeeFamilyImport
         $sheet->setTitle('Data Import');
         $sheet->fromArray($headers, null, 'A1');
         $sheet->fromArray($instructions, null, 'A2');
-        $sheet->fromArray($sample, null, 'A3');
+        $sheet->fromArray(SpreadsheetSanitizer::sanitizeRow($sample), null, 'A3');
 
         $lastColumn = Coordinate::stringFromColumnIndex(count($headers));
         $sheet->getStyle("A1:{$lastColumn}1")->getFont()->setBold(true)->getColor()->setARGB('FFFFFFFF');
@@ -97,7 +99,7 @@ class EmployeeFamilyImport
 
         $rowPointer = 2;
         foreach (MasterEmployeeFamily::query()->orderBy('name')->get(['id', 'name']) as $relationship) {
-            $reference->fromArray([$relationship->id, $relationship->name], null, "A{$rowPointer}");
+            $reference->fromArray(SpreadsheetSanitizer::sanitizeRow([$relationship->id, $relationship->name]), null, "A{$rowPointer}");
             $rowPointer++;
         }
 
@@ -109,7 +111,7 @@ class EmployeeFamilyImport
         $rowPointer++;
 
         foreach (Employee::query()->orderBy('name')->get(['id', 'nippam', 'name']) as $employee) {
-            $reference->fromArray([$employee->id, $employee->nippam, $employee->name], null, "A{$rowPointer}");
+            $reference->fromArray(SpreadsheetSanitizer::sanitizeRow([$employee->id, $employee->nippam, $employee->name]), null, "A{$rowPointer}");
             $rowPointer++;
         }
 

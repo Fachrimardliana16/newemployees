@@ -48,7 +48,6 @@
             :active="filled($state) || filled($status) || $startDate !== now()->startOfMonth()->toDateString() || $endDate !== now()->toDateString() ? 1 : 0"
             :summary="'Menampilkan '.$records->count().' dari '.$records->total().' catatan'"
         >
-
         <x-slot:actions>
             <x-panel.per-page />
         </x-slot:actions>
@@ -119,9 +118,9 @@
                                 <td class="px-5 py-3"><x-panel.status-badge type="attendance" :status="$record->attendance_status" /></td>
                                 <td class="max-w-[260px] truncate px-5 py-3 text-slate-600">{{ $record->location_address ?: $record->officeLocation?->name ?: '—' }}</td>
                                 <td class="px-5 py-3 text-right">
-                                    <div class="flex items-center justify-end gap-1">
-                                        <x-panel.action-button icon="eye" label="Detail kehadiran" tone="brand" wire:click="openDetail({{ $record->id }})" />
-                                        <x-panel.action-button icon="printer" label="Cetak bukti" href="{{ route('attendance.print', $record->id) }}" target="_blank" rel="noopener" />
+                                    <div class="inline-flex gap-1">
+                                        <button type="button" wire:click="openDetail({{ $record->id }})" class="panel-action panel-action-primary">Detail</button>
+                                        <a href="{{ route('attendance.print', $record->id) }}" target="_blank" rel="noopener" class="panel-action panel-action-neutral">Cetak</a>
                                     </div>
                                 </td>
                             </tr>
@@ -139,8 +138,8 @@
 
     @if ($selected)
         @php($photo = $selected->photo_checkin ?: $selected->photo_checkout ?: $selected->picture)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" style="max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto;">
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-lg">
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <h3 class="text-lg font-bold text-slate-900">Detail Absensi</h3>

@@ -20,7 +20,7 @@ class AuthController extends Controller
         $request->validate([
             'email' => 'required|email',
             'password' => 'required',
-            'device_name' => 'string',
+            'device_name' => 'nullable|string|max:255',
         ]);
 
         $user = User::where('email', $request->email)->first();
@@ -31,8 +31,14 @@ class AuthController extends Controller
             ]);
         }
 
+        if (! $user->is_active || ! $user->is_verified) {
+            throw ValidationException::withMessages([
+                'email' => ['Akun Anda belum aktif atau belum diverifikasi.'],
+            ]);
+        }
+
         return [
-            'token' => $user->createToken($request->device_name ?? 'internal_api')->plainTextToken,
+            'token' => $user->createToken($request->device_name ?: 'internal_api', ['*'], now()->addDays(30))->plainTextToken,
             'user' => new UserResource($user),
         ];
     }

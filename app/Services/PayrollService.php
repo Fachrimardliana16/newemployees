@@ -2,13 +2,17 @@
 
 namespace App\Services;
 
+use App\Models\AttendanceSchedule;
+use App\Models\AttendanceSpecialSchedule;
 use App\Models\Employee;
+use App\Models\EmployeeAttendanceRecord;
 use App\Models\EmployeePayroll;
 use App\Models\EmployeePayrollDetail;
+use App\Models\EmployeePermission;
 use App\Models\EmployeeSalaryCut;
 use App\Models\PayrollComponent;
 use App\Models\PayrollFormula;
-use App\Models\EmployeeAttendanceRecord;
+use App\Support\SafeFormulaEvaluator;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -109,8 +113,11 @@ class PayrollService
         // Calculate bonuses
         $bonuses = $this->calculateBonuses($employee);
 
+        // Calculate pre-deduction gross salary (used by percentage_gross deductions)
+        $grossBeforeRounding = $baseSalary + $allowances->sum('amount') + $bonuses->sum('amount');
+
         // Calculate deductions (potongan)
-        $deductions = $this->calculateDeductions($employee, $baseSalary, $attendanceData, $formula);
+        $deductions = $this->calculateDeductions($employee, $baseSalary, $attendanceData, $formula, $grossBeforeRounding);
 
         // Calculate totals
         $totalAllowance = $allowances->sum('amount');
@@ -154,17 +161,18 @@ class PayrollService
     }
 
     /**
-     * Calculate rounding amount to match standard Perumdam slip logic
+     * Calculate rounding amount to match standard PDAM slip logic
      */
     protected function calculateRounding(float $gross, float $net): float
     {
-        // Many systems round to nearest 10 or 50. 
-        // Based on the slip, a '50' is added to income.
-        // If the net salary ends in a non-zero, let's add a rounding component.
-        if ($net % 10 != 0) {
-            return 50; 
+        $netInt = (int) round($net);
+        if ($netInt <= 0) {
+            return 0.0;
         }
-        return 0;
+
+        $remainder = $netInt % 50;
+
+        return $remainder === 0 ? 0.0 : (float) (50 - $remainder);
     }
 
     /**
@@ -250,11 +258,17 @@ class PayrollService
                     break;
 
                 case 'percentage':
+                case 'percentage_base':
+                    $amount = $baseSalary * ($component->default_amount / 100);
+                    break;
+
+                case 'percentage_gross':
                     $amount = $baseSalary * ($component->default_amount / 100);
                     break;
 
                 case 'formula':
-                    $amount = $this->evaluateFormula($component->formula, $employee, $baseSalary);
+                case 'custom_formula':
+                    $amount = $this->evaluateFormula((string) $component->formula, $employee, $baseSalary);
                     break;
             }
 
@@ -343,7 +357,7 @@ class PayrollService
     /**
      * Calculate deductions
      */
-    protected function calculateDeductions(Employee $employee, float $baseSalary, array $attendanceData, ?PayrollFormula $formula = null): \Illuminate\Support\Collection
+    protected function calculateDeductions(Employee $employee, float $baseSalary, array $attendanceData, ?PayrollFormula $formula = null, ?float $grossSalary = null): \Illuminate\Support\Collection
     {
         $deductions = collect();
 
@@ -369,11 +383,18 @@ class PayrollService
                     break;
 
                 case 'percentage':
+                case 'percentage_base':
                     $amount = $baseSalary * ($component->default_amount / 100);
                     break;
 
+                case 'percentage_gross':
+                    $basis = $grossSalary ?? $baseSalary;
+                    $amount = $basis * ($component->default_amount / 100);
+                    break;
+
                 case 'formula':
-                    $amount = $this->evaluateFormula($component->formula, $employee, $baseSalary);
+                case 'custom_formula':
+                    $amount = $this->evaluateFormula((string) $component->formula, $employee, $baseSalary, $attendanceData);
                     break;
             }
 
@@ -466,15 +487,64 @@ class PayrollService
      */
     protected function calculateAttendanceData(Employee $employee, Carbon $startDate, Carbon $endDate): array
     {
-        $workDays = $this->countWorkDays($startDate, $endDate);
+        $start = $startDate->copy()->startOfDay();
+        $end = $endDate->copy()->endOfDay();
 
-        $attendances = EmployeeAttendanceRecord::where('pin', (string)$employee->pin)
-            ->whereBetween('attendance_time', [$startDate->startOfDay(), $endDate->endOfDay()])
+        $workDateList = $this->scheduledWorkDates($start, $end, $employee);
+        $workDays = count($workDateList);
+
+        $attendances = EmployeeAttendanceRecord::where('pin', $employee->attendancePin())
+            ->whereBetween('attendance_time', [$start, $end])
             ->get();
 
-        $presentDays = $attendances->whereIn('state', ['in', 'check_in'])->count();
-        $lateCount = $attendances->where('attendance_status', 'late')->count();
-        $absentCount = $workDays - $presentDays;
+        $presentDates = $attendances
+            ->whereIn('state', ['in', 'check_in', 'dl_in'])
+            ->map(fn ($record) => Carbon::parse($record->attendance_time)->toDateString())
+            ->unique()
+            ->values();
+
+        $presentDays = $presentDates->count();
+
+        $lateCount = $attendances
+            ->where('attendance_status', 'late')
+            ->map(fn ($record) => Carbon::parse($record->attendance_time)->toDateString())
+            ->unique()
+            ->count();
+
+        // Approved leave dates clamped to the period and counted only on scheduled workdays
+        $startStr = $start->toDateString();
+        $endStr = $end->toDateString();
+        $workDateSet = array_flip($workDateList);
+        $leaveDateSet = [];
+
+        $permissions = EmployeePermission::query()
+            ->select(['start_permission_date', 'end_permission_date'])
+            ->where('employee_id', $employee->id)
+            ->where('approval_status', 'approved')
+            ->where('start_permission_date', '<=', $endStr)
+            ->where('end_permission_date', '>=', $startStr)
+            ->get();
+
+        foreach ($permissions as $permission) {
+            if (! $permission->start_permission_date || ! $permission->end_permission_date) {
+                continue;
+            }
+
+            $cursor = Carbon::parse(max($startStr, $permission->start_permission_date->toDateString()));
+            $permEnd = Carbon::parse(min($endStr, $permission->end_permission_date->toDateString()));
+
+            while ($cursor <= $permEnd) {
+                $dateKey = $cursor->toDateString();
+                if (isset($workDateSet[$dateKey])) {
+                    $leaveDateSet[$dateKey] = true;
+                }
+                $cursor->addDay();
+            }
+        }
+
+        $presentOnWorkDates = $presentDates->filter(fn (string $date) => isset($workDateSet[$date]))->count();
+        $leaveDaysOnWorkDates = count(array_diff_key($leaveDateSet, array_flip($presentDates->all())));
+        $absentCount = $workDays - $presentOnWorkDates - $leaveDaysOnWorkDates;
         $overtimeHours = 0; // Not available in basic schema, could be extended later
 
         return [
@@ -487,43 +557,88 @@ class PayrollService
     }
 
     /**
-     * Count work days (excluding weekends)
+     * Count work days using active schedules and optional employee overrides.
      */
-    protected function countWorkDays(Carbon $startDate, Carbon $endDate): int
+    protected function countWorkDays(Carbon $startDate, Carbon $endDate, ?Employee $employee = null): int
     {
-        $workDays = 0;
-        $current = $startDate->copy();
-
-        while ($current <= $endDate) {
-            if (!$current->isWeekend()) {
-                $workDays++;
-            }
-            $current->addDay();
-        }
-
-        return $workDays;
+        return count($this->scheduledWorkDates($startDate, $endDate, $employee));
     }
 
     /**
-     * Evaluate formula dynamically
+     * @return array<int, string>
+     */
+    private function scheduledWorkDates(Carbon $startDate, Carbon $endDate, ?Employee $employee = null): array
+    {
+        $dayMap = [
+            'monday' => 'senin',
+            'tuesday' => 'selasa',
+            'wednesday' => 'rabu',
+            'thursday' => 'kamis',
+            'friday' => 'jumat',
+            'saturday' => 'sabtu',
+            'sunday' => 'minggu',
+        ];
+
+        $activeDays = AttendanceSchedule::query()
+            ->where('is_active', true)
+            ->pluck('day')
+            ->map(fn ($day) => strtolower(trim((string) $day)))
+            ->all();
+        $activeDaySet = array_flip($activeDays);
+        $hasSchedules = $activeDays !== [];
+
+        $specialMap = [];
+        if ($employee) {
+            $specials = AttendanceSpecialSchedule::query()
+                ->select(['date', 'is_working'])
+                ->where('employee_id', $employee->id)
+                ->whereBetween('date', [$startDate->toDateString(), $endDate->toDateString()])
+                ->get();
+
+            foreach ($specials as $special) {
+                $specialMap[$special->date->toDateString()] = (bool) $special->is_working;
+            }
+        }
+
+        $workDates = [];
+        $current = $startDate->copy()->startOfDay();
+        $end = $endDate->copy()->startOfDay();
+
+        while ($current <= $end) {
+            $dateStr = $current->toDateString();
+
+            if (array_key_exists($dateStr, $specialMap)) {
+                if ($specialMap[$dateStr]) {
+                    $workDates[] = $dateStr;
+                }
+            } elseif ($hasSchedules) {
+                $dayEng = strtolower($current->format('l'));
+                $dayInd = $dayMap[$dayEng] ?? $dayEng;
+
+                if (isset($activeDaySet[$dayInd]) || isset($activeDaySet[$dayEng])) {
+                    $workDates[] = $dateStr;
+                }
+            } elseif (! $current->isWeekend()) {
+                $workDates[] = $dateStr;
+            }
+
+            $current->addDay();
+        }
+
+        return $workDates;
+    }
+
+    /**
+     * Evaluate formula dynamically using a safe arithmetic parser (no eval).
      */
     protected function evaluateFormula(string $formula, Employee $employee, float $baseSalary, array $attendanceData = []): float
     {
-        // Support variables: {base_salary}, {grade_salary}, {family_count}, {absent_count}, {late_count}
-        $formula = str_replace('{base_salary}', (string)$baseSalary, $formula);
-        $formula = str_replace('{grade_salary}', (string)($employee->grade?->base_salary ?? 0), $formula);
-        $formula = str_replace('{family_count}', (string)$employee->families()->count(), $formula);
-        $formula = str_replace('{absent_count}', (string)($attendanceData['absent_count'] ?? 0), $formula);
-        $formula = str_replace('{late_count}', (string)($attendanceData['late_count'] ?? 0), $formula);
-
-        try {
-            // Simple numeric expression evaluation
-            $formula = preg_replace('/[^0-9\+\-\*\/\.\(\)]/', '', $formula);
-            if (empty($formula)) return 0;
-            
-            return (float)eval("return $formula;");
-        } catch (\Throwable $e) {
-            return 0;
-        }
+        return SafeFormulaEvaluator::evaluate($formula, [
+            'base_salary' => $baseSalary,
+            'grade_salary' => (float) ($employee->basic_salary_amount ?? 0),
+            'family_count' => $employee->families()->count(),
+            'absent_count' => (float) ($attendanceData['absent_count'] ?? 0),
+            'late_count' => (float) ($attendanceData['late_count'] ?? 0),
+        ]);
     }
 }

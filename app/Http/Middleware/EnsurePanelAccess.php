@@ -22,7 +22,7 @@ class EnsurePanelAccess
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return (new \Illuminate\Http\RedirectResponse(route('panel.login')))->withErrors([
+            return redirect()->route('panel.login')->withErrors([
                 'email' => 'Akun belum aktif atau belum terverifikasi. Hubungi administrator.',
             ]);
         }
@@ -39,7 +39,7 @@ class EnsurePanelAccess
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return (new \Illuminate\Http\RedirectResponse(route('panel.login')))->withErrors([
+            return redirect()->route('panel.login')->withErrors([
                 'email' => 'Akun Anda tidak memiliki akses ke panel.',
             ]);
         }

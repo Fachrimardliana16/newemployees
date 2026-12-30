@@ -83,4 +83,12 @@ class User extends Authenticatable
     {
         return $this->hasOne(Employee::class, 'users_id');
     }
+
+    /**
+     * Get the employee profile linked via the dedicated login account column.
+     */
+    public function accountEmployee(): HasOne
+    {
+        return $this->hasOne(Employee::class, 'account_user_id');
+    }
 }

@@ -62,7 +62,7 @@ class AttendanceService
 
         // Cek jadwal khusus per-pegawai hari ini (override)
         $special = AttendanceSpecialSchedule::where('employee_id', $employee->id)
-            ->whereDate('date', $now->toDateString())
+            ->where('date', $now->toDateString())
             ->first();
 
         $schedule = null;
@@ -116,8 +116,8 @@ class AttendanceService
         $excluded = ['rejected', 'ditolak', 'cancelled', 'dibatalkan'];
 
         if (EmployeeBusinessTravelLetter::where('employee_id', $employee->id)
-            ->whereDate('start_date', '<=', $dateStr)
-            ->whereDate('end_date', '>=', $dateStr)
+            ->where('start_date', '<=', $dateStr)
+            ->where('end_date', '>=', $dateStr)
             ->whereNotIn('status', $excluded)
             ->exists()
         ) {
@@ -125,8 +125,8 @@ class AttendanceService
         }
 
         // Cek sebagai pegawai tambahan
-        return EmployeeBusinessTravelLetter::whereDate('start_date', '<=', $dateStr)
-            ->whereDate('end_date', '>=', $dateStr)
+        return EmployeeBusinessTravelLetter::where('start_date', '<=', $dateStr)
+            ->where('end_date', '>=', $dateStr)
             ->whereNotIn('status', $excluded)
             ->where(function ($q) use ($employee) {
                 $q->whereJsonContains('additional_employee_ids', (string) $employee->id)
@@ -316,7 +316,7 @@ class AttendanceService
             $lat,
             $lng
         );
-        $timeDiffSeconds = max(1, now()->diffInSeconds($last->attendance_time));
+        $timeDiffSeconds = max(1, (int) abs($last->attendance_time->diffInSeconds(now())));
         $speedKmh = ($distanceM / 1000) / ($timeDiffSeconds / 3600);
 
         if ($speedKmh > self::MAX_SPEED_KMH) {
@@ -433,33 +433,72 @@ class AttendanceService
         // Mark duplicates to identifies "valid" entries
         $processedLogs = self::markDuplicates($logs);
 
-        // 2. Presence & Late
+        // 2. Presence & Late (merge machine logs with online check-in records)
         $validCheckIns = $processedLogs->where('is_record_duplicate', false)->where('type', '0');
-        $presenceDays = $validCheckIns->pluck('timestamp')->map(fn ($t) => $t->format('Y-m-d'))->unique();
+        $presenceDateMap = [];
+        $lateDateMap = [];
 
         $schedules = AttendanceSchedule::where('is_active', true)->get();
-        $lateCount = 0;
+
         foreach ($validCheckIns as $log) {
+            $dateKey = $log->timestamp->format('Y-m-d');
+            $presenceDateMap[$dateKey] = true;
+
             $dayName = $log->timestamp->format('l');
             $dayInd = self::DAY_MAP[strtolower($dayName)] ?? $dayName;
             $sched = $schedules->first(fn ($schedule) => strcasecmp(trim((string) $schedule->day), $dayName) === 0
                 || strcasecmp(trim((string) $schedule->day), $dayInd) === 0);
             $threshold = $sched ? $sched->late_threshold : '07:30:59';
             if ($log->timestamp->format('H:i:s') > $threshold) {
-                $lateCount++;
+                $lateDateMap[$dateKey] = true;
             }
         }
 
-        // 3. Permits/Leave
-        $permits = $employee->employeePermissions()
-            ->where('approval_status', 'approved')
-            ->where(function ($q) use ($startOfMonth, $today) {
-                $q->whereBetween('start_permission_date', [$startOfMonth, $today])
-                    ->orWhereBetween('end_permission_date', [$startOfMonth, $today]);
-            })
+        $onlineCheckIns = EmployeeAttendanceRecord::query()
+            ->select(['attendance_time', 'attendance_status'])
+            ->where('pin', $employee->attendancePin())
+            ->where('source', 'online')
+            ->whereIn('state', ['check_in', 'in', 'dl_in'])
+            ->whereBetween('attendance_time', [$startOfMonth, $endOfMonth])
             ->get();
 
-        $permitDays = $permits->sum(fn ($p) => max(1, $p->start_permission_date->diffInDays($p->end_permission_date) + 1));
+        foreach ($onlineCheckIns as $record) {
+            $dateKey = Carbon::parse($record->attendance_time)->format('Y-m-d');
+            $presenceDateMap[$dateKey] = true;
+
+            if ($record->attendance_status === 'late') {
+                $lateDateMap[$dateKey] = true;
+            }
+        }
+
+        $presenceDays = collect(array_keys($presenceDateMap));
+        $lateCount = count($lateDateMap);
+
+        // 3. Permits/Leave (catch multi-month overlaps and clamp to [$startOfMonth, $today])
+        $startStr = $startOfMonth->toDateString();
+        $todayStr = $today->toDateString();
+        $permits = $employee->employeePermissions()
+            ->where('approval_status', 'approved')
+            ->where('start_permission_date', '<=', $todayStr)
+            ->where('end_permission_date', '>=', $startStr)
+            ->get();
+
+        $permitDateMap = [];
+        foreach ($permits as $permit) {
+            if (! $permit->start_permission_date || ! $permit->end_permission_date) {
+                continue;
+            }
+
+            $cursor = Carbon::parse(max($startStr, $permit->start_permission_date->toDateString()));
+            $permEnd = Carbon::parse(min($todayStr, $permit->end_permission_date->toDateString()));
+
+            while ($cursor <= $permEnd) {
+                $permitDateMap[$cursor->toDateString()] = true;
+                $cursor->addDay();
+            }
+        }
+
+        $permitDays = count($permitDateMap);
 
         // 4. Overtime
         $otIn = $processedLogs->where('is_record_duplicate', false)->where('type', '4');
@@ -478,25 +517,49 @@ class AttendanceService
         $hours = floor($totalMinutes / 60);
         $mins = $totalMinutes % 60;
 
-        // 5. Absence
-        // Count holidays and joint leave days for this employee
-        $specialScheduleDays = AttendanceSpecialSchedule::where('employee_id', $employee->id)
-            ->whereBetween('date', [$startOfMonth, $today])
-            ->where('is_working', false) // Not required to work
-            ->whereIn('type', ['libur_nasional', 'cuti_bersama'])
-            ->count();
+        // 5. Workdays & Absence using active schedules + special schedule overrides
+        $specialSchedules = AttendanceSpecialSchedule::where('employee_id', $employee->id)
+            ->whereBetween('date', [$startStr, $todayStr])
+            ->get();
 
-        $workDays = 0;
-        $current = $startOfMonth->copy();
-        while ($current <= $today) {
-            if (! $current->isSunday()) {
-                $workDays++;
+        $specialOverrideMap = [];
+        $specialScheduleDays = 0;
+        foreach ($specialSchedules as $special) {
+            $dateStr = $special->date->toDateString();
+            $specialOverrideMap[$dateStr] = (bool) $special->is_working;
+            if (! $special->is_working && in_array($special->type, ['libur_nasional', 'cuti_bersama'], true)) {
+                $specialScheduleDays++;
             }
-            $current->addDay();
         }
 
-        // Subtract holidays from work days
-        $effectiveWorkDays = max(0, $workDays - $specialScheduleDays);
+        $activeDaySet = [];
+        foreach ($schedules as $sched) {
+            $activeDaySet[strtolower(trim((string) $sched->day))] = true;
+        }
+        $hasSchedules = $activeDaySet !== [];
+
+        $effectiveWorkDays = 0;
+        $current = $startOfMonth->copy()->startOfDay();
+        $todayEnd = $today->copy()->startOfDay();
+        while ($current <= $todayEnd) {
+            $dateStr = $current->toDateString();
+
+            if (array_key_exists($dateStr, $specialOverrideMap)) {
+                if ($specialOverrideMap[$dateStr]) {
+                    $effectiveWorkDays++;
+                }
+            } elseif ($hasSchedules) {
+                $dayEng = strtolower($current->format('l'));
+                $dayInd = strtolower(self::DAY_MAP[$dayEng] ?? $dayEng);
+                if (isset($activeDaySet[$dayInd]) || isset($activeDaySet[$dayEng])) {
+                    $effectiveWorkDays++;
+                }
+            } elseif (! $current->isSunday()) {
+                $effectiveWorkDays++;
+            }
+
+            $current->addDay();
+        }
 
         $absenceDays = max(0, $effectiveWorkDays - $presenceDays->count() - $permitDays);
 

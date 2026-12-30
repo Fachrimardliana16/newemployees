@@ -18,7 +18,7 @@
         </div>
     @else
         <div class="panel-card overflow-hidden">
-            <div class="bg-gradient-to-r from-brand-700 to-brand-600 px-6 py-6 text-white">
+            <div class="bg-gradient-to-br from-brand-900 via-brand-800 to-brand-700 px-6 py-6 text-white">
                 <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
                     <div class="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white/15 text-2xl font-bold ring-1 ring-white/20">
                         @if ($employee->image)
@@ -34,29 +34,31 @@
                     </div>
                     <div class="grid grid-cols-3 gap-2 text-center">
                         <div class="rounded-xl bg-white/10 px-3 py-2 ring-1 ring-white/10">
-                            <p class="text-lg font-bold">{{ (int) ($monthly->total_in ?? 0) }}</p>
+                            <p class="text-lg font-bold tabular-nums">{{ (int) ($monthly->total_in ?? 0) }}</p>
                             <p class="text-[10px] text-blue-200">Masuk</p>
                         </div>
                         <div class="rounded-xl bg-white/10 px-3 py-2 ring-1 ring-white/10">
-                            <p class="text-lg font-bold">{{ (int) ($monthly->total_late ?? 0) }}</p>
+                            <p class="text-lg font-bold tabular-nums">{{ (int) ($monthly->total_late ?? 0) }}</p>
                             <p class="text-[10px] text-blue-200">Terlambat</p>
                         </div>
                         <div class="rounded-xl bg-white/10 px-3 py-2 ring-1 ring-white/10">
-                            <p class="text-lg font-bold">{{ $pendingPermissions }}</p>
+                            <p class="text-lg font-bold tabular-nums">{{ $pendingPermissions }}</p>
                             <p class="text-[10px] text-blue-200">Izin pending</p>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <div class="panel-tabs">
+            <div class="panel-tabs no-scrollbar" role="tablist" aria-label="Tab profil saya">
                 @foreach (['profil' => 'Profil', 'keluarga' => 'Keluarga', 'pelatihan' => 'Pelatihan', 'kehadiran' => 'Kehadiran', 'izin' => 'Izin', 'kontrak' => 'Kontrak', 'karir' => 'Karier', 'dokumen' => 'Dokumen'] as $key => $label)
                     <button
                         type="button"
+                        role="tab"
+                        aria-selected="{{ $tab === $key ? 'true' : 'false' }}"
                         wire:click="setTab('{{ $key }}')"
                         @class([
                             'panel-tab',
-                            'border-b-2 border-brand-600 text-brand-700' => $tab === $key,
+                            'border-b-2 border-brand-600 bg-brand-50/50 text-brand-700' => $tab === $key,
                             'text-slate-500 hover:text-slate-800' => $tab !== $key,
                         ])
                     >
@@ -283,8 +285,8 @@
     @endif
 
     @if ($showPasswordForm)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-md">
                 <h3 class="text-lg font-bold text-slate-900">Ubah Kata Sandi</h3>
                 <form wire:submit="updatePassword" class="mt-4 space-y-4">
                     <div>
@@ -311,22 +313,53 @@
     @endif
 
     @if ($showContactForm)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-                <h3 class="text-lg font-bold text-slate-900">Ubah Kontak</h3>
-                <p class="mt-1 text-sm text-slate-500">Perubahan kontak akan tercatat di activity log.</p>
-                <form wire:submit="updateContact" class="mt-4 space-y-4">
+        <div class="panel-modal-backdrop" wire:click.self="closeContactForm">
+            <div class="panel-modal-sheet max-w-lg">
+                <div class="panel-modal-header">
                     <div>
-                        <label class="panel-label" for="contact-phone">Nomor telepon</label>
-                        <input id="contact-phone" type="text" wire:model="contact_phone" class="panel-input">
-                        @error('contact_phone') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
+                        <h3 class="text-lg font-bold text-slate-900">Ubah Kontak & Profil</h3>
+                        <p class="mt-0.5 text-xs text-slate-500">Perubahan akan tercatat di activity log.</p>
+                    </div>
+                    <button type="button" wire:click="closeContactForm" class="panel-btn-icon h-9 w-9" aria-label="Tutup">
+                        <x-panel.icon name="x" class="h-4 w-4" />
+                    </button>
+                </div>
+                <form wire:submit="updateContact" class="mt-4 space-y-4">
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <label class="panel-label" for="contact-phone">Nomor telepon</label>
+                            <input id="contact-phone" type="text" wire:model="contact_phone" class="panel-input">
+                            @error('contact_phone') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="panel-label" for="contact-blood">Golongan darah</label>
+                            <select id="contact-blood" wire:model="contact_blood_type" class="panel-input">
+                                <option value="">— Pilih —</option>
+                                <option value="A">A</option>
+                                <option value="B">B</option>
+                                <option value="AB">AB</option>
+                                <option value="O">O</option>
+                            </select>
+                            @error('contact_blood_type') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
+                        </div>
+                    </div>
+                    <div>
+                        <label class="panel-label" for="contact-religion">Agama</label>
+                        <input id="contact-religion" type="text" wire:model="contact_religion" class="panel-input" placeholder="Contoh: Islam, Kristen, Katolik…">
+                        @error('contact_religion') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label class="panel-label" for="contact-address">Alamat</label>
                         <textarea id="contact-address" wire:model="contact_address" rows="3" class="panel-input"></textarea>
                         @error('contact_address') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
                     </div>
-                    <div class="flex justify-end gap-2 pt-2">
+                    <div>
+                        <label class="panel-label" for="contact-photo">Foto profil (opsional)</label>
+                        <input id="contact-photo" type="file" wire:model="contact_photo" accept=".jpg,.jpeg,.png,.webp" class="block w-full rounded-xl border border-dashed border-brand-200 bg-brand-50/40 px-3 py-2.5 text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white">
+                        <p class="mt-1 text-xs text-slate-400">JPG/PNG/WEBP, maks. 2 MB.</p>
+                        @error('contact_photo') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="panel-modal-footer">
                         <button type="button" wire:click="closeContactForm" class="panel-btn-secondary">Batal</button>
                         <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled">Simpan</button>
                     </div>

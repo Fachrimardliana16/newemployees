@@ -8,7 +8,6 @@
         :active="filled($search) ? 1 : 0"
         :summary="'Menampilkan '.$logs->count().' dari '.$logs->total().' aktivitas'"
     >
-
         <x-slot:actions>
             <x-panel.per-page />
         </x-slot:actions>

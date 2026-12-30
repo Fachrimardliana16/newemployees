@@ -6,6 +6,12 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+            @if ($canCreateEmployees)
+                <a href="{{ \App\Support\PanelContext::route('employees.create') }}" class="panel-btn-primary text-xs">
+                    + Tambah Pegawai
+                </a>
+            @endif
+
             @if ($canReportEmployees || $canImportEmployees)
                 <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                     <button type="button" x-on:click="open = ! open" class="panel-btn-secondary px-3 py-2 text-xs">
@@ -14,27 +20,44 @@
                         <x-panel.icon name="chevron-down" class="h-4 w-4" x-bind:class="open ? 'rotate-180' : ''" />
                     </button>
 
-                    <div x-show="open" x-cloak x-transition class="absolute right-0 z-40 mt-2 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+                    <div
+                        x-show="open"
+                        x-cloak
+                        x-transition:enter="transition ease-out duration-150"
+                        x-transition:enter-start="opacity-0 scale-95 -translate-y-1"
+                        x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                        x-transition:leave="transition ease-in duration-100"
+                        x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+                        x-transition:leave-end="opacity-0 scale-95 -translate-y-1"
+                        class="panel-dropdown absolute right-0 z-40 mt-2 w-64 origin-top-right p-1.5"
+                    >
                         @if ($canReportEmployees)
-                            <button type="button" wire:click="openReportModal" x-on:click="open = false" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                                <x-panel.icon name="document-text" class="h-4 w-4 text-slate-400" />
-                                Cetak Report PDF
+                            <button type="button" wire:click="openReportModal" x-on:click="open = false" class="panel-dropdown-item">
+                                <x-panel.icon name="document-text" class="h-4 w-4 text-[var(--color-brand-soft-text)]" />
+                                Cetak Report PDF (Filter)
                             </button>
-                            <a href="{{ route('report.career-schedule', ['year' => now()->year]) }}" target="_blank" rel="noopener" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                                <x-panel.icon name="calendar" class="h-4 w-4 text-slate-400" />
+                            <button type="button" wire:click="openScheduleModal" x-on:click="open = false" class="panel-dropdown-item">
+                                <x-panel.icon name="calendar" class="h-4 w-4 text-[var(--color-brand-soft-text)]" />
                                 Cetak Jadwal Kenaikan
-                            </a>
+                            </button>
                         @endif
                         @if ($canImportEmployees)
-                            <div class="my-1 border-t border-slate-100"></div>
-                            <a href="{{ \App\Support\PanelContext::route('employees.import-template', ['format' => 'xlsx']) }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                                <x-panel.icon name="document" class="h-4 w-4 text-slate-400" />
+                            <div class="my-1.5 border-t border-[var(--color-border-subtle)]"></div>
+                            <a href="{{ \App\Support\PanelContext::route('employees.import-template', ['format' => 'xlsx']) }}" class="panel-dropdown-item">
+                                <x-panel.icon name="document" class="h-4 w-4 text-[var(--color-brand-soft-text)]" />
                                 Download Template Excel
                             </a>
-                            <a href="{{ \App\Support\PanelContext::route('employees.import-template', ['format' => 'csv']) }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                                <x-panel.icon name="document" class="h-4 w-4 text-slate-400" />
+                            <a href="{{ \App\Support\PanelContext::route('employees.import-template', ['format' => 'csv']) }}" class="panel-dropdown-item">
+                                <x-panel.icon name="document" class="h-4 w-4 text-[var(--color-brand-soft-text)]" />
                                 Download Template CSV
                             </a>
+                            @if ($pendingAccountProvisionCount > 0 && ! in_array($accountProvisionStatus, ['queued', 'processing'], true))
+                                <div class="my-1.5 border-t border-[var(--color-border-subtle)]"></div>
+                                <button type="button" wire:click="provisionImportedAccounts" x-on:click="open = false" class="panel-dropdown-item text-emerald-700">
+                                    <x-panel.icon name="user-plus" class="h-4 w-4" />
+                                    Buat Akun Pegawai ({{ $pendingAccountProvisionCount }})
+                                </button>
+                            @endif
                         @endif
                     </div>
                 </div>
@@ -48,24 +71,34 @@
                         <x-panel.icon name="chevron-down" class="h-4 w-4" x-bind:class="open ? 'rotate-180' : ''" />
                     </button>
 
-                    <div x-show="open" x-cloak x-transition class="absolute right-0 z-40 mt-2 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
-                        <button type="button" wire:click="openImportModal" x-on:click="open = false" class="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-slate-50">
-                            <span class="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+                    <div
+                        x-show="open"
+                        x-cloak
+                        x-transition:enter="transition ease-out duration-150"
+                        x-transition:enter-start="opacity-0 scale-95 -translate-y-1"
+                        x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                        x-transition:leave="transition ease-in duration-100"
+                        x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+                        x-transition:leave-end="opacity-0 scale-95 -translate-y-1"
+                        class="panel-dropdown absolute right-0 z-40 mt-2 w-72 origin-top-right p-1.5"
+                    >
+                        <button type="button" wire:click="openImportModal" x-on:click="open = false" class="panel-dropdown-item items-start py-2.5">
+                            <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-100 text-brand-700">
                                 <x-panel.icon name="users" class="h-4 w-4" />
                             </span>
                             <span class="min-w-0">
-                                <span class="block text-sm font-semibold text-slate-800">Import Data Pegawai</span>
-                                <span class="block text-xs text-slate-500">CSV/XLS/XLSX, preview &amp; sync data.</span>
+                                <span class="block text-sm font-semibold text-[var(--color-text-primary)]">Import Data Pegawai</span>
+                                <span class="block text-xs font-normal text-[var(--color-text-muted)]">CSV/XLS/XLSX, preview &amp; sync data.</span>
                             </span>
                         </button>
 
-                        <button type="button" wire:click="openFamilyImport" x-on:click="open = false" class="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-slate-50">
-                            <span class="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+                        <button type="button" wire:click="openFamilyImport" x-on:click="open = false" class="panel-dropdown-item items-start py-2.5">
+                            <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
                                 <x-panel.icon name="user-group" class="h-4 w-4" />
                             </span>
                             <span class="min-w-0">
-                                <span class="block text-sm font-semibold text-slate-800">Import Data Keluarga</span>
-                                <span class="block text-xs text-slate-500">Template anggota keluarga &amp; kontak darurat.</span>
+                                <span class="block text-sm font-semibold text-[var(--color-text-primary)]">Import Data Keluarga</span>
+                                <span class="block text-xs font-normal text-[var(--color-text-muted)]">Template anggota keluarga &amp; kontak darurat.</span>
                             </span>
                         </button>
                     </div>
@@ -79,11 +112,63 @@
         </div>
     </div>
 
-    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <x-panel.stat-card label="Total Pegawai" :value="number_format($stats['totalEmployees'], 0, ',', '.')" :hint="number_format($stats['newEmployeesThisMonth'], 0, ',', '.').' baru bulan ini'" icon="users" />
-        <x-panel.stat-card label="Pegawai Tetap" :value="number_format($stats['permanentEmployees'], 0, ',', '.')" :hint="number_format($stats['contractEmployees'], 0, ',', '.').' pegawai kontrak'" icon="user-check" />
-        <x-panel.stat-card label="Kelengkapan Data" :value="$stats['completeDataPercentage'].'%'" :hint="number_format($stats['incompleteDataCount'], 0, ',', '.').' data tidak lengkap'" icon="chart-pie" />
-        <x-panel.stat-card label="Departemen Terbesar" :value="$stats['topDepartment']?->department?->name ?? 'Belum ada data'" :hint="number_format($stats['topDepartment']?->employee_count ?? 0, 0, ',', '.').' pegawai'" icon="building-office-2" />
+    <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div class="panel-card p-4">
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Total Pegawai</p>
+                    <p class="mt-1 text-2xl font-bold tracking-tight text-slate-900">{{ number_format($stats['totalEmployees'], 0, ',', '.') }}</p>
+                    <p class="mt-1 text-xs text-slate-500">{{ number_format($stats['newEmployeesThisMonth'], 0, ',', '.') }} baru bulan ini</p>
+                </div>
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                    <x-panel.icon name="users" class="h-5 w-5" />
+                </span>
+            </div>
+        </div>
+
+        <div class="panel-card p-4">
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Pegawai Tetap</p>
+                    <p class="mt-1 text-2xl font-bold tracking-tight text-slate-900">{{ number_format($stats['permanentEmployees'], 0, ',', '.') }}</p>
+                    <p class="mt-1 text-xs text-slate-500">{{ number_format($stats['contractEmployees'], 0, ',', '.') }} pegawai kontrak</p>
+                </div>
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                    <x-panel.icon name="user-check" class="h-5 w-5" />
+                </span>
+            </div>
+        </div>
+
+        <div class="panel-card p-4">
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Kelengkapan Data</p>
+                    <p class="mt-1 text-2xl font-bold tracking-tight text-slate-900">{{ $stats['completeDataPercentage'] }}%</p>
+                    <p class="mt-1 text-xs text-slate-500">{{ number_format($stats['incompleteDataCount'], 0, ',', '.') }} data tidak lengkap</p>
+                </div>
+                <span @class([
+                    'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+                    'bg-emerald-50 text-emerald-700' => $stats['completeDataPercentage'] >= 80,
+                    'bg-amber-50 text-amber-700' => $stats['completeDataPercentage'] < 80 && $stats['completeDataPercentage'] >= 60,
+                    'bg-rose-50 text-rose-700' => $stats['completeDataPercentage'] < 60,
+                ])>
+                    <x-panel.icon name="chart-pie" class="h-5 w-5" />
+                </span>
+            </div>
+        </div>
+
+        <div class="panel-card p-4">
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Departemen Terbesar</p>
+                    <p class="mt-1 truncate text-lg font-bold tracking-tight text-slate-900">{{ $stats['topDepartment']?->department?->name ?? 'Belum ada data' }}</p>
+                    <p class="mt-1 text-xs text-slate-500">{{ number_format($stats['topDepartment']?->employee_count ?? 0, 0, ',', '.') }} pegawai</p>
+                </div>
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700">
+                    <x-panel.icon name="building-office-2" class="h-5 w-5" />
+                </span>
+            </div>
+        </div>
     </div>
 
     <div class="flex gap-2 overflow-x-auto pb-1">
@@ -125,13 +210,20 @@
     </div>
 
     @if ($actionMessage !== '')
-        <div class="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-            <x-panel.icon name="check" class="mt-1 h-5 w-5 shrink-0" />
+        <div role="status" class="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+            <x-panel.icon name="check" class="mt-0.5 h-5 w-5 shrink-0" />
             <p>{{ $actionMessage }}</p>
         </div>
     @endif
 
-    @php($activeFilters = (filled($search) ? 1 : 0) + (filled($department) ? 1 : 0) + (filled($position) ? 1 : 0) + (filled($status) ? 1 : 0) + (filled($completeness) ? 1 : 0))
+    @if ($actionError !== '')
+        <div role="alert" class="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+            <x-panel.icon name="x" class="mt-0.5 h-5 w-5 shrink-0" />
+            <p>{{ $actionError }}</p>
+        </div>
+    @endif
+
+    @php $activeFilters = (filled($search) ? 1 : 0) + (filled($department) ? 1 : 0) + (filled($position) ? 1 : 0) + (filled($status) ? 1 : 0) + (filled($completeness) ? 1 : 0); @endphp
 
     <x-panel.filter
         :active="$activeFilters"
@@ -139,7 +231,17 @@
     >
         <x-slot:actions>
             <button type="button" wire:click="selectAllVisible" class="text-xs font-semibold text-brand-700 hover:text-brand-800">Pilih semua hasil</button>
-            <x-panel.per-page />
+            <span class="flex items-center gap-2 text-slate-500">
+                Baris
+                <x-panel.search-select
+                    model="perPage"
+                    :options="['15' => '15', '25' => '25', '50' => '50', '100' => '100', 'all' => 'Semua']"
+                    :selected="$perPage"
+                    :searchable="false"
+                    class="w-24"
+                    live
+                />
+            </span>
         </x-slot:actions>
 
         <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
@@ -261,11 +363,20 @@
                         <p class="mt-1 text-xs font-semibold text-rose-700">{{ $importExecutionMessage }}</p>
                     @endif
                 </div>
-                <div class="flex gap-2">
+                <div class="flex flex-wrap gap-2">
+                    @if ($importStatus === 'completed' && $pendingAccountProvisionCount > 0 && ! in_array($accountProvisionStatus, ['queued', 'processing'], true) && $canImportEmployees)
+                        <button type="button" wire:click="provisionImportedAccounts" class="panel-btn-primary panel-btn-sm" wire:loading.attr="disabled">
+                            Buat Akun Pegawai ({{ $pendingAccountProvisionCount }})
+                        </button>
+                    @endif
                     <button type="button" wire:click="refreshImportStatus" class="panel-btn-secondary text-xs">Cek status</button>
                     <button type="button" wire:click="dismissImportProgress" class="panel-btn-secondary text-xs">Tutup</button>
                 </div>
             </div>
+
+            @if ($accountProvisionMessage !== '')
+                <p class="mt-2 rounded-xl bg-white/80 px-3 py-2 text-xs font-semibold text-brand-800">{{ $accountProvisionMessage }}</p>
+            @endif
 
             <div class="mt-3 h-2 overflow-hidden rounded-full bg-white">
                 <div class="h-full rounded-full bg-brand-600 transition-all" style="width: {{ $importTotal > 0 ? min(100, round($importProcessed / $importTotal * 100)) : 0 }}%"></div>
@@ -328,15 +439,11 @@
                 <dl class="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 text-sm">
                     <div>
                         <dt class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Departemen</dt>
-                        <dd class="mt-1 truncate font-medium text-slate-700">{{ $employee->department?->name ?? '—' }}</dd>
+                        <dd class="mt-0.5 truncate font-medium text-slate-700">{{ $employee->department?->name ?? '—' }}</dd>
                     </div>
                     <div>
                         <dt class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Jabatan</dt>
-                        <dd class="mt-1 truncate font-medium text-slate-700">{{ $employee->position?->name ?? '—' }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-[10px] font-bold uppercase tracking-wide text-slate-400">PIN Absensi</dt>
-                        <dd class="mt-1 truncate font-medium text-slate-700">{{ $employee->attendancePin() }}</dd>
+                        <dd class="mt-0.5 truncate font-medium text-slate-700">{{ $employee->position?->name ?? '—' }}</dd>
                     </div>
                 </dl>
 
@@ -390,7 +497,8 @@
                             <th class="w-10 px-3 py-3"><span class="sr-only">Pilih</span></th>
                         @endif
                         <th class="px-5 py-3 font-semibold">Pegawai</th>
-                        <th class="px-5 py-3 font-semibold">Unit Kerja</th>
+                        <th class="px-5 py-3 font-semibold">NIPPAM</th>
+                        <th class="px-5 py-3 font-semibold">Departemen</th>
                         <th class="px-5 py-3 font-semibold">Jabatan</th>
                         <th class="px-5 py-3 font-semibold">Status</th>
                         <th class="px-5 py-3 text-right font-semibold">Aksi</th>
@@ -417,47 +525,48 @@
                                     </div>
                                     <div class="min-w-0">
                                         <p class="truncate font-semibold text-slate-900">{{ $employee->name }}</p>
-                                        <p class="truncate text-xs text-slate-500">{{ $employee->email ?: '—' }}</p>
-                                        <p class="mt-1 truncate text-xs text-slate-400">NIPPAM {{ $employee->nippam ?: '—' }} · PIN {{ $employee->attendancePin() }}</p>
+                                        <p class="truncate text-xs text-slate-500">{{ $employee->email }}</p>
                                     </div>
                                 </div>
                             </td>
-                            <td class="px-5 py-3 text-slate-600" data-label="Unit Kerja">
-                                <p class="font-medium text-slate-800">{{ $employee->department?->name ?? '—' }}</p>
-                                @if ($employee->subDepartment)
-                                    <p class="text-xs text-slate-500">{{ $employee->subDepartment->name }}</p>
-                                @endif
-                            </td>
-                            <td class="px-5 py-3 text-slate-600" data-label="Jabatan">
-                                <p class="font-medium text-slate-800">{{ $employee->position?->name ?? '—' }}</p>
-                                @if ($employee->grade)
-                                    <p class="text-xs text-slate-500">Gol. {{ $employee->grade->name }}</p>
-                                @endif
-                            </td>
-                            <td class="px-5 py-3 text-slate-600" data-label="Status">
-                                <span class="panel-badge bg-slate-50 text-slate-700 ring-1 ring-slate-200">{{ $employee->employmentStatus?->name ?? '—' }}</span>
-                                @if ($employee->entry_date)
-                                    <p class="mt-1 text-xs text-slate-400">Masuk {{ $employee->entry_date->translatedFormat('d M Y') }}</p>
-                                @endif
-                            </td>
+                            <td class="px-5 py-3 text-slate-600" data-label="NIPPAM">{{ $employee->nippam ?: '—' }}</td>
+                            <td class="px-5 py-3 text-slate-600" data-label="Departemen">{{ $employee->department?->name ?? '—' }}</td>
+                            <td class="px-5 py-3 text-slate-600" data-label="Jabatan">{{ $employee->position?->name ?? '—' }}</td>
+                            <td class="px-5 py-3 text-slate-600" data-label="Status">{{ $employee->employmentStatus?->name ?? '—' }}</td>
                             <td class="px-5 py-3 text-right" data-label="Aksi">
-                                <div class="flex items-center justify-end gap-1">
+                                <div class="inline-flex items-center gap-1">
                                     @if ($showArchived)
                                         @if ($canRestoreEmployees)
-                                            <x-panel.action-button icon="arrow-path" label="Pulihkan pegawai" tone="emerald" wire:click="restoreEmployee({{ $employee->id }})" />
+                                            <button type="button" wire:click="restoreEmployee({{ $employee->id }})" class="panel-action panel-action-success">
+                                                <x-panel.icon name="arrow-path" class="h-4 w-4" />
+                                                Pulihkan
+                                            </button>
                                         @endif
                                     @else
                                         @if ($canViewEmployees)
-                                            <x-panel.action-button icon="printer" label="Cetak profil" href="{{ route('employees.print', $employee->id) }}" target="_blank" rel="noopener" />
+                                            <a href="{{ route('employees.print', $employee->id) }}" target="_blank" rel="noopener" class="panel-action panel-action-neutral">
+                                                Cetak
+                                            </a>
+                                        @endif
+                                        @if ($canUpdateEmployees && $employee->hasIncompleteData())
+                                            <a href="{{ \App\Support\PanelContext::route('employees.edit', $employee->id) }}" class="panel-action panel-action-neutral text-amber-700" title="Data belum lengkap">
+                                                Lengkapi
+                                            </a>
+                                        @elseif ($canUpdateEmployees)
+                                            <a href="{{ \App\Support\PanelContext::route('employees.edit', $employee->id) }}" class="panel-action panel-action-primary">
+                                                Edit
+                                            </a>
                                         @endif
                                         @if ($canViewEmployees)
-                                            <x-panel.action-button icon="eye" label="Detail pegawai" tone="brand" href="{{ \App\Support\PanelContext::route('employees.show', $employee->id) }}" />
-                                        @endif
-                                        @if ($canUpdateEmployees)
-                                            <x-panel.action-button icon="pencil" label="Ubah pegawai" href="{{ \App\Support\PanelContext::route('employees.edit', $employee->id) }}" />
+                                            <a href="{{ \App\Support\PanelContext::route('employees.show', $employee->id) }}" class="panel-action panel-action-primary">
+                                                Detail
+                                                <x-panel.icon name="chevron-right" class="h-4 w-4" />
+                                            </a>
                                         @endif
                                         @if ($canDeleteEmployees)
-                                            <x-panel.action-button icon="trash" label="Hapus pegawai" tone="rose" wire:click="confirmDelete({{ $employee->id }})" />
+                                            <button type="button" wire:click="confirmDelete({{ $employee->id }})" class="panel-action panel-action-danger">
+                                                Hapus
+                                            </button>
                                         @endif
                                     @endif
                                 </div>
@@ -465,7 +574,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ $showArchived ? 5 : 6 }}" class="px-5 py-12 text-center text-sm text-slate-400">{{ $showArchived ? 'Tidak ada pegawai di arsip.' : 'Tidak ada pegawai yang cocok dengan filter.' }}</td>
+                            <td colspan="7" class="px-5 py-12 text-center text-sm text-slate-400">{{ $showArchived ? 'Tidak ada pegawai di arsip.' : 'Tidak ada pegawai yang cocok dengan filter.' }}</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -480,10 +589,11 @@
     </div>
 
     @if ($showDeleteModal)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-md">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
                 <h3 class="text-lg font-bold text-slate-900">Hapus pegawai?</h3>
-                <p class="mt-1 text-sm text-slate-500">
+                <p class="mt-1.5 text-sm text-slate-500">
                     @if ($deleteSelection)
                         <span class="font-semibold text-slate-700">{{ number_format(count($selectedEmployeeIds), 0, ',', '.') }} pegawai terpilih</span> akan dihapus dari daftar aktif.
                     @else
@@ -491,9 +601,9 @@
                     @endif
                     Data tidak dihapus permanen dan masih dapat dipulihkan administrator.
                 </p>
-                <div class="mt-6 flex justify-end gap-2">
+                <div class="panel-modal-footer">
                     <button type="button" wire:click="cancelDelete" class="panel-btn-secondary">Batal</button>
-                    <button type="button" wire:click="deleteEmployee" class="panel-btn-primary bg-rose-600 hover:bg-rose-700" wire:loading.attr="disabled" wire:target="deleteEmployee">
+                    <button type="button" wire:click="deleteEmployee" class="panel-btn-danger" wire:loading.attr="disabled" wire:target="deleteEmployee">
                         Ya, hapus
                     </button>
                 </div>
@@ -502,14 +612,15 @@
     @endif
 
     @if ($showImportModal)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 py-8 backdrop-blur-sm">
-            <div class="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl">
-                <div class="flex items-start justify-between gap-3">
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-3xl">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
+                <div class="panel-modal-header">
                     <div>
                         <h3 class="text-lg font-bold text-slate-900">Import / Sync Data Pegawai</h3>
-                        <p class="mt-1 text-sm text-slate-500">Unggah CSV/XLS/XLSX, periksa preview, lalu submit ke background queue.</p>
+                        <p class="mt-0.5 text-sm text-slate-500">Unggah CSV/XLS/XLSX, periksa preview, lalu submit ke background queue.</p>
                     </div>
-                    <button type="button" wire:click="closeImportModal" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" aria-label="Tutup">
+                    <button type="button" wire:click="closeImportModal" class="rounded-xl p-1.5 text-slate-400 transition hover:bg-brand-50 hover:text-brand-700" aria-label="Tutup">
                         <x-panel.icon name="x" class="h-5 w-5" />
                     </button>
                 </div>
@@ -561,7 +672,7 @@
                     </div>
                 @endif
 
-                <div class="mt-6 flex flex-wrap justify-end gap-2">
+                <div class="panel-modal-footer flex-wrap">
                     <button type="button" wire:click="closeImportModal" class="panel-btn-secondary">Batal</button>
                     <button type="button" wire:click="generateImportPreview" class="panel-btn-primary" wire:loading.attr="disabled" wire:target="generateImportPreview">
                         <span wire:loading.remove wire:target="generateImportPreview">Generate Preview</span>
@@ -573,14 +684,15 @@
     @endif
 
     @if ($showImportPreview && $importPreview)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 py-8 backdrop-blur-sm">
-            <div class="w-full max-w-6xl rounded-2xl bg-white p-6 shadow-2xl">
-                <div class="flex items-start justify-between gap-3">
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-6xl">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
+                <div class="panel-modal-header">
                     <div>
                         <h3 class="text-lg font-bold text-slate-900">Preview Import Pegawai</h3>
-                        <p class="mt-1 text-sm text-slate-500">Periksa data sebelum disimpan. Submit akan memproses {{ number_format($importPreview['summary']['total_rows'] ?? 0, 0, ',', '.') }} baris di background.</p>
+                        <p class="mt-0.5 text-sm text-slate-500">Periksa data sebelum disimpan. Submit akan memproses {{ number_format($importPreview['summary']['total_rows'] ?? 0, 0, ',', '.') }} baris di background.</p>
                     </div>
-                    <button type="button" wire:click="closeImportPreview" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" aria-label="Tutup">
+                    <button type="button" wire:click="closeImportPreview" class="rounded-xl p-1.5 text-slate-400 transition hover:bg-brand-50 hover:text-brand-700" aria-label="Tutup">
                         <x-panel.icon name="x" class="h-5 w-5" />
                     </button>
                 </div>
@@ -627,7 +739,7 @@
                         </thead>
                         <tbody class="divide-y divide-slate-100">
                             @foreach (array_slice($importPreview['processedData'], 0, 50) as $item)
-                                @php($row = $item['row'] ?? [])
+                                @php $row = $item['row'] ?? []; @endphp
                                 <tr>
                                     <td class="px-3 py-2 text-slate-500">{{ $item['line_number'] ?? '—' }}</td>
                                     <td class="px-3 py-2">
@@ -664,81 +776,98 @@
         </div>
     @endif
 
-
     @if ($showReportModal)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl" style="max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto;">
-                <div class="flex items-start justify-between gap-3">
+        <div class="panel-modal-backdrop" wire:click.self="closeReportModal">
+            <div class="panel-modal-sheet max-w-lg">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
+                <div class="panel-modal-header">
                     <div>
-                        <h3 class="text-lg font-bold text-slate-900">Cetak Report PDF</h3>
-                        <p class="mt-1 text-sm text-slate-500">Pilih filter data pegawai yang akan dicetak.</p>
+                        <h3 class="text-lg font-bold text-slate-900">Cetak Report Pegawai (PDF)</h3>
+                        <p class="mt-0.5 text-xs text-slate-500">Pilih filter laporan sebelum mencetak.</p>
                     </div>
-                    <button type="button" wire:click="closeReportModal" class="text-slate-400 hover:text-slate-700">✕</button>
+                    <button type="button" wire:click="closeReportModal" class="panel-btn-icon h-9 w-9" aria-label="Tutup">
+                        <x-panel.icon name="x" class="h-4 w-4" />
+                    </button>
                 </div>
 
-                <form action="{{ \App\Support\PanelContext::route('employees.report-pdf') }}" method="GET" target="_blank" rel="noopener" class="mt-5 grid gap-3 sm:grid-cols-2">
+                <div class="mt-4 space-y-4">
                     <div>
-                        <label class="panel-label">Departemen / Unit Kerja</label>
-                        <select name="department" class="panel-input">
-                            <option value="">Semua</option>
-                            @foreach ($departments as $item)
-                                <option value="{{ $item->id }}" @selected((string) $department === (string) $item->id)>{{ $item->name }}</option>
-                            @endforeach
-                        </select>
+                        <label class="panel-label">Departemen / Bagian</label>
+                        <x-panel.search-select model="reportDepartment" :options="$departments->pluck('name', 'id')->all()" :selected="$reportDepartment" placeholder="Semua departemen" empty-label="Semua departemen" allow-empty live />
                     </div>
                     <div>
                         <label class="panel-label">Jabatan</label>
-                        <select name="position" class="panel-input">
-                            <option value="">Semua</option>
-                            @foreach ($positions as $item)
-                                <option value="{{ $item->id }}" @selected((string) $position === (string) $item->id)>{{ $item->name }}</option>
-                            @endforeach
-                        </select>
+                        <x-panel.search-select model="reportPosition" :options="$positions->pluck('name', 'id')->all()" :selected="$reportPosition" placeholder="Semua jabatan" empty-label="Semua jabatan" allow-empty live />
                     </div>
                     <div>
                         <label class="panel-label">Status Kepegawaian</label>
-                        <select name="status" class="panel-input">
-                            <option value="">Semua</option>
-                            @foreach ($statuses as $item)
-                                <option value="{{ $item->id }}" @selected((string) $status === (string) $item->id)>{{ $item->name }}</option>
-                            @endforeach
-                        </select>
+                        <x-panel.search-select model="reportStatus" :options="$statuses->pluck('name', 'id')->all()" :selected="$reportStatus" placeholder="Semua status" empty-label="Semua status" allow-empty live />
                     </div>
                     <div>
-                        <label class="panel-label">Pendidikan</label>
-                        <select name="education" class="panel-input">
-                            <option value="">Semua</option>
-                            @foreach (($educations ?? []) as $item)
-                                <option value="{{ $item->id }}">{{ $item->name }}</option>
-                            @endforeach
-                        </select>
+                        <label class="panel-label">Tingkat Pendidikan</label>
+                        <x-panel.search-select model="reportEducation" :options="$educations->pluck('name', 'id')->all()" :selected="$reportEducation" placeholder="Semua pendidikan" empty-label="Semua pendidikan" allow-empty live />
                     </div>
                     <div>
-                        <label class="panel-label">Golongan</label>
-                        <select name="grade" class="panel-input">
-                            <option value="">Semua</option>
-                            @foreach (($grades ?? []) as $item)
-                                <option value="{{ $item->id }}">{{ $item->name }}</option>
-                            @endforeach
-                        </select>
+                        <label class="panel-label">Golongan / Grade</label>
+                        <x-panel.search-select model="reportGrade" :options="$grades->pluck('name', 'id')->all()" :selected="$reportGrade" placeholder="Semua golongan" empty-label="Semua golongan" allow-empty live />
                     </div>
                     <div>
                         <label class="panel-label">Jenis Kelamin</label>
-                        <select name="gender" class="panel-input">
-                            <option value="">Semua</option>
-                            <option value="male">Laki-laki</option>
-                            <option value="female">Perempuan</option>
-                        </select>
+                        <x-panel.search-select model="reportGender" :options="['male' => 'Laki-laki', 'female' => 'Perempuan']" :selected="$reportGender" :searchable="false" placeholder="Semua jenis kelamin" empty-label="Semua jenis kelamin" allow-empty live />
                     </div>
+                </div>
 
-                    <div class="mt-2 flex justify-end gap-2 sm:col-span-2">
-                        <button type="button" wire:click="closeReportModal" class="panel-btn-secondary">Batal</button>
-                        <button type="submit" class="panel-btn-primary">
-                            <x-panel.icon name="printer" class="h-4 w-4" />
-                            Cetak PDF
-                        </button>
+                <div class="panel-modal-footer">
+                    <button type="button" wire:click="closeReportModal" class="panel-btn-secondary">Batal</button>
+                    <a
+                        href="{{ \App\Support\PanelContext::route('employees.report-pdf', array_filter(['department' => $reportDepartment ?: null, 'position' => $reportPosition ?: null, 'status' => $reportStatus ?: null, 'education' => $reportEducation ?: null, 'grade' => $reportGrade ?: null, 'gender' => $reportGender ?: null])) }}"
+                        target="_blank"
+                        rel="noopener"
+                        wire:click="closeReportModal"
+                        class="panel-btn-primary"
+                    >
+                        Cetak PDF
+                    </a>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($showScheduleModal)
+        <div class="panel-modal-backdrop" wire:click.self="closeScheduleModal">
+            <div class="panel-modal-sheet max-w-sm">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
+                <div class="panel-modal-header">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">Cetak Jadwal Kenaikan</h3>
+                        <p class="mt-0.5 text-xs text-slate-500">Jadwal KGB dan kenaikan golongan per tahun.</p>
                     </div>
-                </form>
+                    <button type="button" wire:click="closeScheduleModal" class="panel-btn-icon h-9 w-9" aria-label="Tutup">
+                        <x-panel.icon name="x" class="h-4 w-4" />
+                    </button>
+                </div>
+
+                <div class="mt-4">
+                    <label class="panel-label" for="schedule-year">Tahun Jadwal</label>
+                    <select id="schedule-year" wire:model.live="scheduleYear" class="panel-input">
+                        @for ($y = now()->year; $y <= now()->year + 5; $y++)
+                            <option value="{{ $y }}">{{ $y }}</option>
+                        @endfor
+                    </select>
+                </div>
+
+                <div class="panel-modal-footer">
+                    <button type="button" wire:click="closeScheduleModal" class="panel-btn-secondary">Batal</button>
+                    <a
+                        href="{{ route('report.career-schedule', ['year' => $scheduleYear ?: now()->year]) }}"
+                        target="_blank"
+                        rel="noopener"
+                        wire:click="closeScheduleModal"
+                        class="panel-btn-primary"
+                    >
+                        Buka Laporan
+                    </a>
+                </div>
             </div>
         </div>
     @endif

@@ -2,22 +2,18 @@
 
 namespace App\Livewire\Panel\Attendance;
 
-use App\Livewire\Concerns\HasPerPage;
-
-use App\Models\AttendanceSpecialSchedule;
 use App\Models\Employee;
 use App\Models\EmployeeAttendanceRecord;
-use App\Models\EmployeePermission;
 use App\Models\MasterOfficeLocation;
 use App\Support\PanelContext;
-use App\Support\UploadLimiter;
+use App\Support\PanelFiles;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -45,33 +41,39 @@ class Index extends Component
     #[Url(except: '')]
     public string $status = '';
 
-    #[Url(except: '')]
-    public string $radius = '';
+    public string $withinRadius = '';
 
-    #[Url(except: '')]
+    public string $officeLocationId = '';
+
     public string $trashed = '';
 
-    /** @var array<int, int> */
-    public array $selected = [];
+    /** @var array<int, string> */
+    public array $selectedIds = [];
 
-    public bool $showDetail = false;
-    public ?int $detailId = null;
+    public string $selectionMessage = '';
 
-    public bool $showManual = false;
+    public ?int $viewingId = null;
+
+    public ?int $deletingId = null;
+
+    public bool $showManualModal = false;
+
     /** @var array<string, mixed> */
     public array $manualForm = [];
+
     public $manualPhoto;
 
-    public bool $showReport = false;
-    /** @var array<string, mixed> */
-    public array $reportForm = [];
+    public bool $showReportModal = false;
 
-    public bool $showSummary = false;
-    /** @var array<string, mixed> */
-    public array $summaryForm = [];
+    public string $reportType = 'detail';
 
-    public string $activeFrom = '';
-    public string $activeTo = '';
+    public string $reportFrom = '';
+
+    public string $reportTo = '';
+
+    public string $reportEmployeeId = '';
+
+    public string $reportOfficeLocationId = '';
 
     public function mount(): void
     {
@@ -79,40 +81,62 @@ class Index extends Component
 
         $this->startDate = $this->startDate ?: now()->startOfMonth()->toDateString();
         $this->endDate = $this->endDate ?: now()->toDateString();
-        $this->activeFrom = $this->activeFrom ?: now()->toDateString();
-        $this->activeTo = $this->activeTo ?: now()->toDateString();
-        $this->trashed = in_array($this->trashed, ['with', 'only'], true) ? $this->trashed : '';
-        $this->resetReportForms();
+        $this->reportFrom = $this->startDate;
+        $this->reportTo = $this->endDate;
     }
 
-    public function updated(string $property, mixed $value = null): void
+    public function updated(string $property): void
     {
-        if (in_array($property, ['startDate', 'endDate', 'search', 'state', 'status', 'radius', 'trashed'], true)) {
+        if (in_array($property, ['startDate', 'endDate', 'search', 'state', 'status', 'withinRadius', 'officeLocationId', 'trashed', 'perPage'], true)) {
+            if ($property === 'trashed') {
+                $this->clearSelection();
+            }
             $this->resetPage();
         }
     }
 
     public function resetFilters(): void
     {
-        $this->reset(['search', 'state', 'status', 'radius', 'trashed']);
+        $this->reset(['search', 'state', 'status', 'withinRadius', 'officeLocationId', 'trashed']);
         $this->startDate = now()->startOfMonth()->toDateString();
         $this->endDate = now()->toDateString();
-        $this->perPage = '10';
+        $this->clearSelection();
         $this->resetPage();
     }
 
-    public function openDetail(int $id): void
+    public function selectAllVisible(): void
     {
-        $this->detailId = $id;
-        $this->showDetail = true;
+        $this->selectedIds = $this->buildQuery()
+            ->paginate($this->perPageCount())
+            ->getCollection()
+            ->map(fn (EmployeeAttendanceRecord $row): string => (string) $row->id)
+            ->values()
+            ->all();
+        $this->selectionMessage = '';
     }
 
-    public function closeDetail(): void
+    public function clearSelection(): void
     {
-        $this->reset(['showDetail', 'detailId']);
+        $this->selectedIds = [];
+        $this->selectionMessage = '';
     }
 
-    public function openManual(): void
+    public function deleteSelected(): void
+    {
+        abort_unless($this->canDelete(), 403);
+
+        $ids = array_values(array_unique(array_filter(array_map('intval', $this->selectedIds), fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return;
+        }
+
+        $deleted = EmployeeAttendanceRecord::query()->whereIn('id', $ids)->delete();
+        $this->selectedIds = [];
+        $this->selectionMessage = "{$deleted} catatan kehadiran dipindahkan ke arsip.";
+        $this->resetPage();
+    }
+
+    public function openManualModal(): void
     {
         abort_unless($this->canCreate(), 403);
 
@@ -120,233 +144,206 @@ class Index extends Component
             'employee_id' => '',
             'state' => 'in',
             'attendance_time' => now()->format('Y-m-d\TH:i'),
-            'attendance_status' => 'on_time',
+            'attendance_status' => 'late',
             'office_location_id' => '',
             'verification' => '',
         ];
         $this->manualPhoto = null;
         $this->resetValidation();
-        $this->showManual = true;
+        $this->showManualModal = true;
     }
 
-    public function closeManual(): void
+    public function closeManualModal(): void
     {
-        $this->reset('showManual', 'manualForm', 'manualPhoto');
+        $this->reset(['showManualModal', 'manualForm', 'manualPhoto']);
         $this->resetValidation();
     }
 
-    public function saveManual(): void
+    public function saveManualAttendance(): void
     {
         abort_unless($this->canCreate(), 403);
 
         $this->validate([
             'manualForm.employee_id' => ['required', 'integer', 'exists:employees,id'],
-            'manualForm.state' => ['required', 'in:in,out,dl_in,dl_out,ot_in,ot_out'],
+            'manualForm.state' => ['required', 'in:in,out,dl_in,dl_out,ot_in,ot_out,check_in,check_out'],
             'manualForm.attendance_time' => ['required', 'date'],
             'manualForm.attendance_status' => ['required', 'in:on_time,late,early'],
             'manualForm.office_location_id' => ['nullable', 'integer', 'exists:master_office_locations,id'],
             'manualForm.verification' => ['required', 'string', 'max:1000'],
-            'manualPhoto' => ['required', 'image', 'mimes:jpg,jpeg,png', 'max:10240'],
-        ], [], [
-            'manualForm.employee_id' => 'pegawai',
-            'manualForm.state' => 'status kehadiran',
-            'manualForm.attendance_time' => 'waktu kehadiran',
-            'manualForm.attendance_status' => 'ketepatan waktu',
-            'manualForm.office_location_id' => 'lokasi kantor',
-            'manualForm.verification' => 'catatan/alasan',
-            'manualPhoto' => 'foto bukti',
+            'manualPhoto' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ], [
+            'manualForm.employee_id.required' => 'Pegawai wajib dipilih.',
+            'manualForm.verification.required' => 'Alasan bypass wajib diisi.',
+            'manualPhoto.required' => 'Foto bukti kehadiran wajib diunggah.',
         ]);
 
-        if ($this->manualPhoto && ! UploadLimiter::allow('attendance-manual')) {
-            $this->addError('manualPhoto', 'Terlalu banyak upload. Coba lagi nanti.');
-
-            return;
-        }
-
-        $employee = Employee::query()->find((int) $this->manualForm['employee_id']);
-        abort_unless($employee, 404);
-
-        $photoPath = $this->manualPhoto?->store('attendance/manual_bypass', 'public');
-        $isIn = in_array($this->manualForm['state'], ['in', 'check_in', 'ot_in', 'dl_in'], true);
+        $employee = Employee::query()->findOrFail((int) $this->manualForm['employee_id']);
+        $path = PanelFiles::storeOptimized($this->manualPhoto, 'attendance/manual_bypass', 'local', 1280, 80);
+        $state = (string) $this->manualForm['state'];
 
         EmployeeAttendanceRecord::create([
-            'pin' => $employee->pin ?: $employee->id,
+            'pin' => $employee->pin ?: (string) $employee->id,
             'employee_name' => $employee->name,
             'attendance_time' => $this->manualForm['attendance_time'],
-            'state' => $this->manualForm['state'],
+            'state' => $state,
             'attendance_status' => $this->manualForm['attendance_status'],
-            'verification' => $this->manualForm['verification'],
+            'verification' => trim((string) $this->manualForm['verification']),
             'device' => 'Bypass Admin',
-            'office_location_id' => $this->manualForm['office_location_id'] ?: null,
-            'is_within_radius' => true,
-            'picture' => $photoPath,
-            'photo_checkin' => $isIn ? $photoPath : null,
-            'photo_checkout' => $isIn ? null : $photoPath,
             'source' => 'manual',
+            'office_location_id' => ! empty($this->manualForm['office_location_id']) ? (int) $this->manualForm['office_location_id'] : null,
+            'is_within_radius' => true,
+            'picture' => $path,
+            'photo_checkin' => in_array($state, ['in', 'check_in', 'ot_in', 'dl_in'], true) ? $path : null,
+            'photo_checkout' => in_array($state, ['out', 'check_out', 'ot_out', 'dl_out'], true) ? $path : null,
             'users_id' => Auth::id(),
         ]);
 
-        Cache::forget('attendance_panel_stats_'.now()->toDateString());
-        $this->closeManual();
+        $this->closeManualModal();
         $this->resetPage();
         session()->flash('success', 'Kehadiran manual berhasil disimpan.');
     }
 
-    public function syncNames(): void
+    public function syncUnknownNames(): void
     {
-        abort_unless($this->canUpdate(), 403);
+        abort_unless($this->canCreate(), 403);
 
-        $updated = 0;
+        $employees = Employee::query()->whereNotNull('pin')->pluck('name', 'pin');
+        $totalUpdated = 0;
 
-        Employee::query()
-            ->whereNotNull('pin')
-            ->select(['id', 'name', 'pin'])
-            ->chunkById(200, function ($employees) use (&$updated): void {
-                foreach ($employees as $employee) {
-                    $updated += EmployeeAttendanceRecord::query()
-                        ->where('pin', $employee->pin)
-                        ->where(function (Builder $query): void {
-                            $query->where('employee_name', 'like', 'Unknown%')
-                                ->orWhereNull('employee_name')
-                                ->orWhere('employee_name', '');
-                        })
-                        ->update(['employee_name' => $employee->name]);
-                }
-            });
+        foreach ($employees as $pin => $name) {
+            $count = EmployeeAttendanceRecord::query()
+                ->where('pin', $pin)
+                ->where(function (Builder $query): void {
+                    $query->where('employee_name', 'like', 'Unknown%')
+                        ->orWhereNull('employee_name');
+                })
+                ->update(['employee_name' => $name]);
+            $totalUpdated += $count;
+        }
 
         session()->flash(
             'success',
-            $updated > 0
-                ? 'Berhasil memperbarui '.$updated.' catatan dengan nama pegawai terbaru.'
-                : 'Tidak ada catatan "Unknown" yang perlu diperbarui.',
+            $totalUpdated > 0
+                ? "Sinkronisasi berhasil: {$totalUpdated} data diperbarui dengan nama pegawai."
+                : 'Semua data sudah sesuai atau tidak ada PIN yang cocok ditemukan.'
         );
     }
 
-    public function deleteRecord(int $id): void
+    public function openReportModal(string $type = 'detail'): void
     {
-        abort_unless($this->canDelete(), 403);
-
-        $this->findRecord($id)->delete();
-        Cache::forget('attendance_panel_stats_'.now()->toDateString());
-        session()->flash('success', 'Catatan kehadiran dihapus.');
+        $this->reportType = in_array($type, ['detail', 'summary'], true) ? $type : 'detail';
+        $this->reportFrom = $this->startDate ?: now()->startOfMonth()->toDateString();
+        $this->reportTo = $this->endDate ?: now()->toDateString();
+        $this->reportEmployeeId = '';
+        $this->reportOfficeLocationId = $this->officeLocationId;
+        $this->showReportModal = true;
     }
 
-    public function restoreRecord(int $id): void
+    public function closeReportModal(): void
     {
-        abort_unless($this->canDelete(), 403);
-
-        $this->findRecord($id)->restore();
-        session()->flash('success', 'Catatan kehadiran dipulihkan.');
+        $this->showReportModal = false;
     }
 
-    public function forceDeleteRecord(int $id): void
+    public function openView(int $id): void
+    {
+        abort_unless(PanelContext::allows(Auth::user(), 'view_any_employee_attendance_record'), 403);
+        EmployeeAttendanceRecord::withTrashed()->findOrFail($id);
+        $this->viewingId = $id;
+    }
+
+    public function closeView(): void
+    {
+        $this->viewingId = null;
+    }
+
+    public function confirmDelete(int $id): void
     {
         abort_unless($this->canDelete(), 403);
+        EmployeeAttendanceRecord::query()->findOrFail($id);
+        $this->deletingId = $id;
+    }
 
-        $this->findRecord($id)->forceDelete();
-        Cache::forget('attendance_panel_stats_'.now()->toDateString());
+    public function cancelDelete(): void
+    {
+        $this->deletingId = null;
+    }
+
+    public function delete(): void
+    {
+        abort_unless($this->canDelete() && $this->deletingId !== null, 403);
+        $record = EmployeeAttendanceRecord::query()->findOrFail($this->deletingId);
+        $record->delete();
+        $this->deletingId = null;
+        $this->resetPage();
+        session()->flash('success', 'Catatan kehadiran dipindahkan ke arsip.');
+    }
+
+    public function restore(int $id): void
+    {
+        abort_unless($this->canDelete(), 403);
+        $record = EmployeeAttendanceRecord::withTrashed()->findOrFail($id);
+        $record->restore();
+        session()->flash('success', 'Catatan kehadiran berhasil dipulihkan.');
+    }
+
+    public function forceDelete(int $id): void
+    {
+        abort_unless($this->canDelete(), 403);
+        $record = EmployeeAttendanceRecord::withTrashed()->findOrFail($id);
+        $files = array_unique(array_filter([$record->picture, $record->photo_checkin, $record->photo_checkout]));
+        $record->forceDelete();
+
+        foreach ($files as $path) {
+            PanelFiles::delete($path);
+        }
+
         session()->flash('success', 'Catatan kehadiran dihapus permanen.');
     }
 
-    public function bulkDelete(): void
+    private function canCreate(): bool
     {
-        abort_unless($this->canDelete(), 403);
-
-        if ($this->selected === []) {
-            return;
-        }
-
-        EmployeeAttendanceRecord::query()->whereIn('id', $this->selected)->delete();
-        $this->selected = [];
-        Cache::forget('attendance_panel_stats_'.now()->toDateString());
-        session()->flash('success', 'Catatan terpilih dihapus.');
+        return PanelContext::allows(
+            Auth::user(),
+            'create_employee_attendance_record',
+            'update_employee_attendance_record',
+        );
     }
 
-    public function bulkRestore(): void
+    private function canDelete(): bool
     {
-        abort_unless($this->canDelete(), 403);
-
-        if ($this->selected === []) {
-            return;
-        }
-
-        EmployeeAttendanceRecord::withTrashed()->whereIn('id', $this->selected)->restore();
-        $this->selected = [];
-        session()->flash('success', 'Catatan terpilih dipulihkan.');
+        return PanelContext::allows(Auth::user(), 'delete_employee_attendance_record');
     }
 
-    public function bulkForceDelete(): void
+    private function buildQuery(): Builder
     {
-        abort_unless($this->canDelete(), 403);
-
-        if ($this->selected === []) {
-            return;
-        }
-
-        EmployeeAttendanceRecord::withTrashed()->whereIn('id', $this->selected)->forceDelete();
-        $this->selected = [];
-        Cache::forget('attendance_panel_stats_'.now()->toDateString());
-        session()->flash('success', 'Catatan terpilih dihapus permanen.');
-    }
-
-    public function openReport(): void
-    {
-        $this->resetReportForms();
-        $this->showReport = true;
-    }
-
-    public function closeReport(): void
-    {
-        $this->showReport = false;
-    }
-
-    public function openSummary(): void
-    {
-        $this->resetReportForms();
-        $this->showSummary = true;
-    }
-
-    public function closeSummary(): void
-    {
-        $this->showSummary = false;
-    }
-
-    public function render(): View
-    {
-        abort_unless(PanelContext::allows(Auth::user(), 'view_any_employee_attendance_record'), 403);
-
-        $query = $this->filteredQuery();
-        $totalInRange = (clone $query)->count();
-        $uniqueEmployees = (clone $query)->distinct('pin')->count('pin');
-        $records = $query->latest('attendance_time')->paginate($this->perPageCount());
-
-        return view('livewire.panel.attendance.index', [
-            'records' => $records,
-            'totalInRange' => $totalInRange,
-            'uniqueEmployees' => $uniqueEmployees,
-            'stats' => $this->stats(),
-            'activePermissions' => $this->activePermissions(),
-            'activePermissionCount' => $this->activePermissionCount(),
-            'detail' => $this->detailId !== null
-                ? EmployeeAttendanceRecord::withTrashed()->with('officeLocation')->find($this->detailId)
-                : null,
-            'employees' => Employee::query()->orderBy('name')->pluck('name', 'id'),
-            'officeLocations' => MasterOfficeLocation::query()->orderBy('name')->pluck('name', 'id'),
-            'canCreate' => $this->canCreate(),
-            'canUpdate' => $this->canUpdate(),
-            'canDelete' => $this->canDelete(),
-        ]);
-    }
-
-    private function filteredQuery(): Builder
-    {
-        $start = $this->startDate.' 00:00:00';
-        $end = $this->endDate.' 23:59:59';
+        $start = ($this->startDate ?: now()->startOfMonth()->toDateString()).' 00:00:00';
+        $end = ($this->endDate ?: now()->toDateString()).' 23:59:59';
 
         return EmployeeAttendanceRecord::query()
             ->with('officeLocation:id,name')
-            ->when($this->trashed === 'with', fn (Builder $query) => $query->withTrashed())
-            ->when($this->trashed === 'only', fn (Builder $query) => $query->onlyTrashed())
+            ->select([
+                'id',
+                'pin',
+                'employee_name',
+                'attendance_time',
+                'state',
+                'attendance_status',
+                'location_address',
+                'source',
+                'office_location_id',
+                'distance_from_office',
+                'is_within_radius',
+                'check_latitude',
+                'check_longitude',
+                'device',
+                'verification',
+                'picture',
+                'photo_checkin',
+                'photo_checkout',
+                'deleted_at',
+            ])
+            ->when($this->trashed === 'with', fn (Builder $q) => $q->withTrashed())
+            ->when($this->trashed === 'only', fn (Builder $q) => $q->onlyTrashed())
             ->where('attendance_time', '>=', $start)
             ->where('attendance_time', '<=', $end)
             ->when($this->search !== '', function (Builder $query): void {
@@ -355,111 +352,33 @@ class Index extends Component
             })
             ->when($this->state !== '', fn (Builder $query) => $query->where('state', $this->state))
             ->when($this->status !== '', fn (Builder $query) => $query->where('attendance_status', $this->status))
-            ->when($this->radius !== '', fn (Builder $query) => $query->where('is_within_radius', $this->radius === '1'));
+            ->when($this->officeLocationId !== '', fn (Builder $query) => $query->where('office_location_id', (int) $this->officeLocationId))
+            ->when($this->withinRadius !== '', fn (Builder $query) => $query->where('is_within_radius', $this->withinRadius === '1'))
+            ->latest('attendance_time');
     }
 
-    /**
-     * @return array<int, array{label: string, value: int, hint: string, icon: string}>
-     */
-    private function stats(): array
+    public function render(): View
     {
-        return Cache::remember('attendance_panel_stats_'.now()->toDateString(), now()->addMinutes(5), function (): array {
-            $today = now()->toDateString();
+        abort_unless(PanelContext::allows(Auth::user(), 'view_any_employee_attendance_record'), 403);
 
-            $present = EmployeeAttendanceRecord::query()
-                ->whereDate('attendance_time', $today)
-                ->whereIn('state', ['check_in', 'in'])
-                ->distinct('pin')
-                ->count('pin');
+        $query = $this->buildQuery();
+        $viewing = $this->viewingId !== null
+            ? EmployeeAttendanceRecord::withTrashed()->with('officeLocation:id,name')->find($this->viewingId)
+            : null;
+        $deleting = $this->deletingId !== null
+            ? EmployeeAttendanceRecord::query()->find($this->deletingId)
+            : null;
 
-            $total = Employee::query()->count();
-
-            $leave = EmployeePermission::query()
-                ->where('approval_status', 'approved')
-                ->whereDate('start_permission_date', '<=', $today)
-                ->whereDate('end_permission_date', '>=', $today)
-                ->distinct('employee_id')
-                ->count('employee_id');
-
-            $holiday = AttendanceSpecialSchedule::query()
-                ->whereDate('date', $today)
-                ->where('is_working', false)
-                ->whereIn('type', ['libur_nasional', 'cuti_bersama'])
-                ->distinct('employee_id')
-                ->count('employee_id');
-
-            $late = EmployeeAttendanceRecord::query()
-                ->whereDate('attendance_time', $today)
-                ->where('attendance_status', 'late')
-                ->count();
-
-            return [
-                ['label' => 'Pegawai Hadir', 'value' => $present, 'hint' => 'Total masuk hari ini', 'icon' => 'users'],
-                ['label' => 'Izin & Cuti', 'value' => $leave, 'hint' => 'Izin resmi hari ini', 'icon' => 'calendar'],
-                ['label' => 'Libur / Cuti Bersama', 'value' => $holiday, 'hint' => 'Tidak wajib masuk', 'icon' => 'calendar'],
-                ['label' => 'Belum Absen', 'value' => max(0, $total - $present - $leave - $holiday), 'hint' => 'Tanpa keterangan', 'icon' => 'user-minus'],
-                ['label' => 'Terlambat', 'value' => $late, 'hint' => 'Melewati jam masuk', 'icon' => 'clock'],
-            ];
-        });
-    }
-
-    private function activePermissions()
-    {
-        return EmployeePermission::query()
-            ->with(['employee:id,name', 'permission:id,name'])
-            ->where('approval_status', 'approved')
-            ->whereDate('start_permission_date', '<=', $this->activeTo ?: now()->toDateString())
-            ->whereDate('end_permission_date', '>=', $this->activeFrom ?: now()->toDateString())
-            ->orderBy('start_permission_date')
-            ->limit(20)
-            ->get(['id', 'employee_id', 'permission_id', 'start_permission_date', 'end_permission_date', 'permission_desc']);
-    }
-
-    private function activePermissionCount(): int
-    {
-        return EmployeePermission::query()
-            ->where('approval_status', 'approved')
-            ->whereDate('start_permission_date', '<=', $this->activeTo ?: now()->toDateString())
-            ->whereDate('end_permission_date', '>=', $this->activeFrom ?: now()->toDateString())
-            ->count();
-    }
-
-    private function resetReportForms(): void
-    {
-        $this->reportForm = [
-            'from_date' => $this->startDate ?: now()->startOfMonth()->toDateString(),
-            'to_date' => $this->endDate ?: now()->toDateString(),
-            'employee_id' => '',
-            'office_location_id' => '',
-        ];
-
-        $this->summaryForm = [
-            'from_date' => $this->startDate ?: now()->startOfMonth()->toDateString(),
-            'to_date' => $this->endDate ?: now()->toDateString(),
-            'employee_id' => '',
-        ];
-    }
-
-    private function findRecord(int $id): EmployeeAttendanceRecord
-    {
-        $record = EmployeeAttendanceRecord::withTrashed()->find($id);
-        abort_unless($record, 404);
-
-        return $record;
-    }
-
-    private function canCreate(): bool
-    {
-        return PanelContext::allows(Auth::user(), 'create_employee_attendance_record');
-    }
-
-    private function canUpdate(): bool
-    {
-        return PanelContext::allows(Auth::user(), 'update_employee_attendance_record');
-    }
-
-    private function canDelete(): bool
-    {
-        return PanelContext::allows(Auth::user(), 'delete_employee_attendance_record');
+        return view('livewire.panel.attendance.index', [
+            'records' => $query->paginate($this->perPageCount()),
+            'totalInRange' => (clone $query)->count(),
+            'uniqueEmployees' => (clone $query)->distinct('pin')->count('pin'),
+            'employees' => Employee::query()->orderBy('name')->pluck('name', 'id')->all(),
+            'officeLocations' => MasterOfficeLocation::query()->orderBy('name')->pluck('name', 'id')->all(),
+            'canCreate' => $this->canCreate(),
+            'canDelete' => $this->canDelete(),
+            'viewing' => $viewing,
+            'deleting' => $deleting,
+        ]);
     }
 }

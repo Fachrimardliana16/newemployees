@@ -39,8 +39,8 @@ class EmployeeAgreementObserver
      */
     public function updating(EmployeeAgreement $employeeAgreement): void
     {
-        // Jika tanggal mulai berubah, update tanggal berakhir otomatis
-        if ($employeeAgreement->isDirty('agreement_date_start') && $employeeAgreement->agreement_date_start) {
+        // Jika tanggal mulai berubah dan tanggal berakhir tidak diubah secara eksplisit, update otomatis 2 tahun
+        if ($employeeAgreement->isDirty('agreement_date_start') && $employeeAgreement->agreement_date_start && ! $employeeAgreement->isDirty('agreement_date_end')) {
             $employeeAgreement->agreement_date_end = Carbon::parse($employeeAgreement->agreement_date_start)->addYears(2);
         }
     }
@@ -90,6 +90,7 @@ class EmployeeAgreementObserver
             'agreement_date_start' => $employeeAgreement->agreement_date_start,
             'agreement_date_end' => $employeeAgreement->agreement_date_end,
             'basic_salary_id' => $employeeAgreement->basic_salary_id,
+            'non_permanent_salary_id' => $employeeAgreement->non_permanent_salary_id,
             'employee_position_id' => $employeeAgreement->employee_position_id,
             'employee_education_id' => $employeeAgreement->employee_education_id,
             'departments_id' => $employeeAgreement->departments_id,
@@ -97,6 +98,7 @@ class EmployeeAgreementObserver
             'grade_date_end' => $employeeAgreement->agreement_date_end,
             'entry_date' => $employeeAgreement->agreement_date_start,
             'leave_balance' => 12,
+            'users_id' => $employeeAgreement->users_id ?: auth()->id(),
         ];
 
         if ($employeeAgreement->sub_department_id) {

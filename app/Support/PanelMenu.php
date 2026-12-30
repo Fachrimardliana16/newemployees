@@ -8,7 +8,7 @@ class PanelMenu
 {
     /**
      * Setiap panel memakai halaman Livewire. Angka badge mengikuti logika
-     * badge navigasi panel.
+     * badge navigasi Filament.
      *
      * @return array<int, array{label: string, items: array<int, array<string, mixed>>}>
      */
@@ -73,9 +73,9 @@ class PanelMenu
                 self::internal($panel, 'Dashboard', 'dashboard', 'dashboard'),
             ]),
             self::group('Rekrutmen & Seleksi', [
-                self::internalParams($panel, 'Lamaran Kerja', 'recruitment.applications.index', 'users', [], 'recruitment.applications.*', $badges['applications'] ?? null, null, [], ['archived' => '']),
+                self::internalParams($panel, 'Lamaran Kerja', 'recruitment.applications.index', 'users', [], 'recruitment.*', $badges['applications'] ?? null),
                 self::internalParams($panel, 'Proses Interview', 'staff.index', 'chat-bubble-left-right', ['module' => 'interview'], 'staff.*', $badges['interview'] ?? null),
-                self::internalParams($panel, 'Arsip Lamaran', 'recruitment.applications.index', 'folder-open', ['archived' => 1], 'recruitment.*', null, null, [], ['archived' => '1']),
+                self::internalParams($panel, 'Arsip Lamaran', 'recruitment.archives.index', 'folder-open', [], 'recruitment.archives.*'),
             ]),
             self::group('Manajemen Pegawai', [
                 self::internal($panel, 'Pegawai', 'employees.index', 'user-group', 'employees.*'),
@@ -232,15 +232,12 @@ class PanelMenu
         string $active = 'master.*',
         ?int $badge = null,
         ?string $permission = null,
-        ?array $matchParams = null,
-        array $activeQuery = [],
     ): array {
         return [
             'label' => $label,
             'route' => "panel.$panel.$suffix",
             'params' => $params,
-            'match_params' => $matchParams ?? array_keys($params),
-            'active_query' => $activeQuery,
+            'match_params' => array_keys($params),
             'icon' => $icon,
             'active' => "panel.$panel.$active",
             'badge' => $badge,
@@ -256,6 +253,7 @@ class PanelMenu
         return match ($route) {
             'panel.employee.employees.index' => 'view_any_employee',
             'panel.employee.recruitment.applications.index' => 'view_any_job_application',
+            'panel.employee.recruitment.archives.index' => 'view_any_job_application_archive',
             'panel.employee.payroll.index',
             'panel.employee.payroll-simulation' => 'view_any_employee_payroll',
             'panel.employee.attendance.index' => 'view_any_employee_attendance_record',

@@ -3,15 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light">
     <title>ANALISA KEHADIRAN PEGAWAI</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    @vite(['resources/css/app.css'])
     <style>
         @media print {
-            @page { size: landscape; margin: 0.5cm; }
+            @page { size: landscape; margin: 10mm; }
             .no-print { display: none !important; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
             body { background: white; padding: 0; }
             .report-container { box-shadow: none !important; border: none !important; padding: 0 !important; max-width: none !important; width: 100% !important; }
             table { border-collapse: collapse; width: 100%; border: 1.5px solid black; }
+            thead { display: table-header-group; }
+            tr { break-inside: avoid; }
             th, td { border: 1px solid black !important; padding: 4px 2px !important; font-size: 9px !important; line-height: 1.1; }
             th { background-color: #f0f0f0 !important; color: black !important; font-weight: bold; text-transform: uppercase; }
         }
@@ -22,16 +26,14 @@
 </head>
 <body class="bg-slate-50 p-4 md:p-6 antialiased font-sans">
     <div class="report-container max-w-[297mm] mx-auto bg-white p-6 md:p-10 shadow-sm border border-slate-200 text-black">
-        
+
         @include('partials.kop-surat')
 
-        <!-- Document Title -->
         <div class="text-center mb-6">
-            <h3 class="text-base font-bold uppercase decoration-1 underline underline-offset-4">LAPORAN ANALISA & PERSENTASE KEHADIRAN PEGAWAI</h3>
+            <h3 class="text-base font-bold uppercase decoration-1 underline underline-offset-4">LAPORAN ANALISA &amp; PERSENTASE KEHADIRAN PEGAWAI</h3>
             <p class="text-xs mt-1">Periode: {{ \Carbon\Carbon::parse($startDate)->translatedFormat('d F Y') }} s/d {{ \Carbon\Carbon::parse($endDate)->translatedFormat('d F Y') }}</p>
         </div>
 
-        <!-- Summary Context -->
         <div class="mb-4 flex justify-between text-[10px]">
             <div class="flex flex-col gap-1">
                 <div class="flex gap-1">
@@ -60,8 +62,6 @@
             </div>
         </div>
 
-        <!-- Attendance Summary Table -->
-        <!-- Summary Table -->
         <div class="overflow-x-auto mb-8">
             <table class="w-full text-center border-collapse">
                 <thead>
@@ -85,10 +85,10 @@
                         <td class="py-1.5 px-2 text-left border">
                             <div class="font-bold leading-none text-slate-900">{{ $summary->employee->name }}</div>
                             <div class="text-[7px] text-slate-500 font-normal mt-1 uppercase tracking-tighter leading-tight">
-                                <span class="font-bold text-slate-700">PIN:</span> {{ $summary->employee->pin ?: '-' }} | 
-                                <span class="font-bold text-slate-700">JABATAN:</span> {{ $summary->employee->position->name ?? '-' }} | 
-                                <span class="font-bold text-slate-700">STATUS:</span> {{ $summary->employee->employmentStatus->name ?? '-' }} | 
-                                <span class="font-bold text-slate-700">BAGIAN:</span> {{ $summary->employee->department->name ?? '-' }} | 
+                                <span class="font-bold text-slate-700">PIN:</span> {{ $summary->employee->pin ?: '-' }} |
+                                <span class="font-bold text-slate-700">JABATAN:</span> {{ $summary->employee->position->name ?? '-' }} |
+                                <span class="font-bold text-slate-700">STATUS:</span> {{ $summary->employee->employmentStatus->name ?? '-' }} |
+                                <span class="font-bold text-slate-700">BAGIAN:</span> {{ $summary->employee->department->name ?? '-' }} |
                                 <span class="font-bold text-slate-700">SUB BAGIAN:</span> {{ $summary->employee->subDepartment->name ?? '-' }}
                             </div>
                         </td>
@@ -103,7 +103,6 @@
             </table>
         </div>
 
-        <!-- Summary Footer & Signature -->
         <div class="flex justify-between items-start mt-8">
             <div class="text-[8px] italic text-gray-400 space-y-0.5">
                 <p>Keterangan:</p>
@@ -125,10 +124,8 @@
             </div>
         </div>
 
-        <!-- Floating Controls (No-Print) -->
         <div class="fixed bottom-6 right-6 flex gap-2 no-print">
-            <button onclick="window.print()" class="bg-black text-white px-6 py-2.5 rounded shadow-xl font-bold flex items-center gap-2 hover:bg-slate-800 transition transform hover:-translate-y-0.5">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+            <button onclick="window.print()" class="bg-brand-700 text-white px-6 py-2.5 rounded shadow-xl font-bold hover:bg-brand-800 transition">
                 CETAK PDF
             </button>
             <button onclick="window.close()" class="bg-white text-slate-500 px-4 py-2.5 rounded shadow font-bold border border-slate-200 hover:bg-slate-50 transition">
@@ -136,11 +133,5 @@
             </button>
         </div>
     </div>
-    <script>
-        window.onload = function() {
-            // Uncomment line below if you want automated print on load
-            // window.print();
-        };
-    </script>
 </body>
 </html>

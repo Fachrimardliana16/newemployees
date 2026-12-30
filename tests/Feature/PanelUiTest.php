@@ -19,6 +19,21 @@ class PanelUiTest extends TestCase
         return User::query()->where('email', 'fachri@pdampurbalingga.co.id')->first();
     }
 
+    private function activeRegularUser(): ?User
+    {
+        $andjar = User::query()->where('email', 'andjar@pdampurbalingga.co.id')->first();
+        if ($andjar && $andjar->is_active && $andjar->is_verified) {
+            return $andjar;
+        }
+
+        return User::role('user')
+            ->where('is_active', true)
+            ->where('is_verified', true)
+            ->whereDoesntHave('roles', fn ($q) => $q->whereIn('name', ['superadmin', 'admin']))
+            ->get()
+            ->first(fn (User $u): bool => \App\Support\EmployeeResolver::for($u) !== null);
+    }
+
     public function test_notification_settings_page_renders_in_every_panel(): void
     {
         $user = $this->superadmin();
@@ -97,7 +112,7 @@ class PanelUiTest extends TestCase
     public function test_profile_dropdown_shows_panel_switch_only_for_superadmin(): void
     {
         $superadmin = $this->superadmin();
-        $user = User::query()->where('email', 'andjar@pdampurbalingga.co.id')->first();
+        $user = $this->activeRegularUser();
 
         if (! $superadmin || ! $user) {
             $this->markTestSkipped('Seeded users are not available.');
@@ -127,7 +142,7 @@ class PanelUiTest extends TestCase
 
     public function test_user_panel_has_mobile_bottom_navigation(): void
     {
-        $user = User::query()->where('email', 'andjar@pdampurbalingga.co.id')->first();
+        $user = $this->activeRegularUser();
 
         if (! $user) {
             $this->markTestSkipped('Seeded employee user is not available.');
@@ -144,7 +159,7 @@ class PanelUiTest extends TestCase
             ->assertSee('/panel/user/surat/tugas')
             ->assertSee('/panel/user/profil')
             ->assertSee('Buka menu')
-            ->assertSee('Tirta Periwra 2026');
+            ->assertSee('Perumda Air Minum Tirta Perwira · 2026');
     }
 
     public function test_employee_panel_has_no_mobile_bottom_navigation(): void

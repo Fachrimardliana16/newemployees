@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\MasterOfficeLocation;
+use App\Support\EmployeeResolver;
+use App\Support\PanelFiles;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class AttendanceController extends Controller
@@ -23,23 +25,23 @@ class AttendanceController extends Controller
         try {
             $file = $request->file('photo');
             $field = $request->input('field');
-
-            // Generate unique filename
-            $filename = Str::uuid() . '.jpg';
-            $path = "attendance/{$field}/" . date('Y/m/d');
-
-            // Store the file
-            $storedPath = $file->storeAs($path, $filename, 'public');
+            $path = "attendance/{$field}/".date('Y/m/d');
+            $storedPath = PanelFiles::storeOptimized($file, $path, 'local', 1080, 80);
 
             return response()->json([
                 'success' => true,
                 'path' => $storedPath,
-                'url' => Storage::url($storedPath),
+                'url' => PanelFiles::url($storedPath),
             ]);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            Log::error('Gagal mengunggah foto absensi', [
+                'user_id' => $request->user()?->id,
+                'error' => $e->getMessage(),
+            ]);
+
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal mengunggah foto: ' . $e->getMessage(),
+                'message' => 'Gagal mengunggah foto.',
             ], 500);
         }
     }
@@ -57,10 +59,9 @@ class AttendanceController extends Controller
         $latitude = $request->input('latitude');
         $longitude = $request->input('longitude');
 
-        // Get employee's department
         /** @var \App\Models\User|null $user */
         $user = auth()->user();
-        $employee = $user?->employee ?? null;
+        $employee = $user ? EmployeeResolver::for($user) : null;
         $departmentId = $employee?->departments_id;
 
         // Find closest office location (filtered by department)

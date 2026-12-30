@@ -2,15 +2,16 @@
 
 namespace App\Livewire\Panel\Logs;
 
-use App\Livewire\Concerns\HasPerPage;
-
+use App\Support\PanelContext;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Spatie\Activitylog\Facades\Activity as ActivityLogger;
@@ -92,9 +93,9 @@ class Index extends Component
     public function download()
     {
         $this->authorizeSystemManager();
-        $path = storage_path('logs/laravel.log');
+        $path = $this->resolveActiveLogFile();
 
-        abort_unless(File::exists($path), 404);
+        abort_unless($path !== null && File::exists($path), 404);
 
         return response()->download($path);
     }
@@ -102,9 +103,9 @@ class Index extends Component
     public function clear(): void
     {
         $this->authorizeSystemManager();
-        $path = storage_path('logs/laravel.log');
+        $path = $this->resolveActiveLogFile();
 
-        if (File::exists($path)) {
+        if ($path !== null && File::exists($path)) {
             File::put($path, '');
         }
 
@@ -138,7 +139,7 @@ class Index extends Component
 
             return view('livewire.panel.logs.index', [
                 'system' => true,
-                'canManageSystem' => Auth::user()->hasRole('superadmin') || Auth::user()->hasPermissionTo('view_any_system_log'),
+                'canManageSystem' => PanelContext::allows(Auth::user(), 'view_any_system_log'),
                 'logs' => new LengthAwarePaginator(
                     $logs->forPage($page, 20)->values(),
                     $logs->count(),
@@ -167,8 +168,8 @@ class Index extends Component
                     'causer',
                     fn ($causer) => $causer->where('name', 'like', '%'.$this->causer.'%'),
                 ))
-                ->when($this->dateFrom !== '', fn ($query) => $query->whereDate('created_at', '>=', $this->dateFrom))
-                ->when($this->dateTo !== '', fn ($query) => $query->whereDate('created_at', '<=', $this->dateTo))
+                ->when($this->dateFrom !== '', fn ($query) => $query->where('created_at', '>=', Carbon::parse($this->dateFrom)->startOfDay()))
+                ->when($this->dateTo !== '', fn ($query) => $query->where('created_at', '<=', Carbon::parse($this->dateTo)->endOfDay()))
                 ->latest()
                 ->paginate($this->perPageCount()),
         ]);
@@ -179,19 +180,34 @@ class Index extends Component
         $user = Auth::user();
         abort_unless($user, 403);
 
-        if ($user->hasRole('superadmin')) {
-            return;
-        }
-
         $permission = $this->type === 'system' ? 'view_any_system_log' : 'view_any_activity_log';
-        abort_unless($user->hasPermissionTo($permission), 403);
+        abort_unless(PanelContext::allows($user, $permission), 403);
     }
 
     private function authorizeSystemManager(): void
     {
         $user = Auth::user();
         abort_unless($user, 403);
-        abort_unless($user->hasRole('superadmin') || $user->hasPermissionTo('view_any_system_log'), 403);
+        abort_unless(PanelContext::allows($user, 'view_any_system_log'), 403);
+    }
+
+    private function resolveActiveLogFile(): ?string
+    {
+        $defaultPath = storage_path('logs/laravel.log');
+
+        if (File::exists($defaultPath) && is_readable($defaultPath)) {
+            return $defaultPath;
+        }
+
+        $dailyFiles = glob(storage_path('logs/laravel-*.log')) ?: [];
+
+        if ($dailyFiles === []) {
+            return null;
+        }
+
+        usort($dailyFiles, fn (string $a, string $b): int => (filemtime($b) ?: 0) <=> (filemtime($a) ?: 0));
+
+        return $dailyFiles[0];
     }
 
     /**
@@ -199,9 +215,9 @@ class Index extends Component
      */
     private function readSystemLogs(): array
     {
-        $path = storage_path('logs/laravel.log');
+        $path = $this->resolveActiveLogFile();
 
-        if (! File::exists($path) || ! is_readable($path)) {
+        if ($path === null || ! File::exists($path) || ! is_readable($path)) {
             return [];
         }
 

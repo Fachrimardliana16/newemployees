@@ -76,6 +76,7 @@ class Employee extends Model
         'employee_service_grade_id',
         'non_permanent_salary_id',
         'users_id',
+        'account_user_id',
         'next_kgb_date',
         'next_promotion_date',
     ];
@@ -85,7 +86,6 @@ class Employee extends Model
         'entry_date' => 'date',
         'probation_appointment_date' => 'date',
         'permanent_appointment_date' => 'date',
-        'grade_date_start' => 'date',
         'agreement_date_start' => 'date',
         'agreement_date_end' => 'date',
         'grade_date_start' => 'date',
@@ -136,6 +136,18 @@ class Employee extends Model
         static::updating(function ($employee) {
             $employee->generateAutomaticFields();
         });
+
+        static::saved(function (): void {
+            \App\Support\AppCache::forgetEmployeeStats();
+        });
+
+        static::deleted(function (): void {
+            \App\Support\AppCache::forgetEmployeeStats();
+        });
+
+        static::restored(function (): void {
+            \App\Support\AppCache::forgetEmployeeStats();
+        });
     }
 
     /**
@@ -155,8 +167,8 @@ class Employee extends Model
             $username = $firstName;
             $counter = 1;
 
-            // Check for duplicates and add number if needed
-            while (static::where('username', $username)->where('id', '!=', $this->id ?? 0)->exists()) {
+            // Check for duplicates (including soft-deleted rows) and add number if needed
+            while (static::withTrashed()->where('username', $username)->where('id', '!=', $this->id ?? 0)->exists()) {
                 $username = $firstName.$counter;
                 $counter++;
             }
@@ -174,12 +186,12 @@ class Employee extends Model
             $this->pin = static::generatePin();
         }
 
-        // Auto-generate next due dates for markers
-        if ($this->periodic_salary_date_start) {
+        // Auto-generate next due dates for markers only when start date changes or target is empty
+        if ($this->periodic_salary_date_start && ($this->isDirty('periodic_salary_date_start') || empty($this->next_kgb_date))) {
             $this->next_kgb_date = $this->periodic_salary_date_start->copy()->addYears(2);
         }
 
-        if ($this->grade_date_start) {
+        if ($this->grade_date_start && ($this->isDirty('grade_date_start') || empty($this->next_promotion_date))) {
             $this->next_promotion_date = $this->grade_date_start->copy()->addYears(4);
         }
     }
@@ -195,7 +207,7 @@ class Employee extends Model
         return Cache::lock('employee:nippam:'.$prefix, 5)->block(5, function () use ($prefix) {
             $isSqlite = static::query()->getConnection()->getDriverName() === 'sqlite';
 
-            $lastEmployee = static::query()
+            $lastEmployee = static::withTrashed()
                 ->where('nippam', 'like', $prefix.'%')
                 ->whereRaw('LENGTH(nippam) = 9')
                 ->whereRaw($isSqlite
@@ -211,7 +223,7 @@ class Employee extends Model
             do {
                 $candidate = $prefix.str_pad((string) $nextNumber, 5, '0', STR_PAD_LEFT);
                 $nextNumber++;
-            } while (static::query()->where('nippam', $candidate)->exists());
+            } while (static::withTrashed()->where('nippam', $candidate)->exists());
 
             return $candidate;
         });
@@ -256,6 +268,11 @@ class Employee extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'users_id');
+    }
+
+    public function accountUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'account_user_id');
     }
 
     public function employmentStatus(): BelongsTo
@@ -447,7 +464,7 @@ class Employee extends Model
                     ->orWhere('name', 'LIKE', '%leave%');
             })
             ->where('approval_status', 'approved')
-            ->whereYear('start_permission_date', now()->year)
+            ->whereBetween('start_permission_date', [now()->startOfYear()->toDateString(), now()->endOfYear()->toDateString()])
             ->get()
             ->sum(function ($permission): int {
                 if (! $permission->start_permission_date || ! $permission->end_permission_date) {
@@ -627,7 +644,7 @@ class Employee extends Model
     public function getBasicSalaryAmountAttribute()
     {
         if ($this->basic_salary_id && $this->employee_service_grade_id) {
-            $lookup = Cache::remember('master_basic_salary_lookup', now()->addHour(), function () {
+            $lookup = Cache::remember(\App\Support\AppCache::MASTER_BASIC_SALARY_LOOKUP, now()->addHour(), function () {
                 return MasterEmployeeBasicSalary::all()
                     ->mapWithKeys(fn ($s) => [$s->employee_grade_id.'_'.$s->employee_service_grade_id => $s->amount]);
             });
@@ -643,21 +660,30 @@ class Employee extends Model
      */
     public function scopeDueForKgbInYear($query, $year)
     {
-        return $query->whereYear('next_kgb_date', $year)
+        $start = sprintf('%04d-01-01', (int) $year);
+        $end = sprintf('%04d-12-31', (int) $year);
+
+        return $query->whereBetween('next_kgb_date', [$start, $end])
             ->whereNotNull('periodic_salary_date_start');
     }
 
     public function scopeDueForPromotionInYear($query, $year)
     {
-        return $query->whereYear('next_promotion_date', $year)
+        $start = sprintf('%04d-01-01', (int) $year);
+        $end = sprintf('%04d-12-31', (int) $year);
+
+        return $query->whereBetween('next_promotion_date', [$start, $end])
             ->whereNotNull('grade_date_start');
     }
 
     public function scopeDueForCareerActionInYear($query, $year)
     {
-        return $query->where(function ($q) use ($year) {
-            $q->whereYear('next_kgb_date', $year)
-                ->orWhereYear('next_promotion_date', $year);
+        $start = sprintf('%04d-01-01', (int) $year);
+        $end = sprintf('%04d-12-31', (int) $year);
+
+        return $query->where(function ($q) use ($start, $end) {
+            $q->whereBetween('next_kgb_date', [$start, $end])
+                ->orWhereBetween('next_promotion_date', [$start, $end]);
         });
     }
 }

@@ -2,105 +2,246 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0ea5e9">
-  <title>Tidak Ada Koneksi — Portal Pegawai</title>
-  <link rel="icon" href="/images/icons/icon-72x72.png">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('color-scheme');
+        var valid = saved === 'light' || saved === 'dark' ? saved : 'light dark';
+        document.querySelector('meta[name="color-scheme"]').content = valid;
+        var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.resolvedTheme = valid === 'dark' || (valid === 'light dark' && sysDark) ? 'dark' : 'light';
+      } catch (e) {}
+    })();
+  </script>
+  <meta name="theme-color" content="#1D4ED8">
+  <title>Tidak Ada Koneksi — SIMPEG PDAM Purbalingga</title>
   <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #F4F7FB;
+      --card: #FFFFFF;
+      --border: #DBEAFE;
+      --text: #0F172A;
+      --muted: #475569;
+      --brand: #1D4ED8;
+      --btn-bg: #2563EB;
+      --btn-hover: #1D4ED8;
+      --sec-bg: #FFFFFF;
+      --sec-text: #1E40AF;
+      --sec-border: #BFDBFE;
+      --sec-hover: #EFF6FF;
+      --pill-bg: #FEF3C7;
+      --pill-text: #92400E;
+      --pill-dot: #D97706;
+      --ok-bg: #DCFCE7;
+      --ok-text: #166534;
+      --ok-dot: #16A34A;
+      --shadow: 0 20px 45px -12px rgba(30, 58, 138, 0.14);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0B1324;
+        --card: #111C33;
+        --border: #284D8F;
+        --text: #F1F5F9;
+        --muted: #CBD5E1;
+        --brand: #93C5FD;
+        --btn-bg: #3B82F6;
+        --btn-hover: #2563EB;
+        --sec-bg: #172A4F;
+        --sec-text: #93C5FD;
+        --sec-border: #284D8F;
+        --sec-hover: #1F3B6E;
+        --pill-bg: rgba(146, 64, 14, 0.28);
+        --pill-text: #FCD34D;
+        --pill-dot: #FBBF24;
+        --ok-bg: rgba(6, 95, 70, 0.28);
+        --ok-text: #6EE7B7;
+        --ok-dot: #34D399;
+        --shadow: 0 24px 56px -12px rgba(2, 6, 23, 0.72);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(#F4F7FB, #0B1324);
+        --card: light-dark(#FFFFFF, #111C33);
+        --border: light-dark(#DBEAFE, #284D8F);
+        --text: light-dark(#0F172A, #F1F5F9);
+        --muted: light-dark(#475569, #CBD5E1);
+        --brand: light-dark(#1D4ED8, #93C5FD);
+        --btn-bg: light-dark(#2563EB, #3B82F6);
+        --btn-hover: light-dark(#1D4ED8, #2563EB);
+        --sec-bg: light-dark(#FFFFFF, #172A4F);
+        --sec-text: light-dark(#1E40AF, #93C5FD);
+        --sec-border: light-dark(#BFDBFE, #284D8F);
+        --sec-hover: light-dark(#EFF6FF, #1F3B6E);
+        --pill-bg: light-dark(#FEF3C7, rgba(146, 64, 14, 0.28));
+        --pill-text: light-dark(#92400E, #FCD34D);
+        --pill-dot: light-dark(#D97706, #FBBF24);
+        --ok-bg: light-dark(#DCFCE7, rgba(6, 95, 70, 0.28));
+        --ok-text: light-dark(#166534, #6EE7B7);
+        --ok-dot: light-dark(#16A34A, #34D399);
+      }
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 50%, #075985 100%);
-      min-height: 100vh;
+      font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 1.5rem;
     }
     .card {
-      background: white;
+      background: var(--card);
+      border: 1px solid var(--border);
       border-radius: 1.5rem;
-      padding: 2.5rem 2rem;
+      padding: 2.25rem 1.75rem;
       text-align: center;
-      max-width: 360px;
+      max-width: 400px;
       width: 100%;
-      box-shadow: 0 25px 50px rgba(0,0,0,0.15);
+      box-shadow: var(--shadow);
     }
-    .icon {
-      width: 80px;
-      height: 80px;
-      border-radius: 50%;
-      background: #f0f9ff;
+    .badge {
+      width: 72px;
+      height: 72px;
+      border-radius: 1.25rem;
+      background: linear-gradient(135deg, #1E3A8A, #2563EB);
       display: flex;
       align-items: center;
       justify-content: center;
-      margin: 0 auto 1.5rem;
-      font-size: 2.25rem;
+      margin: 0 auto 1.25rem;
+      color: #FFFFFF;
+      box-shadow: 0 12px 24px -6px rgba(37, 99, 235, 0.35);
     }
-    h1 { font-size: 1.375rem; font-weight: 700; color: #0f172a; margin-bottom: 0.75rem; }
-    p { color: #64748b; font-size: 0.9rem; line-height: 1.6; margin-bottom: 2rem; }
-    .logo { width: 60px; height: 60px; border-radius: 12px; margin: 0 auto 1rem; display: block; }
+    .org {
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--brand);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 0.6rem;
+    }
+    p {
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.55;
+      margin-bottom: 1.5rem;
+    }
+    .actions {
+      display: grid;
+      gap: 0.625rem;
+    }
     .btn {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 0.5rem;
-      background: linear-gradient(135deg, #0ea5e9, #0284c7);
-      color: white;
-      border: none;
       border-radius: 0.75rem;
-      padding: 0.75rem 1.5rem;
+      padding: 0.75rem 1.25rem;
       font-size: 0.9rem;
       font-weight: 600;
+      text-decoration: none;
       cursor: pointer;
       width: 100%;
-      justify-content: center;
+      border: 1px solid transparent;
+      transition: background-color 150ms ease, scale 120ms ease;
+    }
+    .btn:active { scale: 0.975; }
+    .btn:focus-visible { outline: 2px solid var(--btn-bg); outline-offset: 2px; }
+    .btn-primary {
+      background: var(--btn-bg);
+      color: #FFFFFF;
+    }
+    @media (hover: hover) {
+      .btn-primary:hover { background: var(--btn-hover); }
+      .btn-secondary:hover { background: var(--sec-hover); }
+    }
+    .btn-secondary {
+      background: var(--sec-bg);
+      color: var(--sec-text);
+      border-color: var(--sec-border);
     }
     .status {
       display: inline-flex;
       align-items: center;
-      gap: 0.375rem;
+      gap: 0.45rem;
+      margin-top: 1.25rem;
+      padding: 0.35rem 0.75rem;
+      border-radius: 9999px;
       font-size: 0.75rem;
-      color: #94a3b8;
-      margin-top: 1.5rem;
+      font-weight: 600;
+      background: var(--pill-bg);
+      color: var(--pill-text);
+    }
+    .status.online {
+      background: var(--ok-bg);
+      color: var(--ok-text);
     }
     .dot {
-      width: 8px; height: 8px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
-      background: #ef4444;
-      animation: pulse 2s infinite;
+      background: var(--pill-dot);
     }
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.4; }
-    }
-    .online .dot { background: #22c55e; }
+    .status.online .dot { background: var(--ok-dot); }
   </style>
 </head>
 <body>
-  <div class="card">
-    <img src="/images/icons/icon-128x128.png" alt="Logo" class="logo">
-    <div class="icon">📡</div>
-    <h1>Tidak Ada Koneksi Internet</h1>
-    <p>Anda sedang offline. Pastikan koneksi internet Anda aktif, lalu coba muat ulang halaman.</p>
-    <button class="btn" onclick="window.location.reload()">
-      🔄 Coba Lagi
-    </button>
-    <div class="status" id="statusBar">
-      <div class="dot"></div>
-      <span id="statusText">Offline</span>
+  <main class="card">
+    <div class="badge" aria-hidden="true">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 8.82a15 15 0 0 1 20 0" />
+        <path d="M5 12.859a10 10 0 0 1 14 0" />
+        <path d="M8.5 16.429a5 5 0 0 1 7 0" />
+        <line x1="2" y1="2" x2="22" y2="22" />
+      </svg>
     </div>
-  </div>
+    <p class="org">Perumda Air Minum Tirta Perwira</p>
+    <h1>Anda Sedang Offline</h1>
+    <p>Koneksi internet terputus. Periksa jaringan Anda lalu coba muat ulang untuk kembali menggunakan SIMPEG.</p>
+
+    <div class="actions">
+      <button type="button" class="btn btn-primary" onclick="window.location.reload()">
+        Coba Muat Ulang
+      </button>
+      <a class="btn btn-secondary" href="/panel">
+        Kembali ke Panel
+      </a>
+    </div>
+
+    <div class="status" id="statusPill" role="status">
+      <span class="dot"></span>
+      <span id="statusText">Koneksi terputus</span>
+    </div>
+  </main>
+
   <script>
     function updateStatus() {
-      const bar = document.getElementById('statusBar');
+      const pill = document.getElementById('statusPill');
       const text = document.getElementById('statusText');
       if (navigator.onLine) {
-        bar.classList.add('online');
-        text.textContent = 'Koneksi aktif — mengalihkan...';
-        setTimeout(() => window.location.href = '/mobile', 1500);
+        pill.classList.add('online');
+        text.textContent = 'Koneksi kembali aktif — silakan muat ulang';
       } else {
-        bar.classList.remove('online');
-        text.textContent = 'Offline';
+        pill.classList.remove('online');
+        text.textContent = 'Koneksi terputus';
       }
     }
     window.addEventListener('online', updateStatus);

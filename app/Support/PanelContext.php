@@ -96,7 +96,7 @@ class PanelContext
         }
 
         foreach (self::PANELS as $key => $panel) {
-            if ($user->hasRole('superadmin') || $user->hasPermissionTo($panel['permission'])) {
+            if ($user->hasRole('superadmin') || $user->checkPermissionTo($panel['permission'])) {
                 return $key;
             }
         }
@@ -119,7 +119,7 @@ class PanelContext
 
         $config = self::config($panel);
 
-        return $user->hasRole('superadmin') || $user->hasPermissionTo($config['permission']);
+        return $user->hasRole('superadmin') || $user->checkPermissionTo($config['permission']);
     }
 
     /**
@@ -149,7 +149,7 @@ class PanelContext
         }
 
         foreach ($permissions as $permission) {
-            if ($permission !== '' && $user->hasPermissionTo($permission)) {
+            if ($permission !== '' && $user->checkPermissionTo($permission)) {
                 return true;
             }
         }

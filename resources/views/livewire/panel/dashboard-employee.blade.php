@@ -1,5 +1,5 @@
 <div class="space-y-5 sm:space-y-6">
-    <div class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-800 via-brand-700 to-sky-600 px-5 py-6 text-white shadow-lg shadow-brand-900/20 sm:px-7 sm:py-7">
+    <div class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-900 via-brand-800 to-brand-700 px-5 py-6 text-white shadow-lg shadow-brand-900/20 sm:px-7 sm:py-7">
         <div class="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10 blur-2xl"></div>
         <div class="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-sky-300/10 blur-2xl"></div>
 
@@ -9,7 +9,7 @@
                 <h1 class="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{{ $greeting }}, {{ $user->name }}</h1>
                 <p class="mt-1 text-sm text-blue-100">
                     @if ($employee)
-                        {{ $employee->position?->name ?? 'Pegawai' }} · {{ $employee->department?->name ?? 'Perumdam Purbalingga' }}
+                        {{ $employee->position?->name ?? 'Pegawai' }} · {{ $employee->department?->name ?? 'PDAM Purbalingga' }}
                     @else
                         Ringkasan operasional kepegawaian
                     @endif
@@ -17,10 +17,10 @@
             </div>
 
             <div class="flex shrink-0 flex-wrap gap-2">
-                <a href="{{ \App\Support\PanelContext::route('profile') }}" class="rounded-xl bg-white/12 px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-white/20 transition hover:bg-white/20">
+                <a href="{{ \App\Support\PanelContext::route('profile') }}" class="panel-btn-ghost-on-dark">
                     Profil Saya
                 </a>
-                <a href="{{ \App\Support\PanelContext::route('my-attendance') }}" class="rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-brand-700 shadow-sm transition hover:bg-blue-50">
+                <a href="{{ \App\Support\PanelContext::route('my-attendance') }}" class="panel-btn-on-dark">
                     Absensi Saya
                 </a>
             </div>
@@ -50,7 +50,7 @@
                         <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0">
                                 <p class="text-xs font-medium text-slate-500 sm:text-sm">{{ $stat['label'] }}</p>
-                                <p class="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{{ $stat['value'] }}</p>
+                                <p class="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 tabular-nums sm:text-3xl">{{ $stat['value'] }}</p>
                                 <p class="mt-1 text-[11px] leading-4 text-slate-400 sm:text-xs">{{ $stat['hint'] }}</p>
                             </div>
                             <div @class([
@@ -193,13 +193,13 @@
                         <span class="rounded-full bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold tabular-nums text-emerald-700">Puncak {{ number_format($attendanceTrend['peak'], 0, ',', '.') }}</span>
                     @endif
                     <div class="relative">
-                        <select wire:model.live="attendanceTrendFilter" class="cursor-pointer appearance-none rounded-lg border border-slate-300 bg-white py-1.5 pl-3 text-xs font-semibold text-slate-700 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100" style="padding-right: 2.5rem;">
+                        <select wire:model.live="attendanceTrendFilter" class="cursor-pointer appearance-none rounded-lg border border-slate-300 bg-white py-1.5 pl-3 pr-8 text-xs font-semibold text-slate-700 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
                             <option value="this_week">Minggu ini</option>
                             <option value="this_month">Bulan ini</option>
                             <option value="last_month">Bulan lalu</option>
                             <option value="this_year">Tahun ini</option>
                         </select>
-                        <x-panel.icon name="chevron-down" class="pointer-events-none absolute right-4 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                        <x-panel.icon name="chevron-down" class="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                     </div>
                 </div>
             </div>
@@ -243,7 +243,7 @@
                     </div>
                 </div>
             @elseif ($attendanceTrend['has_data'])
-                <div class="mt-5 overflow-hidden rounded-2xl border border-brand-100 bg-gradient-to-br from-brand-50 via-white to-white">
+                <div class="mt-5 overflow-hidden rounded-2xl border border-[var(--color-border-brand)] bg-[var(--color-brand-soft-bg)]">
                     <div class="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
                         <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-lg shadow-brand-600/25">
                             <x-panel.icon name="arrow-trending-up" class="h-6 w-6" />
@@ -256,7 +256,7 @@
                             </p>
                         </div>
                         <div class="sm:text-right">
-                            <p class="text-3xl font-bold tracking-tight text-brand-700">{{ number_format($attendanceTrend['peak'], 0, ',', '.') }}</p>
+                            <p class="text-3xl font-bold tracking-tight text-brand-700 tabular-nums">{{ number_format($attendanceTrend['peak'], 0, ',', '.') }}</p>
                             <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Puncak / hari</p>
                         </div>
                     </div>

@@ -18,7 +18,6 @@
             :active="filled($search) ? 1 : 0"
             :summary="'Menampilkan '.$documents->count().' dari '.$documents->total().' dokumen'"
         >
-
         <x-slot:actions>
             <x-panel.per-page />
         </x-slot:actions>
@@ -54,11 +53,11 @@
                             @endif
                         </div>
                     </div>
-                    <div class="flex shrink-0 flex-wrap items-center justify-end gap-1">
-                        <x-panel.action-button icon="download" label="Unduh dokumen" tone="brand" href="{{ \App\Support\PanelContext::route('documents.download', $document->id) }}" />
+                    <div class="flex shrink-0 flex-wrap gap-2">
+                        <a href="{{ \App\Support\PanelContext::route('documents.download', $document->id) }}" class="panel-btn-secondary panel-btn-sm">Unduh</a>
                         @if ($document->uploaded_by === 'employee' && (int) $document->users_id === (int) auth()->id())
-                            <x-panel.action-button icon="pencil" label="Edit dokumen" tone="brand" wire:click="openEdit({{ $document->id }})" />
-                            <x-panel.action-button icon="trash" label="Hapus dokumen" tone="rose" wire:click="confirmDelete({{ $document->id }})" />
+                            <button type="button" wire:click="openEdit({{ $document->id }})" class="panel-action panel-action-primary">Edit</button>
+                            <button type="button" wire:click="confirmDelete({{ $document->id }})" class="panel-action panel-action-danger">Hapus</button>
                         @endif
                     </div>
                 </div>
@@ -73,8 +72,8 @@
     @endif
 
     @if ($showUpload)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" style="max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto;">
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-2xl">
                 <h3 class="text-lg font-bold text-slate-900">{{ $editingId ? 'Ubah' : 'Unggah' }} Dokumen</h3>
                 <p class="mt-1 text-sm text-slate-500">PDF/JPG/PNG, maksimal 10 MB.</p>
 
@@ -142,7 +141,7 @@
                         @error('notes') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
                     </div>
 
-                    <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:col-span-2">
+                    <div class="flex justify-end gap-2 pt-2 sm:col-span-2">
                         <button type="button" wire:click="closeUpload" class="panel-btn-secondary">Batal</button>
                         <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled" wire:target="save,file">Simpan</button>
                     </div>
@@ -152,13 +151,13 @@
     @endif
 
     @if ($deleting)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-md">
                 <h3 class="text-lg font-bold text-slate-900">Hapus dokumen?</h3>
                 <p class="mt-1 text-sm text-slate-500">Dokumen <span class="font-semibold text-slate-700">{{ $deleting->document_name }}</span> akan dihapus permanen.</p>
                 <div class="mt-6 flex justify-end gap-2">
                     <button type="button" wire:click="cancelDelete" class="panel-btn-secondary">Batal</button>
-                    <button type="button" wire:click="delete" class="panel-btn-primary bg-rose-600 hover:bg-rose-700" wire:loading.attr="disabled">Ya, hapus</button>
+                    <button type="button" wire:click="delete" class="panel-btn-danger" wire:loading.attr="disabled">Ya, hapus</button>
                 </div>
             </div>
         </div>

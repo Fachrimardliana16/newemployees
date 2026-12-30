@@ -5,13 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Employee;
 use App\Models\EmployeeAgreement;
 use App\Models\EmployeeAppointment;
-use App\Models\EmployeeAssignmentLetter;
-use App\Models\EmployeeBusinessTravelLetter;
 use App\Models\EmployeeCareerMovement;
 use App\Models\EmployeeMutation;
 use App\Models\EmployeePeriodicSalaryIncrease;
 use App\Models\EmployeePromotion;
 use App\Models\EmployeeRetirement;
+use App\Support\PanelContext;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -22,7 +21,7 @@ class ReportController extends Controller
     {
         $user = auth()->user();
 
-        abort_unless($user && ($user->hasRole('superadmin') || $user->hasAnyPermission(['view_any_employee', 'view_employee'])), 404);
+        abort_unless(PanelContext::allows($user, 'view_any_employee', 'view_employee'), 404);
     }
 
     public function careerMovement(Request $request)
@@ -41,9 +40,18 @@ class ReportController extends Controller
 
         // Apply Common Filters
         $dateColumn = $this->getDateColumnForType($type);
+        $isDateTimeColumn = $dateColumn === 'created_at';
 
-        $query->when($startDate, fn ($q) => $q->whereDate($dateColumn, '>=', $startDate))
-            ->when($endDate, fn ($q) => $q->whereDate($dateColumn, '<=', $endDate))
+        $query->when($startDate, fn ($q) => $q->where(
+                $dateColumn,
+                '>=',
+                $isDateTimeColumn ? Carbon::parse($startDate)->startOfDay() : Carbon::parse($startDate)->toDateString()
+            ))
+            ->when($endDate, fn ($q) => $q->where(
+                $dateColumn,
+                '<=',
+                $isDateTimeColumn ? Carbon::parse($endDate)->endOfDay() : Carbon::parse($endDate)->toDateString()
+            ))
             ->when($employeeId, fn ($q) => $q->where('employee_id', $employeeId))
             ->when($request->has('is_applied') && $request->is_applied !== null, fn ($q) => $q->where('is_applied', $request->is_applied));
 
@@ -123,70 +131,6 @@ class ReportController extends Controller
             'career_movement' => 'Laporan Promosi & Demosi Pegawai',
             default => 'Laporan Operasional Pegawai',
         };
-    }
-
-    public function assignmentLetters(Request $request)
-    {
-        $this->authorizeLetterReport('employee_assignment_letter');
-
-        return $this->letterReport(
-            $request,
-            EmployeeAssignmentLetter::query()->with('assigningEmployee'),
-            'Surat Tugas',
-            'assigning_employee_id',
-            'Report_Surat_Tugas_',
-        );
-    }
-
-    public function businessTravelLetters(Request $request)
-    {
-        $this->authorizeLetterReport('employee_business_travel_letter');
-
-        return $this->letterReport(
-            $request,
-            EmployeeBusinessTravelLetter::query()->with('employee'),
-            'Surat Perjalanan Dinas (SPPD)',
-            'employee_id',
-            'Report_SPPD_',
-        );
-    }
-
-    private function letterReport(Request $request, $query, string $title, string $employeeColumn, string $filenamePrefix)
-    {
-        $query
-            ->when($request->filled('date_from'), fn ($query) => $query->whereDate('start_date', '>=', $request->date_from))
-            ->when($request->filled('date_until'), fn ($query) => $query->whereDate('end_date', '<=', $request->date_until))
-            ->when($request->filled('employee_id'), fn ($query) => $query->where($employeeColumn, $request->employee_id));
-
-        $records = $query->orderBy('start_date', 'desc')->get();
-        $employeeName = $request->filled('employee_id') ? Employee::find($request->employee_id)?->name : null;
-
-        $pdf = Pdf::loadView('pdf.report-summary', [
-            'title' => $title,
-            'data' => $records,
-            'startDate' => $request->date_from,
-            'endDate' => $request->date_until,
-            'employeeName' => $employeeName,
-        ]);
-
-        return response()->streamDownload(function () use ($pdf): void {
-            print ($pdf->output());
-        }, $filenamePrefix.now()->format('YmdHis').'.pdf');
-    }
-
-    private function authorizeLetterReport(string $resource): void
-    {
-        $user = auth()->user();
-
-        abort_unless(
-            $user && ($user->hasRole('superadmin') || $user->hasAnyPermission([
-                "view_any_{$resource}",
-                "view_{$resource}",
-                'view_any_employee',
-                'view_employee',
-            ])),
-            404,
-        );
     }
 
     public function careerSchedule(Request $request)
@@ -283,47 +227,5 @@ class ReportController extends Controller
         ])->setPaper('a4', 'landscape');
 
         return $pdf->stream('Jadwal_Habis_Kontrak_'.$year.'.pdf');
-    }
-
-    public function employeeAgreementReport(Request $request)
-    {
-        $this->authorizeReportAccess();
-
-        $agreements = EmployeeAgreement::with([
-            'masterAgreement',
-            'employeePosition',
-            'employmentStatus',
-            'education',
-            'basicSalaryGrade',
-            'department',
-            'subDepartment',
-        ])->get();
-
-        $matches = fn ($agreement, array $needles): bool => $agreement->masterAgreement
-            && collect($needles)->contains(fn (string $needle): bool => stripos((string) $agreement->masterAgreement->name, $needle) !== false);
-
-        $contractStats = [
-            'PKWT' => $agreements->filter(fn ($agreement): bool => $matches($agreement, ['PKWT', 'Kontrak', 'Waktu Tertentu']))->count(),
-            'PKWTT' => $agreements->filter(fn ($agreement): bool => $matches($agreement, ['PKWTT', 'Tetap', 'Waktu Tidak Tertentu']))->count(),
-        ];
-
-        $positionStats = [
-            'staff' => $agreements->filter(fn ($agreement): bool => in_array($agreement->employeePosition?->name, ['Staff', 'Staf'], true))->count(),
-            'kepala_sub_bagian' => $agreements->filter(fn ($agreement): bool => stripos((string) $agreement->employeePosition?->name, 'Kepala Sub') !== false)->count(),
-            'kepala_bagian' => $agreements->filter(fn ($agreement): bool => stripos((string) $agreement->employeePosition?->name, 'Kepala Bagian') !== false)->count(),
-            'direksi' => $agreements->filter(fn ($agreement): bool => stripos((string) $agreement->employeePosition?->name, 'Direktur') !== false)->count(),
-        ];
-
-        $pdf = Pdf::loadView('reports.employee-agreement-report', [
-            'data' => [
-                'agreements' => $agreements,
-                'contract_stats' => $contractStats,
-                'position_stats' => $positionStats,
-                'total_agreements' => $agreements->count(),
-            ],
-            'generated_at' => now()->setTimezone('Asia/Jakarta')->format('d/m/Y H:i:s'),
-        ])->setPaper('a4', 'landscape');
-
-        return $pdf->stream('Report_Kontrak_Pegawai_'.now()->format('Y-m-d_H-i-s').'.pdf');
     }
 }

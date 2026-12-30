@@ -2,9 +2,9 @@
 
 namespace App\Livewire\Panel\Users;
 
-use App\Livewire\Concerns\HasPerPage;
-
 use App\Models\User;
+use App\Support\EmployeeResolver;
+use App\Support\PanelContext;
 use App\Support\UserDeletionGuard;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
@@ -15,6 +15,7 @@ use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Spatie\Permission\Models\Role;
@@ -29,12 +30,20 @@ class Index extends Component
     #[Url(as: 'q', except: '')]
     public string $search = '';
 
+    public string $roleFilter = '';
+
+    public string $verifiedFilter = '';
+
+    public string $activeFilter = '';
+
     /** @var array<string, mixed> */
     public array $form = [];
 
     public bool $showForm = false;
 
     public ?int $editingId = null;
+
+    public ?int $viewingId = null;
 
     public ?int $deletingId = null;
 
@@ -53,6 +62,39 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function updatedRoleFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedVerifiedFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedActiveFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function resetFilters(): void
+    {
+        $this->reset(['search', 'roleFilter', 'verifiedFilter', 'activeFilter']);
+        $this->resetPage();
+    }
+
+    public function openView(int $id): void
+    {
+        Gate::authorize('viewAny', User::class);
+        $this->findUser($id);
+        $this->viewingId = $id;
+    }
+
+    public function closeView(): void
+    {
+        $this->viewingId = null;
+    }
+
     public function selectAllVisible(): void
     {
         $this->selectedUserIds = $this->userQuery()
@@ -69,7 +111,7 @@ class Index extends Component
 
     public function verifySelected(): void
     {
-        abort_unless(Auth::user()->hasRole('superadmin') || Auth::user()->hasPermissionTo('update_user'), 403);
+        abort_unless(PanelContext::allows(Auth::user(), 'update_user'), 403);
 
         $ids = array_values(array_filter(array_map('intval', $this->selectedUserIds)));
 
@@ -86,7 +128,7 @@ class Index extends Component
 
     public function deleteSelected(): void
     {
-        abort_unless(Auth::user()->hasRole('superadmin') || Auth::user()->hasPermissionTo('delete_user'), 403);
+        abort_unless(PanelContext::allows(Auth::user(), 'delete_user'), 403);
 
         $ids = array_values(array_filter(array_map('intval', $this->selectedUserIds)));
         $deleted = 0;
@@ -108,6 +150,7 @@ class Index extends Component
         }
 
         $this->selectedUserIds = [];
+        \App\Support\AppCache::forgetNotificationRecipients();
         $this->selectionMessage = "{$deleted} pengguna dihapus".($skipped > 0 ? ", {$skipped} dilewati karena dilindungi." : '.');
     }
 
@@ -241,6 +284,7 @@ class Index extends Component
 
         $this->closeForm();
         $this->resetPage();
+        \App\Support\AppCache::forgetNotificationRecipients();
         session()->flash('success', $message);
     }
 
@@ -295,6 +339,7 @@ class Index extends Component
 
         try {
             $user->delete();
+            \App\Support\AppCache::forgetNotificationRecipients();
             session()->flash('success', 'Pengguna berhasil dihapus.');
         } catch (QueryException|\RuntimeException $exception) {
             session()->flash('error', $exception->getMessage());
@@ -306,13 +351,18 @@ class Index extends Component
 
     public function render(): View
     {
+        $viewing = $this->viewingId !== null ? User::query()->with('roles:id,name')->find($this->viewingId) : null;
+        $viewingEmployee = $viewing ? EmployeeResolver::for($viewing) : null;
+
         return view('livewire.panel.users.index', [
             'users' => $this->userQuery()->latest()->paginate($this->perPageCount()),
             'roles' => Role::query()->orderBy('name')->pluck('name', 'name'),
+            'viewing' => $viewing,
+            'viewingEmployee' => $viewingEmployee,
             'deleting' => $this->deletingId !== null ? $this->findUser($this->deletingId) : null,
             'canCreate' => Gate::allows('create', User::class),
-            'canUpdate' => Auth::user()->hasRole('superadmin') || Auth::user()->hasPermissionTo('update_user'),
-            'canDelete' => Auth::user()->hasRole('superadmin') || Auth::user()->hasPermissionTo('delete_user'),
+            'canUpdate' => PanelContext::allows(Auth::user(), 'update_user'),
+            'canDelete' => PanelContext::allows(Auth::user(), 'delete_user'),
         ]);
     }
 
@@ -327,7 +377,10 @@ class Index extends Component
                         ->orWhere('email', 'like', $term)
                         ->orWhere('username', 'like', $term);
                 });
-            });
+            })
+            ->when($this->roleFilter !== '', fn ($query) => $query->whereHas('roles', fn ($q) => $q->where('name', $this->roleFilter)))
+            ->when($this->verifiedFilter !== '', fn ($query) => $query->where('is_verified', $this->verifiedFilter === '1'))
+            ->when($this->activeFilter !== '', fn ($query) => $query->where('is_active', $this->activeFilter === '1'));
     }
 
     private function findUser(int $id): User

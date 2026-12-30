@@ -2,8 +2,6 @@
 
 namespace App\Livewire\Panel;
 
-use App\Livewire\Concerns\HasPerPage;
-
 use App\Models\EmployeeDocument;
 use App\Models\MasterEmployeeArchiveType;
 use App\Support\EmployeeResolver;
@@ -13,6 +11,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -118,7 +117,7 @@ class Documents extends Component
         $path = null;
 
         if ($this->file) {
-            $path = $this->file->store('employee-documents', 'local');
+            $path = PanelFiles::storeOptimized($this->file, 'employee-documents', 'local', 1600, 80);
         }
 
         $values = [

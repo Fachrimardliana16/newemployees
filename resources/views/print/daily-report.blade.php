@@ -3,14 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light">
     <title>REKAPITULASI LAPORAN HARIAN PEGAWAI</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    @vite(['resources/css/app.css'])
     <style>
         @media print {
+            @page { size: A4; margin: 15mm; }
             .no-print { display: none !important; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
             body { background: white; padding: 0; }
             .report-container { box-shadow: none !important; border: none !important; padding: 0 !important; max-width: none !important; }
             table { border-collapse: collapse; width: 100%; border: 1px solid black; }
+            thead { display: table-header-group; }
+            tr { break-inside: avoid; }
             th, td { border: 1px solid black !important; padding: 6px !important; font-size: 10px !important; }
             th { background-color: #f3f4f6 !important; color: black !important; font-weight: bold; text-transform: uppercase; }
         }
@@ -19,16 +24,14 @@
 </head>
 <body class="bg-slate-100 p-4 md:p-10 antialiased font-sans">
     <div class="report-container max-w-5xl mx-auto bg-white p-8 md:p-12 shadow-sm border border-slate-200 relative overflow-hidden text-black">
-        
+
         @include('partials.kop-surat')
 
-        <!-- Document Title -->
         <div class="text-center mb-8">
             <h3 class="text-lg font-bold uppercase decoration-1 underline underline-offset-4">LAPORAN REKAPITULASI KERJA HARIAN PEGAWAI</h3>
             <p class="text-sm mt-1">Periode: {{ \Carbon\Carbon::parse($startDate)->translatedFormat('d F Y') }} s/d {{ \Carbon\Carbon::parse($endDate)->translatedFormat('d F Y') }}</p>
         </div>
 
-        <!-- Summary Context -->
         <div class="mb-6 grid grid-cols-2 gap-4 text-xs">
             <div class="flex gap-2">
                 <span class="font-bold w-24">Pegawai</span>
@@ -36,7 +39,6 @@
             </div>
         </div>
 
-        <!-- Attendance Table -->
         <div class="overflow-x-auto mb-10">
             <table class="w-full text-left border-collapse border border-black">
                 <thead>
@@ -58,15 +60,15 @@
                         </td>
                         <td class="py-2 px-2 border-x border-black">
                             <span class="font-bold border-b border-dotted border-gray-300">{{ $record->employee->name ?? '-' }}</span>
-                            <span class="block text-gray-400">PIN: {{ $record->employee->pin ?? '-' }}</span>
+                            <span class="block text-gray-500">PIN: {{ $record->employee->pin ?? '-' }}</span>
                         </td>
                         <td class="py-2 px-2 border-x border-black">
                             {{ $record->work_description }}
                         </td>
                         <td class="py-2 px-2 border-x border-black text-center font-bold uppercase text-[9px]">
-                            @if($record->work_status === 'Selesai' || strtolower($record->work_status) === 'completed')
+                            @if($record->work_status === 'Selesai' || strtolower((string) $record->work_status) === 'completed')
                                 <span class="text-emerald-700">SELESAI</span>
-                            @elseif($record->work_status === 'Proses' || strtolower($record->work_status) === 'in_progress')
+                            @elseif($record->work_status === 'Proses' || strtolower((string) $record->work_status) === 'in_progress')
                                 <span class="text-amber-600">PROSES</span>
                             @else
                                 <span class="text-red-700">TERTUNDA</span>
@@ -83,7 +85,6 @@
             </table>
         </div>
 
-        <!-- Summary Footer & Signature -->
         <div class="flex justify-between items-start mt-12">
             <div class="text-[10px] italic text-gray-400">
                 <p>Dokumen ini diterbitkan secara otomatis secara digital.</p>
@@ -99,10 +100,8 @@
             </div>
         </div>
 
-        <!-- Floating Controls (No-Print) -->
         <div class="fixed bottom-8 right-8 flex gap-3 no-print">
-            <button onclick="window.print()" class="bg-black text-white px-8 py-3 rounded shadow-2xl font-bold flex items-center gap-3 hover:bg-slate-800 transition transform hover:-translate-y-1">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+            <button onclick="window.print()" class="bg-brand-700 text-white px-8 py-3 rounded shadow-2xl font-bold hover:bg-brand-800 transition">
                 CETAK DOKUMEN
             </button>
             <button onclick="window.close()" class="bg-white text-slate-600 px-6 py-3 rounded shadow-xl font-bold border border-slate-200 hover:bg-slate-50 transition">
@@ -110,10 +109,5 @@
             </button>
         </div>
     </div>
-    <script>
-        window.onload = function() {
-            window.print();
-        };
-    </script>
 </body>
 </html>

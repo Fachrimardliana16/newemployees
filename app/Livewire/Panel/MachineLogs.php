@@ -2,22 +2,25 @@
 
 namespace App\Livewire\Panel;
 
-use App\Livewire\Concerns\HasPerPage;
-
 use App\Models\AttendanceMachine;
 use App\Models\AttendanceMachineLog;
 use App\Models\Employee;
+use App\Models\EmployeeAttendanceRecord;
 use App\Services\AttendanceService;
 use App\Support\PanelContext;
-use Illuminate\Support\Collection;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithPagination;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 #[Layout('layouts.panel')]
 #[Title('Log Mesin Presensi')]
@@ -29,397 +32,348 @@ class MachineLogs extends Component
     #[Url(as: 'q', except: '')]
     public string $search = '';
 
-    #[Url(except: '')]
     public string $machineId = '';
 
-    #[Url(except: '')]
     public string $employeeId = '';
 
-    #[Url(except: '')]
-    public string $dateFrom = '';
+    public string $fromDate = '';
 
-    #[Url(except: '')]
-    public string $dateTo = '';
+    public string $toDate = '';
 
-    #[Url(except: '')]
     public string $trashed = '';
 
+    public ?int $viewingId = null;
+
     /** @var array<int, int> */
-    public array $selected = [];
+    public array $duplicateIds = [];
 
-    public bool $showDetail = false;
-    public ?int $detailId = null;
+    public bool $showCleanupModal = false;
 
-    public bool $showCleanup = false;
-    /** @var array<string, mixed> */
-    public array $cleanupForm = [];
+    public int $cleanupMonths = 6;
 
-    public bool $showReport = false;
-    /** @var array<string, mixed> */
-    public array $reportForm = [];
+    public bool $showReportModal = false;
 
-    public bool $showLogPrint = false;
-    /** @var array<string, mixed> */
-    public array $logPrintForm = [];
+    public string $reportFrom = '';
+
+    public string $reportTo = '';
+
+    public string $reportEmployeeId = '';
+
+    public string $reportMachineId = '';
 
     public function mount(): void
     {
         abort_unless(PanelContext::allows(Auth::user(), 'view_any_attendance_machine_log'), 403);
-
-        $this->trashed = in_array($this->trashed, ['with', 'only'], true) ? $this->trashed : '';
-        $this->cleanupForm = ['months' => '6'];
-        $this->resetReportForm();
+        $this->reportFrom = now()->startOfMonth()->toDateString();
+        $this->reportTo = now()->toDateString();
     }
 
-    public function updated(string $property, mixed $value = null): void
+    public function updated(string $property): void
     {
-        if (in_array($property, ['search', 'machineId', 'employeeId', 'dateFrom', 'dateTo', 'trashed'], true)) {
+        if (in_array($property, ['search', 'machineId', 'employeeId', 'fromDate', 'toDate', 'trashed'], true)) {
             $this->resetPage();
         }
     }
 
     public function resetFilters(): void
     {
-        $this->reset(['search', 'machineId', 'employeeId', 'dateFrom', 'dateTo', 'trashed']);
-        $this->perPage = '10';
+        $this->reset(['search', 'machineId', 'employeeId', 'fromDate', 'toDate', 'trashed']);
         $this->resetPage();
     }
 
-    public function openDetail(int $id): void
+    public function openView(int $id): void
     {
-        $this->detailId = $id;
-        $this->showDetail = true;
+        abort_unless(PanelContext::allows(Auth::user(), 'view_any_attendance_machine_log'), 403);
+        AttendanceMachineLog::withTrashed()->findOrFail($id);
+        $this->viewingId = $id;
     }
 
-    public function closeDetail(): void
+    public function closeView(): void
     {
-        $this->reset(['showDetail', 'detailId']);
+        $this->viewingId = null;
     }
 
-    public function openCleanup(): void
+    public function processLogToAttendance(int $id): void
     {
-        $this->cleanupForm = ['months' => '6'];
-        $this->resetValidation();
-        $this->showCleanup = true;
+        abort_unless($this->canProcess(), 403);
+
+        $log = AttendanceMachineLog::query()->with('machine')->findOrFail($id);
+        $this->syncLogRecord($log);
+
+        session()->flash('success', 'Log mesin berhasil diproses ke tabel kehadiran.');
     }
 
-    public function closeCleanup(): void
+    public function autoProcessToday(): void
     {
-        $this->reset('showCleanup', 'cleanupForm');
-        $this->resetValidation();
-    }
+        abort_unless($this->canProcess(), 403);
 
-    public function cleanupOld(): void
-    {
-        $this->validate([
-            'cleanupForm.months' => ['required', 'in:3,6,12,24'],
-        ]);
+        $logs = AttendanceMachineLog::query()
+            ->with('machine')
+            ->whereDate('timestamp', today())
+            ->get();
 
-        $cutoff = now()->subMonths((int) $this->cleanupForm['months']);
-        $count = AttendanceMachineLog::query()->where('timestamp', '<', $cutoff)->count();
+        foreach ($logs as $log) {
+            $this->syncLogRecord($log);
+        }
 
-        AttendanceMachineLog::query()->where('timestamp', '<', $cutoff)->forceDelete();
-
-        $this->closeCleanup();
-        $this->resetPage();
-        session()->flash('success', $count.' log lama telah dihapus permanen.');
+        session()->flash('success', "Proses otomatis selesai: {$logs->count()} log hari ini telah diproses ke kehadiran.");
     }
 
     public function detectDuplicates(): void
     {
+        abort_unless(PanelContext::allows(Auth::user(), 'view_any_attendance_machine_log'), 403);
+
         $logs = AttendanceMachineLog::query()
             ->whereDate('timestamp', '>=', today()->subDays(7))
             ->get();
 
-        $marked = AttendanceService::markDuplicates($logs);
-        $duplicates = $marked->where('is_record_duplicate', true)->count();
+        $processed = AttendanceService::markDuplicates($logs);
+        $this->duplicateIds = $processed
+            ->filter(fn ($row): bool => (bool) ($row->is_record_duplicate ?? false))
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->values()
+            ->all();
 
-        session()->flash('success', 'Analisis duplikat 7 hari terakhir selesai: '.$duplicates.' log terindikasi duplikat.');
+        session()->flash('success', 'Deteksi duplikat 7 hari terakhir selesai: '.count($this->duplicateIds).' log terdeteksi duplikat.');
     }
 
-    public function markSelectedDuplicates(): void
+    public function openCleanupModal(): void
     {
-        if ($this->selected === []) {
-            return;
-        }
-
-        $logs = AttendanceMachineLog::query()->whereIn('id', $this->selected)->get();
-        $marked = AttendanceService::markDuplicates($logs);
-        $duplicates = $marked->where('is_record_duplicate', true)->count();
-
-        $this->selected = [];
-        session()->flash('success', $duplicates.' log terpilih terindikasi duplikat.');
+        abort_unless($this->canDelete(), 403);
+        $this->cleanupMonths = 6;
+        $this->showCleanupModal = true;
     }
 
-    public function openReport(): void
+    public function closeCleanupModal(): void
     {
-        $this->resetReportForm();
-        $this->showReport = true;
+        $this->showCleanupModal = false;
     }
 
-    public function closeReport(): void
+    public function cleanupOldLogs(): void
     {
-        $this->reset('showReport');
-    }
+        abort_unless($this->canDelete(), 403);
 
-    public function openLogPrint(): void
-    {
-        $this->logPrintForm = [
-            'from_date' => $this->dateFrom ?: now()->startOfMonth()->toDateString(),
-            'to_date' => $this->dateTo ?: now()->toDateString(),
-            'employee_ids' => $this->employeeId !== '' ? [(int) $this->employeeId] : [],
-            'attendance_machine_id' => $this->machineId,
-        ];
-        $this->showLogPrint = true;
-    }
-
-    public function closeLogPrint(): void
-    {
-        $this->reset('showLogPrint', 'logPrintForm');
-    }
-
-    public function runReport()
-    {
         $this->validate([
-            'reportForm.from_date' => ['required', 'date'],
-            'reportForm.to_date' => ['required', 'date', 'after_or_equal:reportForm.from_date'],
-            'reportForm.employee_ids' => ['nullable', 'array'],
-            'reportForm.employee_ids.*' => ['integer', 'exists:employees,id'],
-            'reportForm.attendance_machine_id' => ['nullable', 'integer', 'exists:attendance_machines,id'],
-            'reportForm.report_type' => ['required', 'in:summary_pdf,log_pdf,log_excel'],
+            'cleanupMonths' => ['required', 'integer', 'in:3,6,12,24'],
         ]);
 
-        $params = array_filter([
-            'from_date' => $this->reportForm['from_date'],
-            'to_date' => $this->reportForm['to_date'],
-            'employee_id' => $this->reportForm['employee_ids'] ?: null,
-            'attendance_machine_id' => $this->reportForm['attendance_machine_id'] ?: null,
-        ], fn ($value) => $value !== null && $value !== '');
+        $cutoff = now()->subMonths($this->cleanupMonths);
+        $query = AttendanceMachineLog::withTrashed()->where('timestamp', '<', $cutoff);
+        $count = (clone $query)->count();
+        $query->forceDelete();
 
-        if ($this->reportForm['report_type'] === 'summary_pdf') {
-            $this->dispatch('open-url', url: route('attendance.summary.report', $params));
-            $this->closeReport();
-
-            return null;
-        }
-
-        if ($this->reportForm['report_type'] === 'log_pdf') {
-            $this->dispatch('open-url', url: route('attendance.logs.report.pdf', $params));
-            $this->closeReport();
-
-            return null;
-        }
-
-        $query = AttendanceMachineLog::query()->with(['machine.officeLocation', 'employee']);
-
-        if (! empty($this->reportForm['employee_ids'])) {
-            $pins = Employee::query()->whereIn('id', $this->reportForm['employee_ids'])->pluck('pin')->filter()->all();
-            $query->whereIn('pin', $pins);
-        }
-
-        if (! empty($this->reportForm['attendance_machine_id'])) {
-            $query->where('attendance_machine_id', $this->reportForm['attendance_machine_id']);
-        }
-
-        $query
-            ->whereDate('timestamp', '>=', $this->reportForm['from_date'])
-            ->whereDate('timestamp', '<=', $this->reportForm['to_date']);
-
-        $this->closeReport();
-
-        return $this->exportQuery($query, 'Log_Absensi_'.now()->format('Ymd_His').'.xlsx');
+        $this->closeCleanupModal();
+        $this->resetPage();
+        session()->flash('success', "Cleanup selesai: {$count} log lama (>{$this->cleanupMonths} bulan) dihapus permanen.");
     }
 
-    public function exportSelected()
+    public function openReportModal(): void
     {
-        if ($this->selected === []) {
-            return null;
-        }
-
-        $query = AttendanceMachineLog::query()
-            ->with(['machine.officeLocation', 'employee'])
-            ->whereIn('id', $this->selected);
-
-        return $this->exportQuery($query, 'Log_Selected_'.now()->format('Ymd_His').'.xlsx');
+        $this->reportFrom = $this->fromDate ?: now()->startOfMonth()->toDateString();
+        $this->reportTo = $this->toDate ?: now()->toDateString();
+        $this->reportEmployeeId = $this->employeeId;
+        $this->reportMachineId = $this->machineId;
+        $this->showReportModal = true;
     }
 
-    public function deleteRecord(int $id): void
+    public function closeReportModal(): void
     {
-        abort_unless($this->canDelete(), 403);
-
-        AttendanceMachineLog::withTrashed()->findOrFail($id)->delete();
-        session()->flash('success', 'Log mesin dihapus.');
+        $this->showReportModal = false;
     }
 
-    public function restoreRecord(int $id): void
-    {
-        abort_unless($this->canDelete(), 403);
-
-        AttendanceMachineLog::withTrashed()->findOrFail($id)->restore();
-        session()->flash('success', 'Log mesin dipulihkan.');
-    }
-
-    public function forceDeleteRecord(int $id): void
-    {
-        abort_unless($this->canDelete(), 403);
-
-        AttendanceMachineLog::withTrashed()->findOrFail($id)->forceDelete();
-        session()->flash('success', 'Log mesin dihapus permanen.');
-    }
-
-    public function bulkDelete(): void
-    {
-        abort_unless($this->canDelete(), 403);
-
-        if ($this->selected !== []) {
-            AttendanceMachineLog::query()->whereIn('id', $this->selected)->delete();
-            $this->selected = [];
-            session()->flash('success', 'Log terpilih dihapus.');
-        }
-    }
-
-    public function bulkRestore(): void
-    {
-        abort_unless($this->canDelete(), 403);
-
-        if ($this->selected !== []) {
-            AttendanceMachineLog::withTrashed()->whereIn('id', $this->selected)->restore();
-            $this->selected = [];
-            session()->flash('success', 'Log terpilih dipulihkan.');
-        }
-    }
-
-    public function bulkForceDelete(): void
-    {
-        abort_unless($this->canDelete(), 403);
-
-        if ($this->selected !== []) {
-            AttendanceMachineLog::withTrashed()->whereIn('id', $this->selected)->forceDelete();
-            $this->selected = [];
-            session()->flash('success', 'Log terpilih dihapus permanen.');
-        }
-    }
-
-    public function render()
+    public function exportLogsExcel(): StreamedResponse
     {
         abort_unless(PanelContext::allows(Auth::user(), 'view_any_attendance_machine_log'), 403);
 
-        $query = $this->filteredQuery();
-
-        return view('livewire.panel.machine-logs', [
-            'logs' => $query->latest('timestamp')->paginate($this->perPageCount()),
-            'machines' => AttendanceMachine::query()->orderBy('name')->pluck('name', 'id'),
-            'employees' => Employee::query()->orderBy('name')->pluck('name', 'id'),
-            'detail' => $this->detailId !== null
-                ? AttendanceMachineLog::withTrashed()->with(['machine.officeLocation', 'employee'])->find($this->detailId)
-                : null,
-            'canDelete' => $this->canDelete(),
-        ]);
-    }
-
-    private function filteredQuery()
-    {
-        return AttendanceMachineLog::query()
+        $records = AttendanceMachineLog::query()
+            ->select(['id', 'attendance_machine_id', 'pin', 'timestamp', 'type'])
             ->with([
-                'machine:id,name,serial_number,master_office_location_id',
+                'machine:id,name,master_office_location_id',
                 'machine.officeLocation:id,name',
-                'employee:id,name,pin',
+                'employee:id,pin,name',
             ])
-            ->when($this->trashed === 'with', fn ($query) => $query->withTrashed())
-            ->when($this->trashed === 'only', fn ($query) => $query->onlyTrashed())
-            ->when($this->search !== '', function ($query): void {
-                $term = '%'.$this->search.'%';
-
-                $query->where(function ($query) use ($term): void {
-                    $query->where('serial_number', 'like', $term)
-                        ->orWhere('pin', 'like', $term)
-                        ->orWhereHas('employee', fn ($query) => $query->where('name', 'like', $term))
-                        ->orWhereHas('machine', fn ($query) => $query->where('name', 'like', $term));
-                });
+            ->when($this->reportFrom !== '', fn (Builder $q) => $q->where('timestamp', '>=', Carbon::parse($this->reportFrom)->startOfDay()))
+            ->when($this->reportTo !== '', fn (Builder $q) => $q->where('timestamp', '<=', Carbon::parse($this->reportTo)->endOfDay()))
+            ->when($this->reportEmployeeId !== '', function (Builder $q): void {
+                $pin = Employee::query()->whereKey((int) $this->reportEmployeeId)->value('pin');
+                if ($pin) {
+                    $q->where('pin', $pin);
+                } else {
+                    $q->whereRaw('1 = 0');
+                }
             })
-            ->when($this->machineId !== '', fn ($query) => $query->where('attendance_machine_id', $this->machineId))
-            ->when($this->employeeId !== '', function ($query): void {
-                $pin = Employee::query()->whereKey($this->employeeId)->value('pin');
-                $query->where('pin', $pin ?: '__none__');
-            })
-            ->when($this->dateFrom !== '', fn ($query) => $query->whereDate('timestamp', '>=', $this->dateFrom))
-            ->when($this->dateTo !== '', fn ($query) => $query->whereDate('timestamp', '<=', $this->dateTo));
-    }
+            ->when($this->reportMachineId !== '', fn (Builder $q) => $q->where('attendance_machine_id', (int) $this->reportMachineId))
+            ->orderBy('timestamp', 'desc')
+            ->get();
 
-    private function exportQuery($query, string $filename)
-    {
-        $records = $query->orderByDesc('timestamp')->get();
+        $processed = AttendanceService::markDuplicates($records)->sortByDesc('timestamp');
 
-        if ($records->isEmpty()) {
-            session()->flash('error', 'Tidak ada data untuk filter tersebut.');
-
-            return null;
-        }
-
-        $records = AttendanceService::markDuplicates($records);
-
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
+
         $headers = ['Hari', 'Waktu', 'Mesin', 'Lokasi', 'PIN', 'Nama Pegawai', 'Tipe', 'Keterangan'];
-
-        foreach ($headers as $index => $title) {
-            $sheet->setCellValue(chr(65 + $index).'1', $title);
+        foreach ($headers as $idx => $title) {
+            $sheet->setCellValue(chr(65 + $idx).'1', $title);
         }
-
         $sheet->getStyle('A1:H1')->getFont()->setBold(true);
+
         $dayMap = [
             'monday' => 'SENIN', 'tuesday' => 'SELASA', 'wednesday' => 'RABU',
             'thursday' => 'KAMIS', 'friday' => 'JUMAT', 'saturday' => 'SABTU', 'sunday' => 'MINGGU',
         ];
 
         $row = 2;
-
-        foreach ($records as $record) {
-            $type = match ((string) $record->type) {
-                '0' => 'MASUK',
-                '1' => 'KELUAR',
-                '2' => 'ISTIRAHAT KELUAR',
-                '3' => 'ISTIRAHAT MASUK',
-                '4' => 'LEMBUR MASUK',
-                '5' => 'LEMBUR KELUAR',
-                default => 'TYPE '.$record->type,
-            };
-
-            $sheet->setCellValue('A'.$row, $dayMap[strtolower($record->timestamp->format('l'))] ?? $record->timestamp->format('l'));
+        foreach ($processed as $record) {
+            $dayEng = strtolower($record->timestamp->format('l'));
+            $sheet->setCellValue('A'.$row, $dayMap[$dayEng] ?? strtoupper($dayEng));
             $sheet->setCellValue('B'.$row, $record->timestamp->format('d/m/Y H:i:s'));
             $sheet->setCellValue('C'.$row, $record->machine?->name);
             $sheet->setCellValue('D'.$row, $record->machine?->officeLocation?->name);
             $sheet->setCellValue('E'.$row, $record->pin);
             $sheet->setCellValue('F'.$row, $record->employee?->name ?? 'Tidak Terdaftar');
-            $sheet->setCellValue('G'.$row, $type);
-            $sheet->setCellValue('H'.$row, $record->is_record_duplicate ? 'DUPLIKAT' : '-');
+            $sheet->setCellValue('G'.$row, self::typeLabel((string) $record->type));
+            $sheet->setCellValue('H'.$row, ($record->is_record_duplicate ?? false) ? 'DUPLIKAT' : '-');
             $row++;
         }
 
-        foreach (range('A', 'H') as $column) {
-            $sheet->getColumnDimension($column)->setAutoSize(true);
+        foreach (range('A', 'H') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
         $writer = new Xlsx($spreadsheet);
-        $tempPath = tempnam(sys_get_temp_dir(), 'log_export_');
-        $writer->save($tempPath);
+        $filename = 'Log_Absensi_'.now()->format('Ymd_His').'.xlsx';
 
-        return response()->download($tempPath, $filename)->deleteFileAfterSend(true);
+        return response()->streamDownload(function () use ($writer): void {
+            $writer->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 
-    private function resetReportForm(): void
+    public function deleteLog(int $id): void
     {
-        $this->reportForm = [
-            'from_date' => now()->startOfMonth()->toDateString(),
-            'to_date' => now()->toDateString(),
-            'employee_ids' => [],
-            'attendance_machine_id' => '',
-            'report_type' => 'summary_pdf',
-        ];
+        abort_unless($this->canDelete(), 403);
+        AttendanceMachineLog::query()->findOrFail($id)->delete();
+        session()->flash('success', 'Log mesin dipindahkan ke arsip.');
+    }
+
+    public function restoreLog(int $id): void
+    {
+        abort_unless($this->canDelete(), 403);
+        AttendanceMachineLog::withTrashed()->findOrFail($id)->restore();
+        session()->flash('success', 'Log mesin berhasil dipulihkan.');
+    }
+
+    public function forceDeleteLog(int $id): void
+    {
+        abort_unless($this->canDelete(), 403);
+        AttendanceMachineLog::withTrashed()->findOrFail($id)->forceDelete();
+        session()->flash('success', 'Log mesin dihapus permanen.');
+    }
+
+    public static function typeLabel(string $type): string
+    {
+        return match ($type) {
+            '0' => 'Masuk',
+            '1' => 'Keluar',
+            '2' => 'Break Out',
+            '3' => 'Break In',
+            '4' => 'Lembur Masuk',
+            '5' => 'Lembur Keluar',
+            default => "Tipe {$type}",
+        };
+    }
+
+    private function syncLogRecord(AttendanceMachineLog $log): void
+    {
+        $employee = Employee::query()->where('pin', $log->pin)->first();
+        $state = match ((string) $log->type) {
+            '0' => 'check_in',
+            '1' => 'check_out',
+            '2' => 'break_out',
+            '3' => 'break_in',
+            '4' => 'ot_in',
+            '5' => 'ot_out',
+            default => 'check_in',
+        };
+
+        EmployeeAttendanceRecord::updateOrCreate(
+            [
+                'pin' => $log->pin,
+                'attendance_time' => $log->timestamp->toDateTimeString(),
+                'state' => $state,
+            ],
+            [
+                'employee_name' => $employee ? $employee->name : "Unknown (PIN: {$log->pin})",
+                'attendance_status' => 'on_time',
+                'device' => $log->machine?->name,
+                'office_location_id' => $log->machine?->master_office_location_id,
+            ]
+        );
+    }
+
+    private function canProcess(): bool
+    {
+        return PanelContext::allows(
+            Auth::user(),
+            'update_attendance_machine_log',
+            'create_employee_attendance_record',
+        );
     }
 
     private function canDelete(): bool
     {
         return PanelContext::allows(Auth::user(), 'delete_attendance_machine_log');
+    }
+
+    public function render(): View
+    {
+        abort_unless(PanelContext::allows(Auth::user(), 'view_any_attendance_machine_log'), 403);
+
+        $logs = AttendanceMachineLog::query()
+            ->with([
+                'machine:id,name,serial_number,master_office_location_id',
+                'machine.officeLocation:id,name',
+                'employee:id,name,pin',
+            ])
+            ->when($this->trashed === 'with', fn (Builder $q) => $q->withTrashed())
+            ->when($this->trashed === 'only', fn (Builder $q) => $q->onlyTrashed())
+            ->when($this->machineId !== '', fn (Builder $q) => $q->where('attendance_machine_id', (int) $this->machineId))
+            ->when($this->employeeId !== '', function (Builder $q): void {
+                $pin = Employee::query()->whereKey((int) $this->employeeId)->value('pin');
+                if ($pin) {
+                    $q->where('pin', $pin);
+                } else {
+                    $q->whereRaw('1 = 0');
+                }
+            })
+            ->when($this->fromDate !== '', fn (Builder $q) => $q->whereDate('timestamp', '>=', $this->fromDate))
+            ->when($this->toDate !== '', fn (Builder $q) => $q->whereDate('timestamp', '<=', $this->toDate))
+            ->when($this->search !== '', function (Builder $query): void {
+                $term = '%'.$this->search.'%';
+
+                $query->where(function (Builder $query) use ($term): void {
+                    $query->where('serial_number', 'like', $term)
+                        ->orWhere('pin', 'like', $term)
+                        ->orWhereHas('employee', fn (Builder $q) => $q->where('name', 'like', $term))
+                        ->orWhereHas('machine', fn (Builder $q) => $q->where('name', 'like', $term));
+                });
+            })
+            ->latest('timestamp')
+            ->paginate($this->perPageCount());
+
+        $viewing = $this->viewingId !== null
+            ? AttendanceMachineLog::withTrashed()->with(['machine.officeLocation', 'employee'])->find($this->viewingId)
+            : null;
+
+        return view('livewire.panel.machine-logs', [
+            'logs' => $logs,
+            'machines' => AttendanceMachine::query()->orderBy('name')->pluck('name', 'id')->all(),
+            'employees' => Employee::query()->orderBy('name')->pluck('name', 'id')->all(),
+            'viewing' => $viewing,
+            'canProcess' => $this->canProcess(),
+            'canDelete' => $this->canDelete(),
+        ]);
     }
 }

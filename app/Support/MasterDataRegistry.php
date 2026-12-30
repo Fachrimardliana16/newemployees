@@ -24,7 +24,7 @@ use App\Models\MasterStandarHargaSatuan;
 use App\Models\MasterSubDepartment;
 
 /**
- * Daftar modul master data yang sudah dipindahkan ke panel
+ * Daftar modul master data yang sudah dipindahkan dari Filament ke panel
  * Livewire. Setiap entri mendeskripsikan model, batasan query, kolom tabel,
  * dan field form; komponen App\Livewire\Panel\MasterData\Index membaca
  * konfigurasi ini sehingga modul baru cukup ditambah di sini.
@@ -52,6 +52,9 @@ class MasterDataRegistry
                     ['field' => 'department.name', 'label' => 'Bagian'],
                     ['field' => 'name', 'label' => 'Nama Sub Bagian', 'primary' => true],
                     ['field' => 'is_active', 'label' => 'Aktif', 'type' => 'boolean'],
+                ],
+                'filters' => [
+                    ['field' => 'departments_id', 'label' => 'Bagian', 'options' => fn (): array => MasterDepartment::query()->orderBy('name')->pluck('name', 'id')->all()],
                 ],
                 'fields' => [
                     self::select('departments_id', 'Bagian', MasterDepartment::class, ['is_active' => true]),
@@ -105,7 +108,15 @@ class MasterDataRegistry
                     ['field' => 'is_active', 'label' => 'Aktif', 'type' => 'boolean'],
                 ],
                 'fields' => [
-                    self::text('service_grade', 'Masa Kerja Golongan (Tahun)', true),
+                    [
+                        'name' => 'service_grade',
+                        'type' => 'number',
+                        'label' => 'Masa Kerja Golongan (Tahun)',
+                        'min' => 0,
+                        'max' => 33,
+                        'step' => 1,
+                        'rules' => 'required|integer|min:0|max:33',
+                    ],
                     self::textarea('desc', 'Keterangan'),
                     self::toggle('is_active', 'Aktif'),
                 ],
@@ -118,13 +129,14 @@ class MasterDataRegistry
                 'model' => MasterPromotionType::class,
                 'order' => 'name',
                 'search' => ['code', 'name', 'description'],
+                'track_user' => true,
                 'columns' => [
                     ['field' => 'code', 'label' => 'Kode'],
                     ['field' => 'name', 'label' => 'Nama Jenis Kenaikan', 'primary' => true],
                     ['field' => 'is_active', 'label' => 'Aktif', 'type' => 'boolean'],
                 ],
                 'fields' => [
-                    self::text('code', 'Kode', true, 50),
+                    array_merge(self::text('code', 'Kode', true, 50), ['unique' => true]),
                     self::text('name', 'Nama Jenis Kenaikan', true),
                     self::textarea('description', 'Deskripsi'),
                     self::textarea('requirements', 'Persyaratan'),
@@ -144,6 +156,9 @@ class MasterDataRegistry
                     ['field' => 'serviceGrade.service_grade', 'label' => 'MKG', 'suffix' => ' tahun'],
                     ['field' => 'amount', 'label' => 'Gaji Pokok', 'type' => 'money'],
                     ['field' => 'is_active', 'label' => 'Aktif', 'type' => 'boolean'],
+                ],
+                'filters' => [
+                    ['field' => 'employee_grade_id', 'label' => 'Golongan', 'options' => fn (): array => MasterEmployeeGrade::query()->orderBy('name')->pluck('name', 'id')->all()],
                 ],
                 'fields' => [
                     self::select('employee_grade_id', 'Golongan', MasterEmployeeGrade::class, ['is_active' => true]),
@@ -175,6 +190,9 @@ class MasterDataRegistry
                     ['field' => 'amount', 'label' => 'Jumlah', 'type' => 'money'],
                     ['field' => 'is_active', 'label' => 'Aktif', 'type' => 'boolean'],
                 ],
+                'filters' => [
+                    ['field' => 'employee_grade_id', 'label' => 'Golongan', 'options' => fn (): array => MasterEmployeeGrade::query()->orderBy('name')->pluck('name', 'id')->all()],
+                ],
                 'fields' => [
                     self::select('employee_grade_id', 'Golongan', MasterEmployeeGrade::class, ['is_active' => true]),
                     self::select('benefit_id', 'Jenis Tunjangan', MasterEmployeeBenefit::class, ['is_active' => true]),
@@ -196,6 +214,9 @@ class MasterDataRegistry
                     ['field' => 'salaryCut.name', 'label' => 'Jenis Potongan'],
                     ['field' => 'amount', 'label' => 'Jumlah', 'type' => 'money'],
                     ['field' => 'is_active', 'label' => 'Aktif', 'type' => 'boolean'],
+                ],
+                'filters' => [
+                    ['field' => 'employee_grade_id', 'label' => 'Golongan', 'options' => fn (): array => MasterEmployeeGrade::query()->orderBy('name')->pluck('name', 'id')->all()],
                 ],
                 'fields' => [
                     self::select('employee_grade_id', 'Golongan', MasterEmployeeGrade::class, ['is_active' => true]),
@@ -246,6 +267,9 @@ class MasterDataRegistry
                     ['field' => 'employmentStatus.name', 'label' => 'Status Kepegawaian'],
                     ['field' => 'amount', 'label' => 'Nominal', 'type' => 'money'],
                     ['field' => 'is_active', 'label' => 'Aktif', 'type' => 'boolean'],
+                ],
+                'filters' => [
+                    ['field' => 'employment_status_id', 'label' => 'Status Kepegawaian', 'options' => fn (): array => MasterEmployeeStatusEmployment::query()->orderBy('name')->pluck('name', 'id')->all()],
                 ],
                 'fields' => [
                     self::text('name', 'Label Standar UMK / Gaji', true),
@@ -403,7 +427,7 @@ class MasterDataRegistry
     /**
      * @return array<string, mixed>
      */
-    private static function number(string $name, string $label, bool $required = true, int $min = 0, int $step = 1000): array
+    private static function number(string $name, string $label, bool $required = true, int $min = 0, int|float|string $step = 'any'): array
     {
         return [
             'name' => $name,

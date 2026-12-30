@@ -3,10 +3,10 @@
 namespace App\Models;
 
 use App\Traits\HasUserTracking;
+use App\Traits\LogsActivityTrait;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-
-use App\Traits\LogsActivityTrait;
+use Illuminate\Support\Facades\Cache;
 
 class EmployeeAgreement extends Model
 {
@@ -203,12 +203,13 @@ class EmployeeAgreement extends Model
     }
 
     // Method untuk mengisi data dari lamaran
-    public static function createFromJobApplication(JobApplicationArchive $archive): self
+    public static function createFromJobApplication(JobApplicationArchive $archive, ?int $employeeId = null): self
     {
         $jobApp = $archive->jobApplication;
 
         return static::create([
             'job_application_archives_id' => $archive->id,
+            'employees_id' => $employeeId,
             'agreement_number' => static::generateAgreementNumber(),
             'name' => $jobApp->name,
             'place_birth' => $jobApp->place_birth,
@@ -235,11 +236,32 @@ class EmployeeAgreement extends Model
     {
         $year = date('Y');
         $month = date('m');
-        $lastNumber = static::whereYear('created_at', $year)
-            ->whereMonth('created_at', $month)
-            ->count() + 1;
+        $prefix = "PKT-{$year}{$month}-";
 
-        return sprintf('PKT-%s%s-%04d', $year, $month, $lastNumber);
+        return Cache::lock("agreement_number:{$year}{$month}", 5)->block(5, function () use ($prefix): string {
+            $existingNumbers = static::query()
+                ->where('agreement_number', 'like', $prefix.'%')
+                ->pluck('agreement_number');
+
+            $maxSequence = 0;
+            foreach ($existingNumbers as $number) {
+                if (is_string($number) && preg_match('/-(\d+)$/', $number, $matches)) {
+                    $seq = (int) $matches[1];
+                    if ($seq > $maxSequence) {
+                        $maxSequence = $seq;
+                    }
+                }
+            }
+
+            $next = $maxSequence + 1;
+
+            do {
+                $candidate = sprintf('%s%04d', $prefix, $next);
+                $next++;
+            } while (static::query()->where('agreement_number', $candidate)->exists());
+
+            return $candidate;
+        });
     }
 
     /**
@@ -247,7 +269,10 @@ class EmployeeAgreement extends Model
      */
     public function scopeDueToExpireInYear($query, $year)
     {
+        $start = sprintf('%04d-01-01', (int) $year);
+        $end = sprintf('%04d-12-31', (int) $year);
+
         return $query->where('is_active', true)
-            ->whereYear('agreement_date_end', $year);
+            ->whereBetween('agreement_date_end', [$start, $end]);
     }
 }

@@ -2,35 +2,35 @@
     <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
             <h1 class="text-2xl font-bold tracking-tight text-slate-900">Absensi</h1>
-            <p class="mt-1 text-sm text-slate-500">Rekap kehadiran pegawai, foto bukti, GPS, serta laporan analisa.</p>
+            <p class="mt-1 text-sm text-slate-500">Rekap kehadiran pegawai, input bypass manual, sinkronisasi nama, dan cetak laporan.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+            <button type="button" wire:click="openReportModal('detail')" class="panel-btn-secondary text-xs">Cetak Laporan</button>
+            <button type="button" wire:click="openReportModal('summary')" class="panel-btn-soft text-xs">Analisa Kehadiran (PDF)</button>
             @if ($canCreate)
-                <button type="button" wire:click="openManual" class="panel-btn-primary">+ Input Absensi Manual</button>
-            @endif
-            <button type="button" wire:click="openReport" class="panel-btn-secondary">Cetak Laporan</button>
-            <button type="button" wire:click="openSummary" class="panel-btn-secondary">Analisa Kehadiran</button>
-            @if ($canUpdate)
-                <button type="button" wire:click="syncNames" wire:confirm="Sinkronkan ulang nama pegawai berdasarkan PIN?" class="panel-btn-secondary">Sinkronkan Nama</button>
+                <button type="button" wire:click="syncUnknownNames" wire:confirm="Cocokkan ulang nama 'Unknown' berdasarkan PIN pegawai?" class="panel-btn-secondary text-xs">Sinkronkan Nama</button>
+                <button type="button" wire:click="openManualModal" class="panel-btn-primary">+ Input Absensi Manual</button>
             @endif
         </div>
     </div>
 
-    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        @foreach ($stats as $stat)
-            <x-panel.stat-card :label="$stat['label']" :value="number_format($stat['value'], 0, ',', '.')" :hint="$stat['hint']" :icon="$stat['icon']" />
-        @endforeach
-    </div>
+    @php
+        $activeAttendanceFilters = (filled($search) ? 1 : 0)
+            + (filled($state) ? 1 : 0)
+            + (filled($status) ? 1 : 0)
+            + (filled($withinRadius) ? 1 : 0)
+            + (filled($officeLocationId) ? 1 : 0)
+            + (filled($trashed) ? 1 : 0);
+    @endphp
 
     <x-panel.filter
-        :active="filled($search) + filled($state) + filled($status) + filled($radius) + filled($trashed)"
+        :active="$activeAttendanceFilters"
         :summary="'Menampilkan '.$records->count().' dari '.$records->total().' catatan'"
     >
-
         <x-slot:actions>
             <x-panel.per-page />
         </x-slot:actions>
-        <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
+        <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <div>
                 <label class="panel-label" for="att-from">Dari tanggal</label>
                 <input id="att-from" type="date" wire:model.live="startDate" class="panel-input">
@@ -39,7 +39,7 @@
                 <label class="panel-label" for="att-to">Sampai tanggal</label>
                 <input id="att-to" type="date" wire:model.live="endDate" class="panel-input">
             </div>
-            <div class="xl:col-span-2">
+            <div class="md:col-span-2">
                 <label class="panel-label" for="att-search">Cari pegawai</label>
                 <input id="att-search" type="search" wire:model.live.debounce.400ms="search" class="panel-input" placeholder="Nama atau PIN">
             </div>
@@ -79,20 +79,42 @@
                 />
             </div>
             <div>
-                <label class="panel-label">Dalam radius</label>
-                <select wire:model.live="radius" class="panel-input">
-                    <option value="">Semua</option>
-                    <option value="1">Ya</option>
-                    <option value="0">Tidak</option>
-                </select>
+                <label class="panel-label">Lokasi Kantor</label>
+                <x-panel.search-select
+                    model="officeLocationId"
+                    :options="$officeLocations"
+                    :selected="$officeLocationId"
+                    placeholder="Semua lokasi"
+                    empty-label="Semua lokasi"
+                    allow-empty
+                    live
+                />
             </div>
             <div>
-                <label class="panel-label">Data terhapus</label>
-                <select wire:model.live="trashed" class="panel-input">
-                    <option value="">Tidak termasuk</option>
-                    <option value="with">Termasuk terhapus</option>
-                    <option value="only">Hanya terhapus</option>
-                </select>
+                <label class="panel-label">Dalam Radius</label>
+                <x-panel.search-select
+                    model="withinRadius"
+                    :options="['1' => 'Ya (Dalam Radius)', '0' => 'Tidak (Di Luar Radius)']"
+                    :selected="$withinRadius"
+                    placeholder="Semua"
+                    empty-label="Semua"
+                    :searchable="false"
+                    allow-empty
+                    live
+                />
+            </div>
+            <div>
+                <label class="panel-label">Data Arsip</label>
+                <x-panel.search-select
+                    model="trashed"
+                    :options="['with' => 'Aktif + Arsip', 'only' => 'Hanya Arsip']"
+                    :selected="$trashed"
+                    placeholder="Aktif saja"
+                    empty-label="Aktif saja"
+                    :searchable="false"
+                    allow-empty
+                    live
+                />
             </div>
         </div>
 
@@ -100,62 +122,72 @@
             <span><strong class="text-slate-900">{{ number_format($totalInRange, 0, ',', '.') }}</strong> catatan</span>
             <span>·</span>
             <span><strong class="text-slate-900">{{ number_format($uniqueEmployees, 0, ',', '.') }}</strong> pegawai</span>
-            <button type="button" wire:click="resetFilters" class="font-semibold text-brand-700 hover:text-brand-800">Reset</button>
+            <button type="button" wire:click="resetFilters" class="panel-action panel-action-primary px-2 py-1">Reset</button>
         </div>
     </x-panel.filter>
 
-    @if (count($selected) > 0)
-        <div class="flex flex-wrap items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm">
-            <span class="font-semibold text-brand-800">{{ count($selected) }} catatan dipilih</span>
-            @if ($canDelete)
-                @if ($trashed !== 'only')
-                    <button type="button" wire:click="bulkDelete" wire:confirm="Hapus catatan terpilih?" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white">Hapus terpilih</button>
+    @if ($canDelete)
+        <div class="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex flex-wrap items-center gap-2 text-slate-600">
+                <span class="font-semibold text-slate-900 tabular-nums">{{ count($selectedIds) }}</span> dipilih
+                <button type="button" wire:click="selectAllVisible" class="panel-action panel-action-primary">Pilih semua di halaman ini</button>
+                @if (count($selectedIds) > 0)
+                    <button type="button" wire:click="clearSelection" class="panel-action panel-action-neutral">Bersihkan</button>
                 @endif
-                @if ($trashed !== '')
-                    <button type="button" wire:click="bulkRestore" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white">Pulihkan terpilih</button>
-                @endif
-                @if ($trashed === 'only' || $trashed === 'with')
-                    <button type="button" wire:click="bulkForceDelete" wire:confirm="Hapus permanen catatan terpilih?" class="rounded-lg bg-slate-700 px-3 py-1.5 text-xs font-semibold text-white">Hapus permanen</button>
-                @endif
-            @endif
+            </div>
+            <button type="button" wire:click="deleteSelected" wire:confirm="Pindahkan catatan terpilih ke arsip?" wire:loading.attr="disabled" class="panel-btn-danger-soft panel-btn-sm" @disabled(count($selectedIds) === 0)>Hapus terpilih</button>
         </div>
+    @endif
+
+    @if ($selectionMessage !== '')
+        <div class="rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm font-semibold text-brand-800">{{ $selectionMessage }}</div>
     @endif
 
     <div class="panel-card overflow-hidden">
         <div class="overflow-x-auto">
-            <table class="panel-table w-full min-w-[980px] text-left text-sm">
+            <table class="panel-table w-full min-w-[920px] text-left text-sm">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                     <tr>
-                        <th class="w-10 px-4 py-3"></th>
-                        <th class="px-5 py-3 font-semibold">Foto</th>
+                        @if ($canDelete)
+                            <th class="w-10 px-3 py-3">
+                                <input type="checkbox" wire:click="selectAllVisible" class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" aria-label="Pilih semua">
+                            </th>
+                        @endif
                         <th class="px-5 py-3 font-semibold">Pegawai</th>
                         <th class="px-5 py-3 font-semibold">Waktu</th>
                         <th class="px-5 py-3 font-semibold">Jenis</th>
                         <th class="px-5 py-3 font-semibold">Status</th>
-                        <th class="px-5 py-3 font-semibold">Lokasi</th>
+                        <th class="px-5 py-3 font-semibold">Lokasi & Radius</th>
                         <th class="px-5 py-3 text-right font-semibold">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($records as $record)
-                        @php($photo = $record->photo_checkin ?: ($record->photo_checkout ?: $record->picture))
-                        @php($isTrashed = method_exists($record, 'trashed') && $record->trashed())
-                        <tr wire:key="attendance-{{ $record->id }}" class="hover:bg-slate-50/70">
-                            <td class="px-4 py-3">
-                                <input type="checkbox" wire:model.live="selected" value="{{ $record->id }}" class="h-4 w-4 rounded border-slate-300 text-brand-700 focus:ring-brand-500">
-                            </td>
-                            <td class="px-4 py-3">
-                                @if ($photo)
-                                    <a href="{{ \App\Support\PanelFiles::url($photo) }}" target="_blank">
-                                        <img src="{{ \App\Support\PanelFiles::url($photo) }}" alt="" class="h-10 w-10 rounded-full object-cover ring-1 ring-slate-200">
-                                    </a>
-                                @else
-                                    <span class="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-xs text-slate-400">—</span>
-                                @endif
-                            </td>
+                        @php
+                            $photoPath = $record->photo_checkin ?? $record->photo_checkout ?? $record->picture;
+                            $isTrashed = method_exists($record, 'trashed') && $record->trashed();
+                        @endphp
+                        <tr wire:key="att-row-{{ $record->id }}" @class(['hover:bg-slate-50/70', 'opacity-70' => $isTrashed])>
+                            @if ($canDelete)
+                                <td class="px-3 py-3" data-label="">
+                                    <input type="checkbox" wire:model.live="selectedIds" value="{{ $record->id }}" class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" @disabled($isTrashed)>
+                                </td>
+                            @endif
                             <td class="px-5 py-3" data-label="Pegawai">
-                                <p class="font-semibold text-slate-900">{{ $record->employee_name }}</p>
-                                <p class="text-xs text-slate-500">PIN {{ $record->pin ?: '—' }}</p>
+                                <div class="flex items-center gap-3">
+                                    @if ($photoPath)
+                                        <img src="{{ \App\Support\PanelFiles::url($photoPath) }}" alt="" class="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-slate-200">
+                                    @endif
+                                    <div>
+                                        <p class="font-semibold text-slate-900">
+                                            {{ $record->employee_name }}
+                                            @if ($isTrashed)
+                                                <span class="ml-1 panel-badge bg-rose-50 text-rose-700 ring-1 ring-rose-200">Arsip</span>
+                                            @endif
+                                        </p>
+                                        <p class="text-xs text-slate-500">PIN {{ $record->pin ?: '—' }}@if ($record->device) · {{ \Illuminate\Support\Str::limit($record->device, 20) }}@endif</p>
+                                    </div>
+                                </div>
                             </td>
                             <td class="px-5 py-3 text-slate-600" data-label="Waktu">
                                 {{ $record->attendance_time?->translatedFormat('d M Y') }}
@@ -163,37 +195,38 @@
                             </td>
                             <td class="px-5 py-3 text-slate-600" data-label="Jenis">{{ \App\Support\PanelFormat::attendanceState($record->state) }}</td>
                             <td class="px-5 py-3" data-label="Status"><x-panel.status-badge type="attendance" :status="$record->attendance_status" /></td>
-                            <td class="max-w-[240px] px-5 py-3 text-slate-600" data-label="Lokasi">
+                            <td class="max-w-[240px] px-5 py-3 text-slate-600" data-label="Lokasi & Radius">
                                 <p class="truncate">{{ $record->officeLocation?->name ?: ($record->location_address ?: '—') }}</p>
-                                <p class="text-xs text-slate-400">
-                                    {{ $record->distance_from_office !== null ? 'Jarak: '.number_format((int) $record->distance_from_office, 0, ',', '.').' m' : 'Lokasi tidak terdeteksi' }}
-                                    @if ($record->is_within_radius !== null)
-                                        · {{ $record->is_within_radius ? 'Dalam radius' : 'Di luar radius' }}
+                                <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                                    @if ($record->distance_from_office !== null)
+                                        <span class="text-slate-400">{{ $record->distance_from_office }} m</span>
                                     @endif
-                                </p>
+                                    @if ($record->is_within_radius !== null)
+                                        <span @class([
+                                            'panel-badge ring-1',
+                                            'bg-emerald-50 text-emerald-700 ring-emerald-200' => (bool) $record->is_within_radius,
+                                            'bg-rose-50 text-rose-700 ring-rose-200' => ! (bool) $record->is_within_radius,
+                                        ])>{{ $record->is_within_radius ? 'Dalam Radius' : 'Luar Radius' }}</span>
+                                    @endif
+                                </div>
                             </td>
                             <td class="px-5 py-3 text-right" data-label="Aksi">
-                                <div class="flex flex-wrap items-center justify-end gap-1">
-                                    <x-panel.action-button icon="eye" label="Lihat detail" wire:click="openDetail({{ $record->id }})" />
-                                    @if ($record->check_latitude && $record->check_longitude)
-                                        <x-panel.action-button icon="map-pin" label="Lihat lokasi" tone="sky" href="https://www.google.com/maps?q={{ $record->check_latitude }},{{ $record->check_longitude }}" target="_blank" />
-                                    @endif
+                                <div class="inline-flex flex-wrap justify-end gap-1">
+                                    <button type="button" wire:click="openView({{ $record->id }})" class="panel-action panel-action-neutral">Lihat</button>
                                     @if (! $isTrashed)
-                                        <x-panel.action-button icon="printer" label="Cetak bukti" href="{{ route('attendance.print', $record) }}" target="_blank" />
-                                    @endif
-                                    @if ($isTrashed)
+                                        <a href="{{ route('attendance.print', $record->id) }}" target="_blank" rel="noopener" class="panel-action panel-action-primary">Slip</a>
                                         @if ($canDelete)
-                                            <x-panel.action-button icon="arrow-path" label="Pulihkan" tone="emerald" wire:click="restoreRecord({{ $record->id }})" />
-                                            <x-panel.action-button icon="trash" label="Hapus permanen" tone="rose" wire:click="forceDeleteRecord({{ $record->id }})" wire:confirm="Hapus permanen catatan ini?" />
+                                            <button type="button" wire:click="confirmDelete({{ $record->id }})" class="panel-action panel-action-danger">Hapus</button>
                                         @endif
                                     @elseif ($canDelete)
-                                        <x-panel.action-button icon="trash" label="Hapus" tone="rose" wire:click="deleteRecord({{ $record->id }})" wire:confirm="Hapus catatan kehadiran ini?" />
+                                        <button type="button" wire:click="restore({{ $record->id }})" class="panel-action panel-action-success">Pulihkan</button>
+                                        <button type="button" wire:click="forceDelete({{ $record->id }})" wire:confirm="Hapus permanen catatan beserta fotonya?" class="panel-action panel-action-danger">Hapus Permanen</button>
                                     @endif
                                 </div>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="8" class="px-5 py-12 text-center text-sm text-slate-400">Tidak ada catatan absensi pada rentang ini.</td></tr>
+                        <tr><td colspan="{{ $canDelete ? 7 : 6 }}" class="px-5 py-12 text-center text-sm text-slate-400">Tidak ada catatan absensi pada rentang ini.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -204,147 +237,68 @@
         @endif
     </div>
 
-    <details class="panel-card p-4 sm:p-5" @if ($activePermissionCount > 0) open @endif>
-        <summary class="cursor-pointer text-sm font-bold text-slate-900">Pegawai Izin & Cuti Aktif ({{ $activePermissionCount }})</summary>
-        <div class="mt-3 flex flex-wrap items-end gap-3">
-            <div>
-                <label class="panel-label">Dari tanggal</label>
-                <input type="date" wire:model.live="activeFrom" class="panel-input">
-            </div>
-            <div>
-                <label class="panel-label">Sampai tanggal</label>
-                <input type="date" wire:model.live="activeTo" class="panel-input">
-            </div>
-        </div>
-        <div class="mt-3 divide-y divide-slate-100">
-            @forelse ($activePermissions as $permission)
-                <div class="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+    @if ($showManualModal)
+        <div class="panel-modal-backdrop" wire:click.self="closeManualModal">
+            <div class="panel-modal-sheet max-w-2xl">
+                <div class="panel-modal-header">
                     <div>
-                        <span class="font-semibold text-slate-900">{{ $permission->employee?->name ?? '—' }}</span>
-                        <span class="text-slate-500"> · {{ $permission->permission?->name ?? 'Izin' }}</span>
-                        <p class="text-xs text-slate-400">{{ $permission->start_permission_date?->translatedFormat('d M Y') }} – {{ $permission->end_permission_date?->translatedFormat('d M Y') }}</p>
+                        <h3 class="text-lg font-bold text-slate-900">Input Kehadiran Manual</h3>
+                        <p class="mt-0.5 text-xs text-slate-500">Bypass GPS untuk kasus khusus seperti izin datang terlambat atau kendala perangkat.</p>
                     </div>
-                    <span class="max-w-md truncate text-xs text-slate-500">{{ $permission->permission_desc }}</span>
+                    <button type="button" wire:click="closeManualModal" class="panel-btn-icon h-9 w-9" aria-label="Tutup">
+                        <x-panel.icon name="x" class="h-4 w-4" />
+                    </button>
                 </div>
-            @empty
-                <p class="py-4 text-center text-sm text-slate-400">Tidak ada izin/cuti aktif pada rentang ini.</p>
-            @endforelse
-        </div>
-    </details>
-
-    @if ($showDetail && $detail)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" style="max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto;">
-                <div class="flex items-start justify-between gap-3">
-                    <div>
-                        <h3 class="text-lg font-bold text-slate-900">Detail Kehadiran</h3>
-                        <p class="mt-1 text-sm text-slate-500">{{ $detail->employee_name }} · PIN {{ $detail->pin ?: '—' }}</p>
-                    </div>
-                    <button type="button" wire:click="closeDetail" class="text-slate-400 hover:text-slate-700">✕</button>
-                </div>
-
-                <dl class="mt-4 grid gap-4 sm:grid-cols-2">
-                    <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Waktu</dt><dd class="mt-1 text-sm font-medium text-slate-900">{{ $detail->attendance_time?->translatedFormat('l, d F Y H:i') }}</dd></div>
-                    <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Jenis</dt><dd class="mt-1 text-sm font-medium text-slate-900">{{ \App\Support\PanelFormat::attendanceState($detail->state) }}</dd></div>
-                    <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Ketepatan</dt><dd class="mt-1"><x-panel.status-badge type="attendance" :status="$detail->attendance_status" /></dd></div>
-                    <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Perangkat</dt><dd class="mt-1 text-sm text-slate-600">{{ $detail->device ?: '—' }}</dd></div>
-                    <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Lokasi</dt><dd class="mt-1 text-sm text-slate-600">{{ $detail->officeLocation?->name ?: ($detail->location_address ?: '—') }}</dd></div>
-                    <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Jarak</dt><dd class="mt-1 text-sm text-slate-600">{{ $detail->distance_from_office !== null ? number_format((int) $detail->distance_from_office, 0, ',', '.').' meter' : '—' }} · {{ $detail->is_within_radius ? 'Dalam radius' : 'Di luar radius' }}</dd></div>
-                    <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Koordinat</dt><dd class="mt-1 text-sm text-slate-600">{{ $detail->check_latitude ?: '—' }}, {{ $detail->check_longitude ?: '—' }}</dd></div>
-                    <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Sumber</dt><dd class="mt-1 text-sm text-slate-600">{{ $detail->source ?: '—' }}</dd></div>
-                    <div class="sm:col-span-2"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Verifikasi / Catatan</dt><dd class="mt-1 whitespace-pre-line text-sm text-slate-600">{{ $detail->verification ?: '—' }}</dd></div>
-                </dl>
-
-                @if ($detail->check_latitude && $detail->check_longitude)
-                    <a href="https://www.google.com/maps?q={{ $detail->check_latitude }},{{ $detail->check_longitude }}" target="_blank" class="mt-4 inline-block text-sm font-semibold text-brand-700 hover:text-brand-800">Buka lokasi di Google Maps →</a>
-                @endif
-
-                <div class="mt-4 grid gap-3 sm:grid-cols-3">
-                    @foreach (['Foto Check In' => $detail->photo_checkin, 'Foto Check Out' => $detail->photo_checkout, 'Foto Bukti' => $detail->picture] as $label => $photo)
-                        @if ($photo)
-                            <a href="{{ \App\Support\PanelFiles::url($photo) }}" target="_blank" class="block overflow-hidden rounded-xl border border-slate-200">
-                                <img src="{{ \App\Support\PanelFiles::url($photo) }}" alt="{{ $label }}" class="h-40 w-full object-cover">
-                                <p class="px-2 py-1 text-xs font-semibold text-slate-600">{{ $label }}</p>
-                            </a>
-                        @endif
-                    @endforeach
-                </div>
-
-                <div class="mt-6 flex flex-wrap justify-end gap-2">
-                    <a href="{{ route('attendance.print', $detail) }}" target="_blank" class="panel-btn-secondary">Cetak Bukti</a>
-                    <button type="button" wire:click="closeDetail" class="panel-btn-secondary">Tutup</button>
-                </div>
-            </div>
-        </div>
-    @endif
-
-    @if ($showManual)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" style="max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto;">
-                <h3 class="text-lg font-bold text-slate-900">Input Kehadiran Manual</h3>
-                <p class="mt-1 text-sm text-slate-500">Untuk kasus izin datang terlambat atau kendala GPS. Foto bukti wajib diunggah.</p>
-
-                <form wire:submit="saveManual" class="mt-4 grid gap-4 sm:grid-cols-2">
+                <form wire:submit="saveManualAttendance" class="mt-4 grid gap-4 sm:grid-cols-2">
                     <div class="sm:col-span-2">
                         <label class="panel-label">Pegawai</label>
-                        <x-panel.search-select
-                            model="manualForm.employee_id"
-                            :options="$employees->all()"
-                            :selected="$manualForm['employee_id'] ?? ''"
-                            placeholder="Pilih pegawai…"
-                            empty-label="Pilih pegawai…"
-                            search-placeholder="Cari nama pegawai…"
-                            allow-empty
-                            live
-                        />
-                        @error('manualForm.employee_id') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                        <x-panel.search-select model="manualForm.employee_id" :options="$employees" :selected="$manualForm['employee_id'] ?? ''" placeholder="Pilih Pegawai" empty-label="Pilih Pegawai" allow-empty />
+                        @error('manualForm.employee_id') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
-                        <label class="panel-label">Status Kehadiran</label>
-                        <select wire:model="manualForm.state" class="panel-input">
+                        <label class="panel-label" for="man-state">Status Kehadiran</label>
+                        <select id="man-state" wire:model="manualForm.state" class="panel-input">
                             <option value="in">Masuk (Check In)</option>
                             <option value="out">Keluar (Check Out)</option>
-                            <option value="dl_in">Dinas Luar (Masuk)</option>
-                            <option value="dl_out">Dinas Luar (Pulang)</option>
-                            <option value="ot_in">Lembur (Masuk)</option>
-                            <option value="ot_out">Lembur (Pulang)</option>
+                            <option value="dl_in">Dinas Luar (M)</option>
+                            <option value="dl_out">Dinas Luar (P)</option>
+                            <option value="ot_in">Lembur (M)</option>
+                            <option value="ot_out">Lembur (P)</option>
                         </select>
+                        @error('manualForm.state') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
-                        <label class="panel-label">Waktu Kehadiran</label>
-                        <input type="datetime-local" wire:model="manualForm.attendance_time" class="panel-input">
-                        @error('manualForm.attendance_time') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                        <label class="panel-label" for="man-time">Waktu Kehadiran</label>
+                        <input id="man-time" type="datetime-local" wire:model="manualForm.attendance_time" class="panel-input">
+                        @error('manualForm.attendance_time') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
-                        <label class="panel-label">Ketepatan Waktu</label>
-                        <select wire:model="manualForm.attendance_status" class="panel-input">
+                        <label class="panel-label" for="man-status">Ketepatan Waktu</label>
+                        <select id="man-status" wire:model="manualForm.attendance_status" class="panel-input">
                             <option value="on_time">Tepat Waktu</option>
                             <option value="late">Terlambat</option>
                             <option value="early">Terlalu Cepat</option>
                         </select>
+                        @error('manualForm.attendance_status') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
-                        <label class="panel-label">Lokasi Kantor (opsional)</label>
-                        <select wire:model="manualForm.office_location_id" class="panel-input">
-                            <option value="">Pilih lokasi…</option>
-                            @foreach ($officeLocations as $id => $name)
-                                <option value="{{ $id }}">{{ $name }}</option>
-                            @endforeach
-                        </select>
+                        <label class="panel-label">Lokasi Kantor (Opsional)</label>
+                        <x-panel.search-select model="manualForm.office_location_id" :options="$officeLocations" :selected="$manualForm['office_location_id'] ?? ''" placeholder="Pilih Lokasi" empty-label="Tanpa Lokasi" allow-empty />
+                        @error('manualForm.office_location_id') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                     </div>
                     <div class="sm:col-span-2">
-                        <label class="panel-label">Catatan / Alasan Bypass</label>
-                        <textarea wire:model="manualForm.verification" rows="3" class="panel-input" placeholder="Contoh: Izin datang terlambat karena mengurus dokumen"></textarea>
-                        @error('manualForm.verification') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                        <label class="panel-label" for="man-note">Catatan / Alasan Bypass</label>
+                        <textarea id="man-note" rows="3" wire:model="manualForm.verification" class="panel-input" placeholder="Contoh: Izin datang terlambat karena mengurus dokumen"></textarea>
+                        @error('manualForm.verification') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                     </div>
                     <div class="sm:col-span-2">
-                        <label class="panel-label">Foto Bukti (dengan time mark)</label>
-                        <input type="file" wire:model="manualPhoto" accept=".jpg,.jpeg,.png" class="panel-input file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-brand-700">
-                        <p class="mt-1 text-xs text-slate-400">JPG/PNG, maks. 10 MB.</p>
-                        @error('manualPhoto') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                        <label class="panel-label" for="man-photo">Foto Bukti Kehadiran</label>
+                        <input id="man-photo" type="file" wire:model="manualPhoto" accept=".jpg,.jpeg,.png,.webp" class="block w-full rounded-xl border border-dashed border-brand-200 bg-brand-50/40 px-3 py-2.5 text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white">
+                        <p class="mt-1 text-xs text-slate-400">JPG/PNG/WEBP, maks. 5 MB.</p>
+                        @error('manualPhoto') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                     </div>
-                    <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:col-span-2">
-                        <button type="button" wire:click="closeManual" class="panel-btn-secondary">Batal</button>
+                    <div class="panel-modal-footer sm:col-span-2">
+                        <button type="button" wire:click="closeManualModal" class="panel-btn-secondary">Batal</button>
                         <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled">Simpan Kehadiran</button>
                     </div>
                 </form>
@@ -352,83 +306,105 @@
         </div>
     @endif
 
-    @if ($showReport)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
-                <h3 class="text-lg font-bold text-slate-900">Cetak Laporan Kehadiran</h3>
-                <form method="get" action="{{ route('attendance.report') }}" target="_blank" class="mt-4 grid gap-4 sm:grid-cols-2">
-                    <div>
-                        <label class="panel-label">Dari tanggal</label>
-                        <input type="date" name="from_date" wire:model="reportForm.from_date" class="panel-input" required>
+    @if ($showReportModal)
+        @php
+            $reportRouteName = $reportType === 'summary' ? 'attendance.summary.report' : 'attendance.report';
+            $reportParams = array_filter([
+                'from_date' => $reportFrom ?: null,
+                'to_date' => $reportTo ?: null,
+                'employee_id' => $reportEmployeeId ?: null,
+                'office_location_id' => $reportType === 'detail' && $reportOfficeLocationId !== '' ? $reportOfficeLocationId : null,
+            ]);
+        @endphp
+        <div class="panel-modal-backdrop" wire:click.self="closeReportModal">
+            <div class="panel-modal-sheet max-w-md">
+                <div class="panel-modal-header">
+                    <h3 class="text-lg font-bold text-slate-900">{{ $reportType === 'summary' ? 'Analisa Kehadiran (PDF)' : 'Cetak Laporan Kehadiran' }}</h3>
+                    <button type="button" wire:click="closeReportModal" class="panel-btn-icon h-9 w-9" aria-label="Tutup">
+                        <x-panel.icon name="x" class="h-4 w-4" />
+                    </button>
+                </div>
+                <div class="mt-4 space-y-4">
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <label class="panel-label" for="rep-from">Dari Tanggal</label>
+                            <input id="rep-from" type="date" wire:model.live="reportFrom" class="panel-input">
+                        </div>
+                        <div>
+                            <label class="panel-label" for="rep-to">Sampai Tanggal</label>
+                            <input id="rep-to" type="date" wire:model.live="reportTo" class="panel-input">
+                        </div>
                     </div>
                     <div>
-                        <label class="panel-label">Sampai tanggal</label>
-                        <input type="date" name="to_date" wire:model="reportForm.to_date" class="panel-input" required>
+                        <label class="panel-label">Pegawai (Opsional)</label>
+                        <x-panel.search-select model="reportEmployeeId" :options="$employees" :selected="$reportEmployeeId" placeholder="Semua pegawai" empty-label="Semua pegawai" allow-empty live />
                     </div>
-                    <div>
-                        <label class="panel-label">Pegawai (opsional)</label>
-                        <x-panel.search-select
-                            model="reportForm.employee_id"
-                            :options="$employees->all()"
-                            :selected="$reportForm['employee_id'] ?? ''"
-                            placeholder="Semua pegawai"
-                            empty-label="Semua pegawai"
-                            search-placeholder="Cari nama pegawai…"
-                            name="employee_id"
-                            allow-empty
-                            live
-                        />
-                    </div>
-                    <div>
-                        <label class="panel-label">Lokasi (opsional)</label>
-                        <select name="office_location_id" wire:model="reportForm.office_location_id" class="panel-input">
-                            <option value="">Semua lokasi</option>
-                            @foreach ($officeLocations as $id => $name)
-                                <option value="{{ $id }}">{{ $name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:col-span-2">
-                        <button type="button" wire:click="closeReport" class="panel-btn-secondary">Batal</button>
-                        <button type="submit" class="panel-btn-primary">Cetak</button>
-                    </div>
-                </form>
+                    @if ($reportType === 'detail')
+                        <div>
+                            <label class="panel-label">Lokasi Kantor (Opsional)</label>
+                            <x-panel.search-select model="reportOfficeLocationId" :options="$officeLocations" :selected="$reportOfficeLocationId" placeholder="Semua lokasi" empty-label="Semua lokasi" allow-empty live />
+                        </div>
+                    @endif
+                </div>
+                <div class="panel-modal-footer">
+                    <button type="button" wire:click="closeReportModal" class="panel-btn-secondary">Batal</button>
+                    <a href="{{ route($reportRouteName, $reportParams) }}" target="_blank" rel="noopener" wire:click="closeReportModal" class="panel-btn-primary">Buka Laporan</a>
+                </div>
             </div>
         </div>
     @endif
 
-    @if ($showSummary)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
-                <h3 class="text-lg font-bold text-slate-900">Analisa Kehadiran (PDF)</h3>
-                <form method="get" action="{{ route('attendance.summary.report') }}" target="_blank" class="mt-4 grid gap-4 sm:grid-cols-2">
+    @if ($viewing)
+        @php
+            $viewPhoto = $viewing->photo_checkin ?? $viewing->photo_checkout ?? $viewing->picture;
+        @endphp
+        <div class="panel-modal-backdrop" wire:click.self="closeView">
+            <div class="panel-modal-sheet max-w-lg">
+                <div class="panel-modal-header">
                     <div>
-                        <label class="panel-label">Dari tanggal</label>
-                        <input type="date" name="from_date" wire:model="summaryForm.from_date" class="panel-input" required>
+                        <h3 class="text-lg font-bold text-slate-900">Detail Kehadiran</h3>
+                        <p class="mt-0.5 text-xs text-slate-500">{{ $viewing->employee_name }} · PIN {{ $viewing->pin ?: '—' }}</p>
                     </div>
-                    <div>
-                        <label class="panel-label">Sampai tanggal</label>
-                        <input type="date" name="to_date" wire:model="summaryForm.to_date" class="panel-input" required>
-                    </div>
-                    <div class="sm:col-span-2">
-                        <label class="panel-label">Pegawai (opsional)</label>
-                        <x-panel.search-select
-                            model="summaryForm.employee_id"
-                            :options="$employees->all()"
-                            :selected="$summaryForm['employee_id'] ?? ''"
-                            placeholder="Semua pegawai"
-                            empty-label="Semua pegawai"
-                            search-placeholder="Cari nama pegawai…"
-                            name="employee_id"
-                            allow-empty
-                            live
-                        />
-                    </div>
-                    <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-2 flex justify-end gap-2 border-t border-slate-100 bg-white px-6 py-4 sm:col-span-2">
-                        <button type="button" wire:click="closeSummary" class="panel-btn-secondary">Batal</button>
-                        <button type="submit" class="panel-btn-primary">Cetak Analisa</button>
-                    </div>
-                </form>
+                    <button type="button" wire:click="closeView" class="panel-btn-icon h-9 w-9" aria-label="Tutup">
+                        <x-panel.icon name="x" class="h-4 w-4" />
+                    </button>
+                </div>
+                <div class="mt-4 space-y-4">
+                    @if ($viewPhoto)
+                        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+                            <img src="{{ \App\Support\PanelFiles::url($viewPhoto) }}" alt="Foto kehadiran" class="max-h-64 w-full object-contain">
+                        </div>
+                    @endif
+                    <dl class="space-y-2 text-sm">
+                        <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Waktu</dt><dd class="font-semibold text-slate-800">{{ $viewing->attendance_time?->translatedFormat('d M Y H:i:s') }}</dd></div>
+                        <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Jenis</dt><dd class="font-semibold text-slate-800">{{ \App\Support\PanelFormat::attendanceState($viewing->state) }}</dd></div>
+                        <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Status</dt><dd><x-panel.status-badge type="attendance" :status="$viewing->attendance_status" /></dd></div>
+                        <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Lokasi</dt><dd class="text-right font-medium text-slate-800">{{ $viewing->officeLocation?->name ?: ($viewing->location_address ?: '—') }}</dd></div>
+                        <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Perangkat / Sumber</dt><dd class="text-right font-medium text-slate-800">{{ $viewing->device ?: '—' }} ({{ $viewing->source ?: 'machine' }})</dd></div>
+                        @if ($viewing->verification)
+                            <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Catatan</dt><dd class="max-w-[65%] text-right font-medium text-slate-800">{{ $viewing->verification }}</dd></div>
+                        @endif
+                    </dl>
+                    @if ($viewing->check_latitude && $viewing->check_longitude)
+                        <a href="https://www.google.com/maps?q={{ $viewing->check_latitude }},{{ $viewing->check_longitude }}" target="_blank" rel="noopener" class="panel-btn-soft w-full justify-center text-xs">Buka Koordinat di Google Maps</a>
+                    @endif
+                </div>
+                <div class="panel-modal-footer">
+                    <button type="button" wire:click="closeView" class="panel-btn-secondary">Tutup</button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($deleting)
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-md">
+                <h3 class="text-lg font-bold text-slate-900">Hapus catatan kehadiran?</h3>
+                <p class="mt-1.5 text-sm text-slate-500">Data milik <strong class="text-slate-700">{{ $deleting->employee_name }}</strong> akan dipindahkan ke arsip dan dapat dipulihkan kembali.</p>
+                <div class="panel-modal-footer">
+                    <button type="button" wire:click="cancelDelete" class="panel-btn-secondary">Batal</button>
+                    <button type="button" wire:click="delete" class="panel-btn-danger">Ya, hapus</button>
+                </div>
             </div>
         </div>
     @endif

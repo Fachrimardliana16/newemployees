@@ -2,8 +2,10 @@
 
 namespace App\Livewire\Panel;
 
+use App\Models\AttendanceSchedule;
 use App\Models\Employee;
 use App\Models\EmployeeAttendanceRecord;
+use App\Models\EmployeeDailyReport;
 use App\Services\AttendanceService;
 use App\Support\EmployeeResolver;
 use App\Support\PanelFiles;
@@ -19,7 +21,7 @@ use Livewire\WithFileUploads;
 
 /**
  * Rekam kehadiran mandiri dengan validasi GPS dan foto, memakai
- * AttendanceService yang sama dengan layar panel dan mobile.
+ * AttendanceService yang sama dengan layar Filament dan mobile.
  */
 #[Layout('layouts.panel')]
 #[Title('Rekam Kehadiran')]
@@ -46,6 +48,12 @@ class RecordAttendance extends Component
 
     public $photo;
 
+    public bool $showCheckoutReportModal = false;
+
+    public string $daily_report_description = '';
+
+    public string $daily_report_status = 'completed';
+
     public function mount(): void
     {
         abort_unless(EmployeeResolver::for(Auth::user()), 403);
@@ -58,6 +66,66 @@ class RecordAttendance extends Component
         $this->gps_accuracy = $accuracy;
         $this->gps_jitter = $jitter;
         $this->gps_timestamp = $timestamp;
+    }
+
+    public function prepareSave(): void
+    {
+        $employee = EmployeeResolver::for(Auth::user());
+        abort_unless($employee, 403);
+
+        if (in_array($this->state, ['check_out', 'ot_out'], true)) {
+            $hasReportToday = EmployeeDailyReport::query()
+                ->where('employee_id', $employee->id)
+                ->where('daily_report_date', now()->timezone('Asia/Jakarta')->toDateString())
+                ->exists();
+
+            if (! $hasReportToday) {
+                $this->showCheckoutReportModal = true;
+
+                return;
+            }
+        }
+
+        $this->save();
+    }
+
+    public function confirmCheckoutWithReport(): void
+    {
+        $employee = EmployeeResolver::for(Auth::user());
+        abort_unless($employee, 403);
+
+        $this->validate([
+            'daily_report_description' => ['required', 'string', 'min:5', 'max:5000'],
+            'daily_report_status' => ['required', 'in:completed,in_progress,pending'],
+        ], [
+            'daily_report_description.required' => 'Ringkasan pekerjaan harian wajib diisi.',
+            'daily_report_description.min' => 'Tuliskan minimal 5 karakter untuk ringkasan pekerjaan.',
+        ]);
+
+        $description = trim($this->daily_report_description);
+        $status = $this->daily_report_status;
+        $this->showCheckoutReportModal = false;
+
+        $this->save();
+
+        if (! session()->has('error')) {
+            EmployeeDailyReport::query()->create([
+                'employee_id' => $employee->id,
+                'daily_report_date' => now()->timezone('Asia/Jakarta')->toDateString(),
+                'work_status' => $status,
+                'work_description' => $description,
+                'users_id' => Auth::id(),
+            ]);
+
+            $this->reset(['daily_report_description', 'daily_report_status']);
+            $this->daily_report_status = 'completed';
+        }
+    }
+
+    public function skipCheckoutReportAndSave(): void
+    {
+        $this->showCheckoutReportModal = false;
+        $this->save();
     }
 
     public function save(): void
@@ -103,11 +171,14 @@ class RecordAttendance extends Component
             default => null,
         };
 
+        $todayStart = now()->startOfDay();
+        $todayEnd = now()->endOfDay();
+
         if ($requiredInState !== null) {
             $hasInState = EmployeeAttendanceRecord::query()
                 ->where('pin', $employee->attendancePin())
                 ->where('state', $requiredInState)
-                ->whereDate('attendance_time', now())
+                ->whereBetween('attendance_time', [$todayStart, $todayEnd])
                 ->exists();
 
             if (! $hasInState) {
@@ -120,7 +191,7 @@ class RecordAttendance extends Component
         $exists = EmployeeAttendanceRecord::query()
             ->where('pin', $employee->attendancePin())
             ->where('state', $this->state)
-            ->whereDate('attendance_time', now())
+            ->whereBetween('attendance_time', [$todayStart, $todayEnd])
             ->exists();
 
         if ($exists) {
@@ -162,7 +233,7 @@ class RecordAttendance extends Component
         $flagReason = trim(collect([$gps['reason'] ?: null, $speed['message'] ?: null])->filter()->implode('; '));
         $now = now()->timezone('Asia/Jakarta');
         $attendanceStatus = $service->calculateAttendanceStatus($this->state, $now);
-        $picturePath = $this->photo->store('attendance-photos', 'local');
+        $picturePath = PanelFiles::storeOptimized($this->photo, 'attendance-photos', 'local', 1080, 80);
         $user = Auth::user();
 
         try {
@@ -232,10 +303,41 @@ class RecordAttendance extends Component
     public function render(): View
     {
         $employee = EmployeeResolver::for(Auth::user());
+        $now = now()->timezone('Asia/Jakarta');
+
+        $todayRecords = $employee
+            ? EmployeeAttendanceRecord::query()
+                ->where('pin', $employee->attendancePin())
+                ->whereBetween('attendance_time', [$now->copy()->startOfDay(), $now->copy()->endOfDay()])
+                ->orderBy('attendance_time')
+                ->get()
+            : collect();
+
+        $dayMap = [
+            'monday' => 'senin',
+            'tuesday' => 'selasa',
+            'wednesday' => 'rabu',
+            'thursday' => 'kamis',
+            'friday' => 'jumat',
+            'saturday' => 'sabtu',
+            'sunday' => 'minggu',
+        ];
+        $dayEng = strtolower($now->format('l'));
+        $dayInd = $dayMap[$dayEng] ?? $dayEng;
+
+        $todaySchedule = AttendanceSchedule::query()
+            ->where('is_active', true)
+            ->where(function ($query) use ($dayInd, $dayEng): void {
+                $query->whereRaw('LOWER(day) = ?', [$dayInd])
+                    ->orWhereRaw('LOWER(day) = ?', [$dayEng]);
+            })
+            ->first();
 
         return view('livewire.panel.record-attendance', [
             'employee' => $employee,
             'allowedStates' => $employee ? $this->allowedStates($employee) : [],
+            'todayRecords' => $todayRecords,
+            'todaySchedule' => $todaySchedule,
         ]);
     }
 

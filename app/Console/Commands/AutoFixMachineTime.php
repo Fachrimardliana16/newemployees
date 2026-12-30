@@ -13,7 +13,7 @@ class AutoFixMachineTime extends Command
      *
      * @var string
      */
-    protected $signature = 'attendance:auto-fix-time {--threshold=20 : Time drift threshold in seconds}';
+    protected $signature = 'attendance:auto-fix-time {--threshold=20 : Time drift threshold in seconds} {--force : Skip confirmation prompt}';
 
     /**
      * The console command description.
@@ -31,6 +31,9 @@ class AutoFixMachineTime extends Command
         $this->info("Checking machines with time drift > {$threshold} seconds...");
 
         $machines = AttendanceMachine::whereNotNull('time_drift_seconds')
+            ->where('status', 'online')
+            ->where('auto_sync_time', true)
+            ->where('last_heard_at', '>=', now()->subMinutes(10))
             ->whereRaw('ABS(time_drift_seconds) > ?', [$threshold])
             ->get();
 
@@ -56,7 +59,7 @@ class AutoFixMachineTime extends Command
 
         $this->table($headers, $rows);
 
-        if (!$this->confirm('Send REBOOT command to all these machines?', true)) {
+        if (! $this->option('force') && $this->input->isInteractive() && ! $this->confirm('Send REBOOT command to all these machines?', true)) {
             $this->info('Operation cancelled.');
             return 0;
         }

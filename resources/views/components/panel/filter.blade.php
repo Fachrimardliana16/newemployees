@@ -17,12 +17,16 @@
                 type="button"
                 x-on:click="open = ! open"
                 x-bind:aria-expanded="open"
-                class="panel-btn-secondary px-3 py-2 text-xs"
+                @class([
+                    'px-3 py-2 text-xs',
+                    'panel-btn-soft' => (int) $active > 0,
+                    'panel-btn-secondary' => (int) $active === 0,
+                ])
             >
                 <x-panel.icon name="search" class="h-4 w-4" />
                 {{ $label }}
                 @if ((int) $active > 0)
-                    <span class="rounded-full bg-brand-600 px-1.5 py-0.5 text-[10px] font-bold text-white">{{ $active }}</span>
+                    <span class="rounded-full bg-brand-600 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white">{{ $active }}</span>
                 @endif
             </button>
         </div>

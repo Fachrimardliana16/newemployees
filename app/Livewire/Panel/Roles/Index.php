@@ -2,8 +2,7 @@
 
 namespace App\Livewire\Panel\Roles;
 
-use App\Livewire\Concerns\HasPerPage;
-
+use App\Support\PanelContext;
 use App\Support\PermissionLabels;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -11,6 +10,7 @@ use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Spatie\Permission\Models\Permission;
@@ -66,7 +66,7 @@ class Index extends Component
 
     public function deleteSelected(): void
     {
-        abort_unless(Auth::user()->hasRole('superadmin') || Auth::user()->hasPermissionTo('delete_role'), 403);
+        abort_unless(PanelContext::allows(Auth::user(), 'delete_role'), 403);
 
         $roles = Role::query()->whereIn('id', array_map('intval', $this->selectedRoleIds))->get();
         $deleted = 0;
@@ -84,6 +84,7 @@ class Index extends Component
         }
 
         $this->selectedRoleIds = [];
+        \App\Support\AppCache::forgetNotificationRecipients();
         $this->selectionMessage = "{$deleted} peran dihapus".($skipped > 0 ? ", {$skipped} dilewati karena peran bawaan atau masih dipakai pengguna." : '.');
     }
 
@@ -174,6 +175,7 @@ class Index extends Component
 
         $this->closeForm();
         $this->resetPage();
+        \App\Support\AppCache::forgetNotificationRecipients();
         session()->flash('success', $message);
     }
 
@@ -209,6 +211,7 @@ class Index extends Component
             session()->flash('error', 'Peran masih dipakai pengguna. Pindahkan pengguna ke role lain terlebih dahulu.');
         } else {
             $role->delete();
+            \App\Support\AppCache::forgetNotificationRecipients();
             session()->flash('success', 'Peran berhasil dihapus.');
         }
 
@@ -256,8 +259,8 @@ class Index extends Component
             'groupedPermissions' => $grouped,
             'deleting' => $this->deletingId !== null ? $this->findRole($this->deletingId) : null,
             'canCreate' => Gate::allows('create', Role::class),
-            'canUpdate' => Auth::user()->hasRole('superadmin') || Auth::user()->hasPermissionTo('update_role'),
-            'canDelete' => Auth::user()->hasRole('superadmin') || Auth::user()->hasPermissionTo('delete_role'),
+            'canUpdate' => PanelContext::allows(Auth::user(), 'update_role'),
+            'canDelete' => PanelContext::allows(Auth::user(), 'delete_role'),
         ]);
     }
 

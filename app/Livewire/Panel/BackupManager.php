@@ -2,8 +2,10 @@
 
 namespace App\Livewire\Panel;
 
+use App\Jobs\RunBackupJob;
 use App\Services\BackupService;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
@@ -39,6 +41,37 @@ class BackupManager extends Component
         $this->consoleOutput = $service->log;
         Activity::causedBy(Auth::user())->withProperties(['success' => $ok])->log('Menjalankan backup lengkap.');
         session()->flash($ok ? 'success' : 'error', $ok ? 'Backup lengkap selesai.' : 'Backup lengkap gagal.');
+    }
+
+    public function queueDatabase(): void
+    {
+        $this->dispatchQueuedBackup('database');
+    }
+
+    public function queueFull(): void
+    {
+        $this->dispatchQueuedBackup('full');
+    }
+
+    private function dispatchQueuedBackup(string $type): void
+    {
+        $this->authorizeManager();
+
+        $userId = (int) Auth::id();
+        $label = $type === 'full' ? 'Backup lengkap' : 'Backup database';
+
+        Cache::put(RunBackupJob::statusCacheKey($userId), [
+            'status' => 'queued',
+            'type' => $type,
+            'started_at' => now()->toIso8601String(),
+            'finished_at' => null,
+            'success' => null,
+            'log' => '',
+        ], now()->addHours(6));
+
+        RunBackupJob::dispatch($type, $userId);
+
+        session()->flash('success', "{$label} dimasukkan ke antrean background.");
     }
 
     public function download(string $path)
@@ -92,6 +125,7 @@ class BackupManager extends Component
 
         return view('livewire.panel.backup-manager', [
             'backups' => (new BackupService)->backups(),
+            'jobStatus' => Cache::get(RunBackupJob::statusCacheKey((int) Auth::id())),
         ]);
     }
 }

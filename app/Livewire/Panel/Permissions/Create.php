@@ -8,6 +8,7 @@ use App\Models\MasterEmployeePermission;
 use App\Services\NotificationService;
 use App\Support\EmployeeResolver;
 use App\Support\PanelContext;
+use App\Support\PanelFiles;
 use App\Support\UploadLimiter;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -32,10 +33,6 @@ class Create extends Component
 
     public string $permission_desc = '';
 
-    public string $approval_status = 'pending';
-
-    public string $approval_notes = '';
-
     public $scan_doc;
 
     public function mount(): void
@@ -58,8 +55,6 @@ class Create extends Component
             'start_permission_date' => ['required', 'date'],
             'end_permission_date' => ['required', 'date', 'after_or_equal:start_permission_date'],
             'permission_desc' => ['required', 'string', 'max:1000'],
-            'approval_status' => ['required', 'in:pending,approved,rejected,cancelled'],
-            'approval_notes' => ['nullable', 'string', 'max:500'],
             'scan_doc' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
         ];
     }
@@ -85,7 +80,7 @@ class Create extends Component
 
         return EmployeePermission::query()
             ->where('employee_id', $this->employee_id)
-            ->where('approval_status', '!=', 'rejected')
+            ->whereNotIn('approval_status', ['rejected', 'cancelled'])
             ->where(function ($query) use ($start, $end): void {
                 $query->whereBetween('start_permission_date', [$start, $end])
                     ->orWhereBetween('end_permission_date', [$start, $end])
@@ -130,10 +125,7 @@ class Create extends Component
             return null;
         }
 
-        $path = $this->scan_doc ? $this->scan_doc->store('permissions', 'local') : null;
-
-        $approvalStatus = $this->canManage() ? $this->approval_status : 'pending';
-        $isFinal = in_array($approvalStatus, ['approved', 'rejected'], true);
+        $path = $this->scan_doc ? PanelFiles::storeOptimized($this->scan_doc, 'permissions', 'local', 1600, 80) : null;
 
         $permission = EmployeePermission::create([
             'employee_id' => $this->employee_id,
@@ -142,14 +134,9 @@ class Create extends Component
             'end_permission_date' => $this->end_permission_date,
             'permission_desc' => $this->permission_desc,
             'scan_doc' => $path,
-            'approval_status' => $approvalStatus,
-            'approval_notes' => $this->canManage() ? ($this->approval_notes ?: null) : null,
-            'approved_by' => $isFinal && $this->canManage() ? Auth::id() : null,
-            'approved_at' => $isFinal && $this->canManage() ? now() : null,
+            'approval_status' => 'pending',
             'users_id' => Auth::id(),
         ]);
-
-        \Illuminate\Support\Facades\Cache::forget('permissions_panel_stats_'.now()->year);
 
         app(NotificationService::class)->sendToStaff(
             'izin',
@@ -162,18 +149,14 @@ class Create extends Component
             'calendar',
         );
 
-        session()->flash('success', $isFinal && $this->canManage()
-            ? 'Pengajuan izin/cuti berhasil disimpan dengan status '.$approvalStatus.'.'
-            : 'Pengajuan izin/cuti berhasil dikirim dan menunggu persetujuan.');
+        session()->flash('success', 'Pengajuan izin/cuti berhasil dikirim dan menunggu persetujuan.');
 
         return $this->redirectRoute(PanelContext::routeName('permissions.index'), navigate: false);
     }
 
     private function canManage(): bool
     {
-        $user = Auth::user();
-
-        return $user->hasRole('superadmin') || $user->hasPermissionTo('create_employee_permission');
+        return PanelContext::allows(Auth::user(), 'create_employee_permission');
     }
 
     private function authorizeEmployeeSelection(): void

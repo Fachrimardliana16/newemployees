@@ -1,14 +1,14 @@
 <div class="space-y-6">
     <div class="panel-card p-6">
         <h1 class="text-2xl font-bold tracking-tight text-slate-900">Dokumentasi Teknis</h1>
-        <p class="mt-1 text-sm text-slate-500">Panduan singkat arsitektur, alur data, dan operasional aplikasi SIP.</p>
+        <p class="mt-1 text-sm text-slate-500">Panduan singkat arsitektur, alur data, dan operasional aplikasi SIMPEG.</p>
     </div>
 
     <div class="panel-card p-6 text-sm text-slate-600">
         <h2 class="text-lg font-bold text-slate-900">🏗️ Arsitektur & Stack</h2>
         <ul class="mt-3 list-disc space-y-1 pl-5">
             <li><strong>Framework:</strong> Laravel 12, PHP 8.2+.</li>
-            <li><strong>Panel:</strong> Livewire 3 + Blade (panel utama aplikasi).</li>
+            <li><strong>Panel:</strong> Livewire 3 + Blade (panel utama) dan Filament 3 (panel lama yang masih berjalan berdampingan).</li>
             <li><strong>Styling:</strong> Tailwind CSS 4 via Vite, font Plus Jakarta Sans self-hosted.</li>
             <li><strong>Paket utama:</strong> Spatie Permission, Activity Log, Media Library, <code>spatie/laravel-backup</code>; barryvdh DomPDF.</li>
             <li><strong>Database:</strong> SQLite untuk pengembangan; produksi disarankan MySQL/PostgreSQL.</li>

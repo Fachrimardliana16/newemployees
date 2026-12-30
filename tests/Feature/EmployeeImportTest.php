@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Employee\Resources\EmployeeResource;
+use App\Services\EmployeeImportService;
 use App\Livewire\Panel\Employees\Index;
 use App\Models\Employee;
 use App\Models\User;
@@ -69,8 +69,8 @@ class EmployeeImportTest extends TestCase
             ]);
         } finally {
             DB::rollBack();
-            Cache::forget(EmployeeResource::getEmployeeImportPreviewCacheKey($user->id));
-            Cache::forget(EmployeeResource::getEmployeeImportExecutionCacheKey($user->id));
+            Cache::forget(EmployeeImportService::getEmployeeImportPreviewCacheKey($user->id));
+            Cache::forget(EmployeeImportService::getEmployeeImportExecutionCacheKey($user->id));
         }
     }
 
@@ -113,8 +113,8 @@ class EmployeeImportTest extends TestCase
             ]);
         } finally {
             DB::rollBack();
-            Cache::forget(EmployeeResource::getEmployeeImportPreviewCacheKey($actor->id));
-            Cache::forget(EmployeeResource::getEmployeeImportExecutionCacheKey($actor->id));
+            Cache::forget(EmployeeImportService::getEmployeeImportPreviewCacheKey($actor->id));
+            Cache::forget(EmployeeImportService::getEmployeeImportExecutionCacheKey($actor->id));
         }
     }
 
@@ -158,8 +158,8 @@ class EmployeeImportTest extends TestCase
             $this->assertSame('Pegawai Mapping Baru', $employee->fresh()->name);
         } finally {
             DB::rollBack();
-            Cache::forget(EmployeeResource::getEmployeeImportPreviewCacheKey($actor->id));
-            Cache::forget(EmployeeResource::getEmployeeImportExecutionCacheKey($actor->id));
+            Cache::forget(EmployeeImportService::getEmployeeImportPreviewCacheKey($actor->id));
+            Cache::forget(EmployeeImportService::getEmployeeImportExecutionCacheKey($actor->id));
         }
     }
 
@@ -197,8 +197,8 @@ class EmployeeImportTest extends TestCase
             $this->assertSame(27, Employee::query()->where('name', 'like', 'Pegawai Chunk %')->count());
         } finally {
             DB::rollBack();
-            Cache::forget(EmployeeResource::getEmployeeImportPreviewCacheKey($user->id));
-            Cache::forget(EmployeeResource::getEmployeeImportExecutionCacheKey($user->id));
+            Cache::forget(EmployeeImportService::getEmployeeImportPreviewCacheKey($user->id));
+            Cache::forget(EmployeeImportService::getEmployeeImportExecutionCacheKey($user->id));
         }
     }
 

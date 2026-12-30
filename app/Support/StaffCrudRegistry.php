@@ -99,7 +99,16 @@ class StaffCrudRegistry
                     ['field' => 'net_salary', 'label' => 'Gaji Bersih', 'type' => 'money'],
                     ['field' => 'payment_status', 'label' => 'Status', 'type' => 'map', 'map' => [
                         'draft' => 'Draft',
-                        'pending' => 'Menunggu',
+                        'calculated' => 'Terhitung',
+                        'approved' => 'Disetujui',
+                        'paid' => 'Dibayar',
+                    ]],
+                ],
+                'filters' => [
+                    ['field' => 'payment_status', 'label' => 'Status Bayar', 'options' => [
+                        'draft' => 'Draft',
+                        'calculated' => 'Terhitung',
+                        'approved' => 'Disetujui',
                         'paid' => 'Dibayar',
                     ]],
                 ],
@@ -117,7 +126,12 @@ class StaffCrudRegistry
                     self::integer('late_count', 'Jumlah Terlambat', true, 0),
                     self::integer('absent_count', 'Jumlah Absen', true, 0),
                     self::number('overtime_hours', 'Jam Lembur', true, 0),
-                    self::text('payment_status', 'Status Pembayaran', true),
+                    self::selectStatic('payment_status', 'Status Pembayaran', [
+                        'draft' => 'Draft',
+                        'calculated' => 'Terhitung',
+                        'approved' => 'Disetujui',
+                        'paid' => 'Dibayar',
+                    ], default: 'draft'),
                     self::date('payment_date', 'Tanggal Pembayaran'),
                     self::textarea('notes', 'Catatan'),
                 ],
@@ -137,6 +151,9 @@ class StaffCrudRegistry
                     ['field' => 'benefit_name', 'label' => 'Tunjangan'],
                     ['field' => 'amount', 'label' => 'Nominal', 'type' => 'money'],
                     ['field' => 'is_active', 'label' => 'Aktif', 'type' => 'boolean'],
+                ],
+                'filters' => [
+                    ['field' => 'is_active', 'label' => 'Status', 'options' => ['1' => 'Aktif', '0' => 'Nonaktif']],
                 ],
                 'fields' => [
                     self::employee('employee_id'),
@@ -163,25 +180,32 @@ class StaffCrudRegistry
                         'permanent' => 'Tetap',
                         'temporary' => 'Sementara',
                     ]],
-                    ['field' => 'amount', 'label' => 'Nominal', 'type' => 'money'],
+                    ['field' => 'amount', 'label' => 'Nominal', 'type' => 'cut_amount'],
                     ['field' => 'is_active', 'label' => 'Aktif', 'type' => 'boolean'],
+                ],
+                'filters' => [
+                    ['field' => 'cut_type', 'label' => 'Tipe Potongan', 'options' => [
+                        'permanent' => 'Tetap (Rutin)',
+                        'temporary' => 'Sementara (Cicilan)',
+                    ]],
+                    ['field' => 'is_active', 'label' => 'Status', 'options' => ['1' => 'Aktif', '0' => 'Nonaktif']],
                 ],
                 'fields' => [
                     self::employee('employee_id'),
                     self::text('cut_name', 'Nama Potongan / Pinjaman', true),
-                    self::selectStatic('cut_type', 'Tipe Potongan', [
+                    array_merge(self::selectStatic('cut_type', 'Tipe Potongan', [
                         'permanent' => 'Tetap (Rutin)',
                         'temporary' => 'Sementara (Cicilan/Pinjaman)',
-                    ]),
-                    self::selectStatic('calculation_type', 'Jenis Perhitungan', [
+                    ]), ['live' => true]),
+                    array_merge(self::selectStatic('calculation_type', 'Jenis Perhitungan', [
                         'fixed' => 'Nominal Tetap',
                         'percentage' => 'Persentase Gaji Pokok',
-                    ], default: 'fixed'),
-                    self::number('amount', 'Nilai / Nominal', true),
+                    ], default: 'fixed'), ['live' => true]),
+                    array_merge(self::number('amount', 'Nilai / Nominal', true), ['step' => 'any']),
                     self::date('start_date', 'Tanggal Mulai', true, true),
                     self::date('end_date', 'Tanggal Berakhir'),
-                    self::integer('installment_months', 'Tenor (Bulan)', false, 12),
-                    self::integer('paid_months', 'Sudah Dibayar (Bulan)', false, 0),
+                    array_merge(self::integer('installment_months', 'Tenor (Bulan)', false, 12), ['show_when' => ['field' => 'cut_type', 'in' => ['temporary']]]),
+                    array_merge(self::integer('paid_months', 'Sudah Dibayar (Bulan)', false, 0), ['show_when' => ['field' => 'cut_type', 'in' => ['temporary']]]),
                     self::textarea('description', 'Keterangan'),
                     self::toggle('is_active', 'Aktif'),
                 ],
@@ -195,14 +219,6 @@ class StaffCrudRegistry
                 'employee_column' => 'employees_id',
                 'order' => 'agreement_number',
                 'search' => ['name', 'agreement_number', 'employee.name'],
-                'filters' => [
-                    'is_active' => ['label' => 'Status Kontrak', 'options' => ['1' => 'Aktif', '0' => 'Nonaktif']],
-                    'agreement_id' => ['label' => 'Jenis Kontrak', 'options' => fn () => \App\Models\MasterEmployeeAgreement::orderBy('name')->pluck('name', 'id')->all()],
-                    'departments_id' => ['label' => 'Bagian', 'options' => fn () => \App\Models\MasterDepartment::orderBy('name')->pluck('name', 'id')->all()],
-                    'employment_status_id' => ['label' => 'Status Kepegawaian', 'options' => fn () => \App\Models\MasterEmployeeStatusEmployment::orderBy('name')->pluck('name', 'id')->all()],
-                ],
-                'filter_date' => 'agreement_date_start',
-                'reports' => [['label' => 'Cetak Laporan', 'route' => 'report.employee-agreement'], ['label' => 'Cetak Jadwal Kontrak', 'route' => 'report.contract-schedule']],
                 'track_user' => true,
                 'columns' => [
                     ['field' => 'name', 'label' => 'Nama', 'primary' => true],
@@ -211,11 +227,15 @@ class StaffCrudRegistry
                     ['field' => 'agreement_date_start', 'label' => 'Mulai', 'type' => 'date'],
                     ['field' => 'is_active', 'label' => 'Aktif', 'type' => 'boolean'],
                 ],
+                'filters' => [
+                    ['field' => 'agreement_id', 'label' => 'Jenis Kontrak', 'options' => fn (): array => MasterEmployeeAgreement::query()->orderBy('name')->pluck('name', 'id')->all()],
+                    ['field' => 'is_active', 'label' => 'Status', 'options' => ['1' => 'Aktif', '0' => 'Nonaktif']],
+                ],
                 'fields' => [
-                    self::employee('employees_id'),
+                    array_merge(self::employee('employees_id'), ['live' => true]),
                     self::text('agreement_number', 'Nomor Kontrak', true),
                     self::text('name', 'Nama Lengkap', true),
-                    self::selectModel('agreement_id', 'Jenis Kontrak', MasterEmployeeAgreement::class),
+                    array_merge(self::selectModel('agreement_id', 'Jenis Kontrak', MasterEmployeeAgreement::class), ['live' => true]),
                     self::text('place_birth', 'Tempat Lahir'),
                     self::date('date_birth', 'Tanggal Lahir'),
                     self::selectStatic('gender', 'Jenis Kelamin', [
@@ -232,13 +252,22 @@ class StaffCrudRegistry
                     self::text('phone_number', 'Nomor Telepon'),
                     self::text('email', 'Email'),
                     self::selectModel('employee_position_id', 'Jabatan', MasterEmployeePosition::class),
-                    self::selectModel('employment_status_id', 'Status Kepegawaian', MasterEmployeeStatusEmployment::class),
+                    array_merge(self::selectModel('employment_status_id', 'Status Kepegawaian', MasterEmployeeStatusEmployment::class), ['live' => true]),
                     self::selectModel('basic_salary_id', 'Golongan', MasterEmployeeGrade::class, required: false),
+                    self::selectModel('non_permanent_salary_id', 'Standar UMK / Non-Tetap', MasterEmployeeNonPermanentSalary::class, required: false),
                     self::selectModel('employee_education_id', 'Pendidikan', MasterEmployeeEducation::class, required: false),
-                    self::date('agreement_date_start', 'Tanggal Mulai', true),
+                    array_merge(self::date('agreement_date_start', 'Tanggal Mulai', true), ['live' => true]),
                     self::date('agreement_date_end', 'Tanggal Selesai'),
-                    self::selectModel('departments_id', 'Bagian', MasterDepartment::class),
-                    self::selectModel('sub_department_id', 'Sub Bagian', MasterSubDepartment::class, required: false),
+                    array_merge(self::selectModel('departments_id', 'Bagian', MasterDepartment::class), ['live' => true]),
+                    [
+                        'name' => 'sub_department_id',
+                        'type' => 'select',
+                        'label' => 'Sub Bagian',
+                        'options' => fn (array $form = []): array => ! empty($form['departments_id'])
+                            ? MasterSubDepartment::query()->where('departments_id', $form['departments_id'])->orderBy('name')->pluck('name', 'id')->all()
+                            : [],
+                        'rules' => 'nullable|integer|exists:master_sub_departments,id',
+                    ],
                     self::file('docs', 'Dokumen Kontrak', false, 'pdf,jpg,jpeg,png', 'employee-agreements'),
                     self::toggle('is_active', 'Aktif'),
                 ],
@@ -253,29 +282,28 @@ class StaffCrudRegistry
                 'order' => 'appointment_date',
                 'order_direction' => 'desc',
                 'search' => ['decision_letter_number', 'employee.name'],
-                'filter_date' => 'appointment_date',
-                'filters' => ['new_employment_status_id' => ['label' => 'Status Baru', 'options' => fn () => \App\Models\MasterEmployeeStatusEmployment::orderBy('name')->pluck('name', 'id')->all()]],
-                'reports' => [['label' => 'Cetak Laporan', 'route' => 'report.career-movement', 'params' => ['type' => 'appointment']]],
                 'track_user' => true,
                 'columns' => [
                     ['field' => 'decision_letter_number', 'label' => 'Nomor SK', 'primary' => true],
                     ['field' => 'employee.name', 'label' => 'Pegawai'],
-                    ['field' => 'oldEmploymentStatus.name', 'label' => 'Status Lama'],
-                    ['field' => 'newEmploymentStatus.name', 'label' => 'Status Baru'],
                     ['field' => 'appointment_date', 'label' => 'Tanggal', 'type' => 'date'],
                     ['field' => 'is_applied', 'label' => 'Diterapkan', 'type' => 'boolean'],
+                ],
+                'filters' => [
+                    ['field' => 'new_employment_status_id', 'label' => 'Status Baru', 'options' => fn (): array => MasterEmployeeStatusEmployment::query()->orderBy('name')->pluck('name', 'id')->all()],
                 ],
                 'fields' => [
                     self::text('decision_letter_number', 'Nomor SK Pengangkatan', true),
                     self::date('appointment_date', 'Tanggal Efektif', true, true),
-                    self::toggle('is_applied', 'Terapkan Langsung (Realisasi)', false),
-                    self::employee('employee_id'),
+                    array_merge(self::employee('employee_id'), ['live' => true]),
                     self::selectModel('old_employment_status_id', 'Status Lama', MasterEmployeeStatusEmployment::class, required: false),
                     self::selectModel('new_employment_status_id', 'Status Baru', MasterEmployeeStatusEmployment::class),
                     self::selectModel('employee_grade_id', 'Golongan Baru', MasterEmployeeGrade::class),
-                    self::selectModel('employee_service_grade_id', 'MKG Baru', MasterEmployeeServiceGrade::class, required: false),
+                    self::selectModel('employee_service_grade_id', 'MKG Baru', MasterEmployeeServiceGrade::class, required: false, labelColumn: 'service_grade'),
                     self::textarea('desc', 'Keterangan'),
                     self::file('proposal_docs', 'Dokumen Usulan', false, 'pdf,jpg,jpeg,png', 'employee-appointments'),
+                    self::file('docs', 'Dokumen SK', false, 'pdf,jpg,jpeg,png', 'employee-appointments'),
+                    self::toggle('is_applied', 'Langsung Realisasikan ke Profil Pegawai', false),
                 ],
             ],
 
@@ -288,36 +316,34 @@ class StaffCrudRegistry
                 'order' => 'mutation_date',
                 'order_direction' => 'desc',
                 'search' => ['decision_letter_number', 'employee.name'],
-                'filter_date' => 'mutation_date',
-                'filters' => [
-                    'old_department_id' => ['label' => 'Bagian Asal', 'options' => fn () => \App\Models\MasterDepartment::orderBy('name')->pluck('name', 'id')->all()],
-                    'new_department_id' => ['label' => 'Bagian Tujuan', 'options' => fn () => \App\Models\MasterDepartment::orderBy('name')->pluck('name', 'id')->all()],
-                ],
-                'reports' => [['label' => 'Cetak Laporan', 'route' => 'report.career-movement', 'params' => ['type' => 'mutation']]],
                 'track_user' => true,
                 'columns' => [
                     ['field' => 'decision_letter_number', 'label' => 'Nomor SK', 'primary' => true],
                     ['field' => 'employee.name', 'label' => 'Pegawai'],
-                    ['field' => 'oldDepartment.name', 'label' => 'Bagian Lama'],
-                    ['field' => 'newDepartment.name', 'label' => 'Bagian Baru'],
-                    ['field' => 'oldPosition.name', 'label' => 'Jabatan Lama'],
-                    ['field' => 'newPosition.name', 'label' => 'Jabatan Baru'],
                     ['field' => 'mutation_date', 'label' => 'Tanggal', 'type' => 'date'],
                     ['field' => 'is_applied', 'label' => 'Diterapkan', 'type' => 'boolean'],
                 ],
                 'fields' => [
                     self::text('decision_letter_number', 'Nomor Surat Keputusan', true),
                     self::date('mutation_date', 'Tanggal Mutasi', true, true),
-                    self::toggle('is_applied', 'Terapkan Langsung (Realisasi)', false),
-                    self::employee('employee_id'),
+                    array_merge(self::employee('employee_id'), ['live' => true]),
                     self::selectModel('old_department_id', 'Bagian Lama', MasterDepartment::class),
                     self::selectModel('old_sub_department_id', 'Sub Bagian Lama', MasterSubDepartment::class, required: false),
                     self::selectModel('old_position_id', 'Jabatan Lama', MasterEmployeePosition::class),
-                    self::selectModel('new_department_id', 'Bagian Baru', MasterDepartment::class),
-                    self::selectModel('new_sub_department_id', 'Sub Bagian Baru', MasterSubDepartment::class, required: false),
+                    array_merge(self::selectModel('new_department_id', 'Bagian Baru', MasterDepartment::class), ['live' => true]),
+                    [
+                        'name' => 'new_sub_department_id',
+                        'type' => 'select',
+                        'label' => 'Sub Bagian Baru',
+                        'options' => fn (array $form = []): array => ! empty($form['new_department_id'])
+                            ? MasterSubDepartment::query()->where('departments_id', $form['new_department_id'])->orderBy('name')->pluck('name', 'id')->all()
+                            : [],
+                        'rules' => 'nullable|integer|exists:master_sub_departments,id',
+                    ],
                     self::selectModel('new_position_id', 'Jabatan Baru', MasterEmployeePosition::class),
                     self::file('docs', 'Dokumen SK', false, 'pdf,jpg,jpeg,png', 'employee-mutations'),
                     self::file('proposal_docs', 'Dokumen Usulan', false, 'pdf,jpg,jpeg,png', 'employee-mutations'),
+                    self::toggle('is_applied', 'Langsung Realisasikan ke Profil Pegawai', false),
                 ],
             ],
 
@@ -330,14 +356,10 @@ class StaffCrudRegistry
                 'order' => 'date_periodic_salary_increase',
                 'order_direction' => 'desc',
                 'search' => ['number_psi', 'employee.name'],
-                'filter_date' => 'date_periodic_salary_increase',
-                'filters' => ['new_basic_salary_id' => ['label' => 'Golongan Baru', 'options' => fn () => \App\Models\MasterEmployeeGrade::orderBy('name')->pluck('name', 'id')->all()]],
-                'reports' => [['label' => 'Cetak Laporan', 'route' => 'report.career-movement', 'params' => ['type' => 'psi']], ['label' => 'Cetak Jadwal KGB', 'route' => 'report.kgb-schedule']],
                 'track_user' => true,
                 'columns' => [
                     ['field' => 'number_psi', 'label' => 'Nomor SK', 'primary' => true],
                     ['field' => 'employee.name', 'label' => 'Pegawai'],
-                    ['field' => 'newSalaryGrade.name', 'label' => 'Golongan'],
                     ['field' => 'date_periodic_salary_increase', 'label' => 'Tanggal', 'type' => 'date'],
                     ['field' => 'total_basic_salary', 'label' => 'Gaji Baru', 'type' => 'money'],
                     ['field' => 'is_applied', 'label' => 'Diterapkan', 'type' => 'boolean'],
@@ -345,16 +367,16 @@ class StaffCrudRegistry
                 'fields' => [
                     self::text('number_psi', 'Nomor SK KGB', true),
                     self::date('date_periodic_salary_increase', 'Tanggal Berlaku', true, true),
-                    self::toggle('is_applied', 'Terapkan Langsung (Realisasi)', false),
-                    self::employee('employee_id'),
+                    array_merge(self::employee('employee_id'), ['live' => true]),
                     self::selectModel('old_basic_salary_id', 'Golongan Lama', MasterEmployeeGrade::class),
-                    self::selectModel('new_basic_salary_id', 'Golongan Baru', MasterEmployeeGrade::class),
-                    self::selectModel('new_employee_service_grade_id', 'MKG Baru', MasterEmployeeServiceGrade::class),
+                    array_merge(self::selectModel('new_basic_salary_id', 'Golongan Baru', MasterEmployeeGrade::class), ['live' => true]),
+                    array_merge(self::selectModel('new_employee_service_grade_id', 'MKG Baru', MasterEmployeeServiceGrade::class, labelColumn: 'service_grade'), ['live' => true]),
                     self::number('total_basic_salary', 'Gaji Pokok Baru', true),
                     self::file('docs_letter', 'Dokumen SK', false, 'pdf,jpg,jpeg,png', 'employee-psi'),
                     self::file('docs_archive', 'Arsip', false, 'pdf,jpg,jpeg,png', 'employee-psi'),
                     self::file('proposal_docs', 'Dokumen Usulan', false, 'pdf,jpg,jpeg,png', 'employee-psi'),
                     self::textarea('notes', 'Keterangan'),
+                    self::toggle('is_applied', 'Langsung Realisasikan ke Profil Pegawai', false),
                 ],
             ],
 
@@ -367,21 +389,21 @@ class StaffCrudRegistry
                 'order' => 'promotion_date',
                 'order_direction' => 'desc',
                 'search' => ['decision_letter_number', 'employee.name'],
-                'filters' => [
-                    'status' => ['label' => 'Status Approval', 'options' => ['draft' => 'Draft', 'submitted' => 'Diajukan', 'approved' => 'Disetujui', 'rejected' => 'Ditolak']],
-                    'promotion_type_id' => ['label' => 'Jenis Kenaikan', 'options' => fn () => \App\Models\MasterPromotionType::orderBy('name')->pluck('name', 'id')->all()],
-                ],
-                'filter_date' => 'promotion_date',
-                'reports' => [['label' => 'Cetak Laporan', 'route' => 'report.career-movement', 'params' => ['type' => 'promotion']], ['label' => 'Cetak Jadwal Golongan', 'route' => 'report.promotion-schedule']],
                 'track_user' => true,
                 'columns' => [
                     ['field' => 'decision_letter_number', 'label' => 'Nomor SK', 'primary' => true],
                     ['field' => 'employee.name', 'label' => 'Pegawai'],
-                    ['field' => 'newSalaryGrade.name', 'label' => 'Golongan Baru'],
                     ['field' => 'promotion_date', 'label' => 'Tanggal', 'type' => 'date'],
                     ['field' => 'promotionType.name', 'label' => 'Jenis'],
-                    ['field' => 'is_applied', 'label' => 'Realisasi', 'type' => 'boolean'],
                     ['field' => 'status', 'label' => 'Status', 'type' => 'map', 'map' => [
+                        'draft' => 'Draft',
+                        'submitted' => 'Diajukan',
+                        'approved' => 'Disetujui',
+                        'rejected' => 'Ditolak',
+                    ]],
+                ],
+                'filters' => [
+                    ['field' => 'status', 'label' => 'Status', 'options' => [
                         'draft' => 'Draft',
                         'submitted' => 'Diajukan',
                         'approved' => 'Disetujui',
@@ -391,8 +413,7 @@ class StaffCrudRegistry
                 'fields' => [
                     self::text('decision_letter_number', 'Nomor Surat Keputusan', true),
                     self::date('promotion_date', 'Tanggal Berlaku', true, true),
-                    self::toggle('is_applied', 'Terapkan Langsung (Realisasi)', false),
-                    self::employee('employee_id'),
+                    array_merge(self::employee('employee_id'), ['live' => true]),
                     self::selectModel('promotion_type_id', 'Jenis Kenaikan Pangkat', MasterPromotionType::class, required: false),
                     self::selectModel('old_basic_salary_id', 'Golongan Lama', MasterEmployeeGrade::class),
                     self::selectModel('new_basic_salary_id', 'Golongan Baru', MasterEmployeeGrade::class),
@@ -405,13 +426,14 @@ class StaffCrudRegistry
                     ], default: 'draft'),
                     self::textarea('rejection_note', 'Catatan Penolakan'),
                     self::file('doc_promotion', 'Dokumen SK', false, 'pdf,jpg,jpeg,png', 'employee-promotions'),
-                    self::file('dpk_file', 'DPK', false, 'pdf,jpg,jpeg,png', 'employee-promotions/dpk'),
-                    self::file('work_report_file', 'Laporan Kegiatan Kerja', false, 'pdf,jpg,jpeg,png', 'employee-promotions/work-reports'),
-                    self::file('attendance_proof', 'Bukti Absensi', false, 'pdf,jpg,jpeg,png', 'employee-promotions/attendance'),
-                    self::file('previous_sk_file', 'SK Pangkat Terakhir', false, 'pdf,jpg,jpeg,png', 'employee-promotions/previous-sk'),
-                    self::file('diploma_file', 'Ijazah', false, 'pdf,jpg,jpeg,png', 'employee-promotions/diploma'),
                     self::file('proposal_docs', 'Dokumen Usulan', false, 'pdf,jpg,jpeg,png', 'employee-promotions'),
+                    self::file('dpk_file', 'DPK / Penilaian Kinerja', false, 'pdf,jpg,jpeg,png', 'employee-promotions'),
+                    self::file('work_report_file', 'Laporan Kinerja', false, 'pdf,jpg,jpeg,png', 'employee-promotions'),
+                    self::file('attendance_proof', 'Bukti Kehadiran', false, 'pdf,jpg,jpeg,png', 'employee-promotions'),
+                    self::file('previous_sk_file', 'SK Golongan Terakhir', false, 'pdf,jpg,jpeg,png', 'employee-promotions'),
+                    self::file('diploma_file', 'Ijazah Terakhir', false, 'pdf,jpg,jpeg,png', 'employee-promotions'),
                     self::textarea('desc', 'Keterangan'),
+                    self::toggle('is_applied', 'Langsung Realisasikan ke Profil Pegawai', false),
                 ],
             ],
 
@@ -424,15 +446,10 @@ class StaffCrudRegistry
                 'order' => 'movement_date',
                 'order_direction' => 'desc',
                 'search' => ['decision_letter_number', 'employee.name'],
-                'filters' => ['type' => ['label' => 'Jenis', 'options' => ['promotion' => 'Promosi', 'demotion' => 'Demosi']]],
-                'filter_date' => 'movement_date',
-                'reports' => [['label' => 'Cetak Laporan', 'route' => 'report.career-movement', 'params' => ['type' => 'career_movement']]],
                 'track_user' => true,
                 'columns' => [
                     ['field' => 'decision_letter_number', 'label' => 'Nomor SK', 'primary' => true],
                     ['field' => 'employee.name', 'label' => 'Pegawai'],
-                    ['field' => 'oldPosition.name', 'label' => 'Jabatan Lama'],
-                    ['field' => 'newPosition.name', 'label' => 'Jabatan Baru'],
                     ['field' => 'type', 'label' => 'Jenis', 'type' => 'map', 'map' => [
                         'promotion' => 'Promosi',
                         'demotion' => 'Demosi',
@@ -440,24 +457,38 @@ class StaffCrudRegistry
                     ['field' => 'movement_date', 'label' => 'Tanggal', 'type' => 'date'],
                     ['field' => 'is_applied', 'label' => 'Diterapkan', 'type' => 'boolean'],
                 ],
+                'filters' => [
+                    ['field' => 'type', 'label' => 'Jenis Pergerakan', 'options' => [
+                        'promotion' => 'Promosi',
+                        'demotion' => 'Demosi',
+                    ]],
+                ],
                 'fields' => [
                     self::text('decision_letter_number', 'Nomor SK', true),
                     self::date('movement_date', 'Tanggal Efektif', true, true),
-                    self::toggle('is_applied', 'Terapkan Langsung (Realisasi)', false),
                     self::selectStatic('type', 'Jenis Pergerakan', [
                         'promotion' => 'Promosi',
                         'demotion' => 'Demosi',
                     ]),
-                    self::employee('employee_id'),
+                    array_merge(self::employee('employee_id'), ['live' => true]),
                     self::selectModel('old_department_id', 'Bagian Lama', MasterDepartment::class, required: false),
                     self::selectModel('old_sub_department_id', 'Sub Bagian Lama', MasterSubDepartment::class, required: false),
                     self::selectModel('old_position_id', 'Jabatan Lama', MasterEmployeePosition::class, required: false),
-                    self::selectModel('new_department_id', 'Bagian Baru', MasterDepartment::class),
-                    self::selectModel('new_sub_department_id', 'Sub Bagian Baru', MasterSubDepartment::class, required: false),
+                    array_merge(self::selectModel('new_department_id', 'Bagian Baru', MasterDepartment::class), ['live' => true]),
+                    [
+                        'name' => 'new_sub_department_id',
+                        'type' => 'select',
+                        'label' => 'Sub Bagian Baru',
+                        'options' => fn (array $form = []): array => ! empty($form['new_department_id'])
+                            ? MasterSubDepartment::query()->where('departments_id', $form['new_department_id'])->orderBy('name')->pluck('name', 'id')->all()
+                            : [],
+                        'rules' => 'nullable|integer|exists:master_sub_departments,id',
+                    ],
                     self::selectModel('new_position_id', 'Jabatan Baru', MasterEmployeePosition::class),
                     self::file('doc_path', 'Dokumen SK', false, 'pdf,jpg,jpeg,png', 'employee-career-movements'),
                     self::file('proposal_docs', 'Dokumen Usulan', false, 'pdf,jpg,jpeg,png', 'employee-career-movements'),
                     self::textarea('description', 'Keterangan'),
+                    self::toggle('is_applied', 'Langsung Realisasikan ke Profil Pegawai', false),
                 ],
             ],
 
@@ -477,6 +508,14 @@ class StaffCrudRegistry
                     ['field' => 'family_phone', 'label' => 'Telepon'],
                     ['field' => 'is_emergency_contact', 'label' => 'Darurat', 'type' => 'boolean'],
                 ],
+                'filters' => [
+                    ['field' => 'family_gender', 'label' => 'Jenis Kelamin', 'options' => [
+                        'male' => 'Laki-laki',
+                        'female' => 'Perempuan',
+                    ]],
+                    ['field' => 'master_employee_families_id', 'label' => 'Hubungan', 'options' => fn (): array => MasterEmployeeFamily::query()->orderBy('name')->pluck('name', 'id')->all()],
+                    ['field' => 'is_emergency_contact', 'label' => 'Kontak Darurat', 'options' => ['1' => 'Ya', '0' => 'Tidak']],
+                ],
                 'fields' => [
                     self::employee('employees_id'),
                     self::selectModel('master_employee_families_id', 'Hubungan Keluarga', MasterEmployeeFamily::class),
@@ -484,12 +523,12 @@ class StaffCrudRegistry
                     self::selectStatic('family_gender', 'Jenis Kelamin', [
                         'male' => 'Laki-laki',
                         'female' => 'Perempuan',
-                    ], required: false),
-                    self::text('family_id_number', 'Nomor KTP (NIP)'),
-                    self::textarea('family_address', 'Alamat'),
+                    ], required: true),
+                    self::text('family_id_number', 'Nomor KTP (NIK)', false, 20),
+                    self::textarea('family_address', 'Alamat', 500),
                     self::text('family_place_birth', 'Tempat Lahir'),
                     self::date('family_date_birth', 'Tanggal Lahir'),
-                    self::text('family_phone', 'Nomor Telepon'),
+                    self::text('family_phone', 'Nomor Telepon', false, 20),
                     self::toggle('is_emergency_contact', 'Kontak Darurat', false),
                 ],
             ],
@@ -531,20 +570,15 @@ class StaffCrudRegistry
                 'order_direction' => 'desc',
                 'search' => ['work_description', 'employee.name'],
                 'track_user' => true,
-                'filters' => [
-                    'employee_id' => ['label' => 'Pegawai', 'options' => fn () => Employee::query()->orderBy('name')->pluck('name', 'id')->all()],
-                    'work_status' => ['label' => 'Status Kerja', 'options' => PersonalDataRegistry::workStatuses()],
-                ],
-                'filter_date' => 'daily_report_date',
-                'reports' => [['label' => 'Cetak Laporan', 'route' => 'daily-reports.report']],
                 'columns' => [
                     ['field' => 'employee.name', 'label' => 'Pegawai', 'primary' => true],
                     ['field' => 'daily_report_date', 'label' => 'Tanggal', 'type' => 'date'],
                     ['field' => 'work_status', 'label' => 'Status', 'type' => 'map', 'map' => PersonalDataRegistry::workStatuses()],
                     ['field' => 'work_description', 'label' => 'Laporan', 'muted' => true],
-                    ['field' => 'image', 'label' => 'Gambar', 'type' => 'image'],
-                    ['field' => 'user.name', 'label' => 'Dibuat Oleh'],
-                    ['field' => 'created_at', 'label' => 'Dibuat', 'type' => 'datetime'],
+                    ['field' => 'image', 'label' => 'Foto', 'type' => 'file'],
+                ],
+                'filters' => [
+                    ['field' => 'work_status', 'label' => 'Status Kerja', 'options' => PersonalDataRegistry::workStatuses()],
                 ],
                 'fields' => [
                     self::employee('employee_id'),
@@ -552,7 +586,7 @@ class StaffCrudRegistry
                     self::selectStatic('work_status', 'Status Kerja', PersonalDataRegistry::workStatuses(), default: 'completed'),
                     self::textarea('work_description', 'Isi Laporan'),
                     self::textarea('desc', 'Catatan'),
-                    self::file('image', 'Gambar Bukti', false, 'jpg,jpeg,png', 'daily-reports'),
+                    self::file('image', 'Foto Dokumentasi', false, 'jpg,jpeg,png,webp', 'daily-reports'),
                 ],
             ],
 
@@ -565,18 +599,9 @@ class StaffCrudRegistry
                 'order' => 'retirement_date',
                 'order_direction' => 'desc',
                 'search' => ['reason', 'employee.name'],
-                'filters' => [
-                    'approval_status' => ['label' => 'Status Persetujuan', 'options' => ['pending' => 'Menunggu', 'approved' => 'Disetujui', 'rejected' => 'Ditolak']],
-                    'master_employee_retirement_type_id' => ['label' => 'Jenis Pensiun', 'options' => fn () => \App\Models\MasterEmployeeRetirementType::orderBy('name')->pluck('name', 'id')->all()],
-                ],
-                'filter_date' => 'retirement_date',
-                'reports' => [['label' => 'Cetak Laporan', 'route' => 'report.career-movement', 'params' => ['type' => 'retirement']]],
                 'track_user' => true,
                 'columns' => [
                     ['field' => 'employee.name', 'label' => 'Pegawai', 'primary' => true],
-                    ['field' => 'employee.nippam', 'label' => 'NIPPAM'],
-                    ['field' => 'employee.department.name', 'label' => 'Departemen'],
-                    ['field' => 'employee.position.name', 'label' => 'Posisi'],
                     ['field' => 'retirement_date', 'label' => 'Tanggal Efektif', 'type' => 'date'],
                     ['field' => 'retirementType.name', 'label' => 'Jenis'],
                     ['field' => 'approval_status', 'label' => 'Status', 'type' => 'map', 'map' => [
@@ -586,15 +611,20 @@ class StaffCrudRegistry
                     ]],
                     ['field' => 'is_applied', 'label' => 'Diterapkan', 'type' => 'boolean'],
                 ],
+                'filters' => [
+                    ['field' => 'approval_status', 'label' => 'Status Persetujuan', 'options' => [
+                        'pending' => 'Menunggu',
+                        'approved' => 'Disetujui',
+                        'rejected' => 'Ditolak',
+                    ]],
+                ],
                 'fields' => [
                     self::employee('employee_id'),
                     self::selectModel('master_employee_retirement_type_id', 'Jenis Pengunduran Diri', MasterEmployeeRetirementType::class),
                     self::date('retirement_date', 'Tanggal Efektif', true),
-                    self::toggle('is_applied', 'Terapkan Langsung (Realisasi)', false),
                     self::date('last_working_day', 'Hari Kerja Terakhir', true),
-                    self::textarea('reason', 'Alasan'),
+                    self::textarea('reason', 'Alasan', required: true),
                     self::file('docs', 'Surat Pengunduran Diri', false, 'pdf,jpg,jpeg,png', 'retirement-docs'),
-                    self::file('realization_docs', 'Dokumen SK Realisasi', false, 'pdf,jpg,jpeg,png', 'retirement-docs'),
                     self::textarea('handover_notes', 'Catatan Serah Terima'),
                     self::textarea('company_assets', 'Aset Perusahaan'),
                     self::file('handover_document', 'Dokumen Serah Terima', false, 'pdf,jpg,jpeg,png', 'retirement-docs'),
@@ -604,53 +634,42 @@ class StaffCrudRegistry
                     self::toggle('need_reference_letter', 'Butuh Surat Referensi', false),
                     self::toggle('agree_exit_interview', 'Bersedia Exit Interview', false),
                     self::textarea('feedback', 'Masukan'),
+                    self::file('realization_docs', 'Dokumen SK Realisasi', false, 'pdf,jpg,jpeg,png', 'employee-retirements'),
+                    self::toggle('is_applied', 'Langsung Realisasikan ke Profil Pegawai', false),
                 ],
             ],
 
             'mesin-absensi' => [
                 'label' => 'Mesin Absensi',
                 'title' => 'Mesin Absensi',
-                'description' => 'Daftar mesin fingerprint/ADMS beserta status koneksi dan perintahnya.',
+                'description' => 'Daftar mesin fingerprint/ADMS, status online, sinkronisasi jam, dan antrean perintah jarak jauh.',
                 'model' => AttendanceMachine::class,
                 'order' => 'name',
                 'search' => ['serial_number', 'name', 'device_model'],
-                'filters' => [
-                    'master_office_location_id' => ['label' => 'Lokasi Kantor', 'options' => fn () => MasterOfficeLocation::query()->orderBy('name')->pluck('name', 'id')->all()],
-                    'online' => [
-                        'label' => 'Status Mesin',
-                        'options' => ['1' => 'Online saja'],
-                        'query' => fn ($query, $value) => $value === '1' ? $query->where('last_heard_at', '>=', now()->subMinutes(5)) : $query,
-                    ],
-                    'time_drift' => [
-                        'label' => 'Sinkronisasi Waktu',
-                        'options' => ['1' => 'Jam tidak sinkron (>20 detik)'],
-                        'query' => fn ($query, $value) => $value === '1'
-                            ? $query->whereNotNull('time_drift_seconds')->whereRaw('ABS(time_drift_seconds) > 20')
-                            : $query,
-                    ],
-                ],
                 'columns' => [
                     ['field' => 'name', 'label' => 'Nama Mesin', 'primary' => true],
-                    ['field' => 'serial_number', 'label' => 'SN'],
-                    ['field' => 'device_model', 'label' => 'Tipe'],
+                    ['field' => 'serial_number', 'label' => 'Serial Number'],
+                    ['field' => 'device_model', 'label' => 'Tipe Mesin'],
                     ['field' => 'officeLocation.name', 'label' => 'Lokasi'],
-                    ['field' => 'is_online', 'label' => 'Online', 'type' => 'boolean'],
-                    ['field' => 'time_drift_label', 'label' => 'Sinkron Waktu'],
-                    ['field' => 'latestCommand.status', 'label' => 'Perintah Terakhir', 'type' => 'map', 'map' => [
-                        'pending' => 'Menunggu',
-                        'sent' => 'Terkirim',
-                        'completed' => 'Berhasil',
-                        'failed' => 'Gagal',
-                    ]],
+                    ['field' => 'is_online', 'label' => 'Status', 'type' => 'online_badge'],
+                    ['field' => 'time_drift_label', 'label' => 'Sinkronisasi Waktu'],
                     ['field' => 'last_heard_at', 'label' => 'Terakhir Aktif', 'type' => 'datetime'],
-                    ['field' => 'auto_sync_time', 'label' => 'Auto Sync Jam', 'type' => 'boolean'],
+                    ['field' => 'auto_sync_time', 'label' => 'Auto Sync', 'type' => 'boolean'],
+                ],
+                'filters' => [
+                    ['field' => 'master_office_location_id', 'label' => 'Lokasi Kantor', 'options' => fn (): array => MasterOfficeLocation::query()->orderBy('name')->pluck('name', 'id')->all()],
                 ],
                 'fields' => [
-                    self::text('serial_number', 'Serial Number (SN)', true),
+                    array_merge(self::text('serial_number', 'Serial Number (SN)', true), ['unique' => true]),
                     self::text('name', 'Nama Mesin', true),
                     self::selectModel('master_office_location_id', 'Lokasi Kantor', MasterOfficeLocation::class),
-                    self::toggle('auto_sync_time', 'Auto Sinkron Jam', false),
-                    self::integer('timezone_offset', 'Offset Timezone (jam)', false, 7),
+                    self::text('ip_address', 'Alamat IP'),
+                    self::text('device_model', 'Model Perangkat'),
+                    array_merge(self::toggle('auto_sync_time', 'Auto Sinkron Jam', false), ['live' => true]),
+                    array_merge(self::integer('timezone_offset', 'Offset Timezone (jam)', false, 7), [
+                        'show_when' => ['field' => 'auto_sync_time', 'in' => ['1', 'true']],
+                    ]),
+                    self::text('status', 'Status'),
                 ],
             ],
 
@@ -664,16 +683,6 @@ class StaffCrudRegistry
                 'order_direction' => 'desc',
                 'search' => ['description', 'employee.name'],
                 'track_user' => true,
-                'filters' => [
-                    'employee_id' => ['label' => 'Pegawai', 'options' => fn () => Employee::query()->orderBy('name')->pluck('name', 'id')->all()],
-                    'type' => ['label' => 'Tipe', 'options' => [
-                        'libur_nasional' => 'Libur Nasional',
-                        'cuti_bersama' => 'Cuti Bersama',
-                        'lainnya' => 'Lainnya',
-                    ]],
-                    'is_working' => ['label' => 'Wajib Masuk', 'options' => ['1' => 'Wajib masuk', '0' => 'Libur']],
-                ],
-                'filter_date' => 'date',
                 'columns' => [
                     ['field' => 'employee.name', 'label' => 'Pegawai', 'primary' => true],
                     ['field' => 'date', 'label' => 'Tanggal', 'type' => 'date'],
@@ -685,10 +694,18 @@ class StaffCrudRegistry
                     ]],
                     ['field' => 'description', 'label' => 'Keterangan', 'muted' => true],
                 ],
+                'filters' => [
+                    ['field' => 'type', 'label' => 'Tipe', 'options' => [
+                        'libur_nasional' => 'Libur Nasional',
+                        'cuti_bersama' => 'Cuti Bersama',
+                        'lainnya' => 'Lainnya',
+                    ]],
+                    ['field' => 'is_working', 'label' => 'Masuk Kerja', 'options' => ['1' => 'Masuk Kerja', '0' => 'Libur']],
+                ],
                 'fields' => [
                     self::employee('employee_id'),
                     self::date('date', 'Tanggal', true),
-                    self::toggle('is_working', 'Masuk Kerja'),
+                    self::toggle('is_working', 'Masuk Kerja', false),
                     self::selectStatic('type', 'Tipe', [
                         'libur_nasional' => 'Libur Nasional',
                         'cuti_bersama' => 'Cuti Bersama',
@@ -713,12 +730,10 @@ class StaffCrudRegistry
                     ['field' => 'appraisal_period', 'label' => 'Periode'],
                     ['field' => 'appraisal_date', 'label' => 'Tanggal', 'type' => 'date'],
                     ['field' => 'performance_grade', 'label' => 'Grade'],
-                    ['field' => 'status', 'label' => 'Status', 'type' => 'map', 'map' => [
-                        'draft' => 'Draft',
-                        'submitted' => 'Diajukan',
-                        'approved' => 'Disetujui',
-                        'rejected' => 'Ditolak',
-                    ]],
+                    ['field' => 'status', 'label' => 'Status', 'type' => 'map', 'map' => PerformanceAppraisal::getStatusOptions()],
+                ],
+                'filters' => [
+                    ['field' => 'status', 'label' => 'Status', 'options' => PerformanceAppraisal::getStatusOptions()],
                 ],
                 'fields' => [
                     self::employee('employee_id'),
@@ -731,12 +746,7 @@ class StaffCrudRegistry
                     self::textarea('weaknesses', 'Kekurangan'),
                     self::textarea('recommendations', 'Rekomendasi'),
                     self::textarea('employee_comment', 'Komentar Pegawai'),
-                    self::selectStatic('status', 'Status', [
-                        'draft' => 'Draft',
-                        'submitted' => 'Diajukan',
-                        'approved' => 'Disetujui',
-                        'rejected' => 'Ditolak',
-                    ], default: 'draft'),
+                    self::selectStatic('status', 'Status', PerformanceAppraisal::getStatusOptions(), default: 'draft'),
                 ],
             ],
 
@@ -755,10 +765,18 @@ class StaffCrudRegistry
                     ['field' => 'document_type', 'label' => 'Jenis'],
                     ['field' => 'issue_date', 'label' => 'Terbit', 'type' => 'date'],
                     ['field' => 'expiry_date', 'label' => 'Kedaluwarsa', 'type' => 'date'],
+                    ['field' => 'file_path', 'label' => 'Berkas', 'type' => 'file'],
+                ],
+                'filters' => [
+                    ['field' => 'document_type', 'label' => 'Jenis Dokumen', 'options' => self::documentTypes()],
+                    ['field' => 'uploaded_by', 'label' => 'Diunggah Oleh', 'options' => [
+                        'hr' => 'HR',
+                        'employee' => 'Pegawai',
+                    ]],
                 ],
                 'fields' => [
                     self::employee('employee_id'),
-                    self::text('document_type', 'Jenis Dokumen', true),
+                    self::selectStatic('document_type', 'Jenis Dokumen', self::documentTypes()),
                     self::text('document_number', 'Nomor Dokumen'),
                     self::text('document_name', 'Nama Dokumen', true),
                     self::selectModel('master_employee_archive_type_id', 'Jenis Arsip', MasterEmployeeArchiveType::class, required: false),
@@ -781,14 +799,13 @@ class StaffCrudRegistry
                 'columns' => [
                     ['field' => 'jobApplication.name', 'label' => 'Pelamar', 'primary' => true],
                     ['field' => 'interview_stage', 'label' => 'Tahap'],
-                    ['field' => 'interview_type', 'label' => 'Jenis'],
                     ['field' => 'interview_date', 'label' => 'Tanggal', 'type' => 'date'],
-                    ['field' => 'interview_time', 'label' => 'Jam'],
-                    ['field' => 'interview_location', 'label' => 'Lokasi'],
-                    ['field' => 'interviewer_name', 'label' => 'Pewawancara'],
                     ['field' => 'status', 'label' => 'Status', 'type' => 'map', 'map' => InterviewProcess::getStatusOptions()],
                     ['field' => 'result', 'label' => 'Hasil', 'type' => 'map', 'map' => InterviewProcess::getResultOptions()],
-                    ['field' => 'score', 'label' => 'Nilai'],
+                ],
+                'filters' => [
+                    ['field' => 'status', 'label' => 'Status', 'options' => InterviewProcess::getStatusOptions()],
+                    ['field' => 'result', 'label' => 'Hasil', 'options' => InterviewProcess::getResultOptions()],
                 ],
                 'fields' => [
                     self::selectModel('job_application_id', 'Pelamar', JobApplication::class),
@@ -919,7 +936,7 @@ class StaffCrudRegistry
         // Recruitment is handled by the dedicated recruitment components. The
         // generic CRUD path must not create archives/applications directly
         // because it bypasses snapshots and the decision workflow.
-        unset($modules['arsip-lamaran']);
+        unset($modules['lamaran-kerja'], $modules['arsip-lamaran']);
 
         return $modules;
     }
@@ -962,13 +979,35 @@ class StaffCrudRegistry
     /**
      * @return array<string, mixed>
      */
-    private static function textarea(string $name, string $label): array
+    private static function textarea(string $name, string $label, int $max = 5000, bool $required = false): array
     {
         return [
             'name' => $name,
             'type' => 'textarea',
             'label' => $label,
-            'rules' => 'nullable|string|max:5000',
+            'rules' => ($required ? 'required' : 'nullable').'|string|max:'.$max,
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function documentTypes(): array
+    {
+        return [
+            'KTP' => 'KTP',
+            'KK' => 'Kartu Keluarga (KK)',
+            'NPWP' => 'NPWP',
+            'BPJS_Kesehatan' => 'BPJS Kesehatan',
+            'BPJS_Ketenagakerjaan' => 'BPJS Ketenagakerjaan',
+            'Ijazah' => 'Ijazah',
+            'Transkrip' => 'Transkrip Nilai',
+            'Sertifikat' => 'Sertifikat',
+            'Kontrak_Kerja' => 'Kontrak Kerja',
+            'SK' => 'Surat Keputusan (SK)',
+            'SKCK' => 'SKCK',
+            'Surat_Sehat' => 'Surat Keterangan Sehat',
+            'Lainnya' => 'Lainnya',
         ];
     }
 

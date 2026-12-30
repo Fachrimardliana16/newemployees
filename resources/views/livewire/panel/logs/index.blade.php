@@ -21,7 +21,6 @@
         :active="$activeLogFilters"
         :summary="'Menampilkan '.$logs->count().' dari '.$logs->total().' baris'"
     >
-
         <x-slot:actions>
             <x-panel.per-page />
         </x-slot:actions>
@@ -182,13 +181,13 @@
     </div>
 
     @if ($confirmClear)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
-            <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-md">
                 <h3 class="text-lg font-bold text-slate-900">Bersihkan file log?</h3>
                 <p class="mt-1 text-sm text-slate-500">Seluruh isi <code>laravel.log</code> akan dihapus. Tindakan ini tidak bisa dibatalkan.</p>
                 <div class="mt-6 flex justify-end gap-2">
                     <button type="button" wire:click="$set('confirmClear', false)" class="panel-btn-secondary">Batal</button>
-                    <button type="button" wire:click="clear" class="panel-btn-primary bg-rose-600 hover:bg-rose-700">Ya, bersihkan</button>
+                    <button type="button" wire:click="clear" class="panel-btn-danger">Ya, bersihkan</button>
                 </div>
             </div>
         </div>
