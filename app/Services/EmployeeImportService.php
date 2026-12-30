@@ -1369,8 +1369,20 @@ class EmployeeImportService
         ]);
     }
 
-    public static function generateFilteredPDFReport(?int $departmentId = null, ?int $positionId = null, ?int $statusId = null, ?int $educationId = null): StreamedResponse
+    public static function generateFilteredPDFReport(?int $departmentId = null, ?int $positionId = null, ?int $statusId = null, ?int $educationId = null, ?int $gradeId = null, ?string $gender = null): StreamedResponse
     {
+        $limit = trim((string) ini_get('memory_limit'));
+        $limitBytes = match (strtolower(substr($limit, -1))) {
+            'g' => (int) $limit * 1024 * 1024 * 1024,
+            'm' => (int) $limit * 1024 * 1024,
+            'k' => (int) $limit * 1024,
+            default => $limit === '' || $limit === '-1' ? -1 : (int) $limit,
+        };
+        if ($limitBytes !== -1 && $limitBytes < 536870912) {
+            @ini_set('memory_limit', '512M');
+        }
+        @set_time_limit(300);
+
         $query = Employee::query()->with([
             'department',
             'subDepartment',
@@ -1391,6 +1403,12 @@ class EmployeeImportService
         }
         if ($educationId) {
             $query->where('employee_education_id', $educationId);
+        }
+        if ($gradeId) {
+            $query->where('basic_salary_id', $gradeId);
+        }
+        if (in_array($gender, ['male', 'female'], true)) {
+            $query->where('gender', $gender);
         }
 
         $employees = $query->get();
@@ -1419,12 +1437,20 @@ class EmployeeImportService
                 'position' => $positionId ? MasterEmployeePosition::find($positionId)?->name : 'Semua',
                 'status' => $statusId ? MasterEmployeeStatusEmployment::find($statusId)?->name : 'Semua',
                 'education' => $educationId ? MasterEmployeeEducation::find($educationId)?->name : 'Semua',
+                'grade' => $gradeId ? MasterEmployeeGrade::find($gradeId)?->name : 'Semua',
+                'gender' => match ($gender) {
+                    'male' => 'Laki-laki',
+                    'female' => 'Perempuan',
+                    default => 'Semua',
+                },
             ],
         ])->setPaper('a4', 'landscape');
 
         return response()->streamDownload(function () use ($pdf): void {
             echo $pdf->output();
-        }, 'Report_Pegawai_Filtered_'.now()->format('Y-m-d_H-i-s').'.pdf');
+        }, 'Report_Pegawai_Filtered_'.now()->format('Y-m-d_H-i-s').'.pdf', [
+            'Content-Type' => 'application/pdf',
+        ]);
     }
 
     public static function sanitizeCsvCell(mixed $value): mixed

@@ -25,20 +25,7 @@
 <body class="bg-slate-100 p-4 md:p-10 antialiased font-sans">
     <div class="report-container max-w-5xl mx-auto bg-white p-8 md:p-12 shadow-sm border border-slate-200 relative overflow-hidden text-black">
 
-        <div class="flex items-center justify-center gap-8 mb-2">
-            <div class="flex-shrink-0">
-                <img src="{{ asset('assets/images/logo-pdam.png') }}" class="h-28 w-auto object-contain" alt="Logo PDAM">
-            </div>
-            <div class="text-center">
-                <h1 class="text-xl font-bold uppercase leading-tight">PERUSAHAAN UMUM DAERAH AIR MINUM</h1>
-                <h1 class="text-3xl font-black uppercase leading-none tracking-tighter">TIRTA PERWIRA</h1>
-                <h2 class="text-xl font-bold uppercase leading-tight tracking-wide">KABUPATEN PURBALINGGA</h2>
-                <p class="text-sm mt-2 italic">Jl. Let. Jend. S.Parman No. 62 Kedung Menjangan. Purbalingga (53316).</p>
-            </div>
-        </div>
-
-        <div class="border-b-4 border-brand-700 mb-1"></div>
-        <div class="border-b border-brand-700 mb-8"></div>
+        @include('partials.kop-surat')
 
         <div class="text-center mb-8">
             <h3 class="text-lg font-bold uppercase decoration-1 underline underline-offset-4">LAPORAN REKAPITULASI KERJA HARIAN PEGAWAI</h3>

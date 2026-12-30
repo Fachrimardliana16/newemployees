@@ -631,6 +631,50 @@ Route::middleware(['auth'])->group(function () {
         ]);
     })->name('attendance.summary.report');
 
+    Route::get('/permissions-report', function (Request $request) {
+        $user = auth()->user();
+        abort_unless(
+            $user && ($user->hasRole('superadmin') || PanelContext::allows(
+                $user,
+                'view_any_employee_permission',
+                'view_employee_permission',
+                'view_any_employee',
+            )),
+            404,
+        );
+
+        $query = \App\Models\EmployeePermission::query()
+            ->with(['employee', 'permission', 'approver'])
+            ->when($request->filled('date_from'), fn ($q) => $q->whereDate('start_permission_date', '>=', $request->date_from))
+            ->when($request->filled('date_to'), fn ($q) => $q->whereDate('end_permission_date', '<=', $request->date_to))
+            ->when($request->filled('permission_id'), fn ($q) => $q->where('permission_id', $request->permission_id))
+            ->when($request->filled('approval_status'), fn ($q) => $q->where('approval_status', $request->approval_status))
+            ->when($request->filled('employee_id'), fn ($q) => $q->where('employee_id', $request->employee_id))
+            ->orderBy('start_permission_date', 'desc');
+
+        $records = $query->get();
+
+        $permissionName = $request->filled('permission_id')
+            ? \App\Models\MasterEmployeePermission::find($request->permission_id)?->name
+            : null;
+        $employeeName = $request->filled('employee_id') ? Employee::find($request->employee_id)?->name : null;
+        $statusLabels = [
+            'pending' => 'Menunggu',
+            'approved' => 'Disetujui',
+            'rejected' => 'Ditolak',
+            'cancelled' => 'Dibatalkan',
+        ];
+
+        return view('print.permissions-report', [
+            'records' => $records,
+            'startDate' => $request->date_from,
+            'endDate' => $request->date_to,
+            'permissionName' => $permissionName,
+            'employeeName' => $employeeName,
+            'statusLabel' => $statusLabels[$request->approval_status] ?? null,
+        ]);
+    })->name('permissions.report');
+
     Route::get('/daily-reports-report', function (Request $request) {
         $user = auth()->user();
         abort_unless(PanelContext::allows($user, 'view_any_employee', 'view_employee'), 404);
@@ -842,6 +886,8 @@ Route::prefix('panel')->name('panel.')->group(function () {
                     Route::get('/log-mesin', PanelMachineLogs::class)->name('machine-logs.index');
                     Route::get('/log-saya', PanelMyActivityLog::class)->name('my-activity.index');
                     Route::get('/simulasi-payroll', PanelPayrollSimulation::class)->name('payroll-simulation');
+                    Route::get('/surat-staf/{type}/buat', PanelStaffLetters::class)->name('staff-letters.create');
+                    Route::get('/surat-staf/{type}/{letter}/ubah', PanelStaffLetters::class)->name('staff-letters.edit');
                     Route::get('/surat-staf/{type}', PanelStaffLetters::class)->name('staff-letters.index');
                     Route::get('/rekrutmen/lamaran', PanelRecruitmentApplications::class)->name('recruitment.applications.index');
                     Route::get('/rekrutmen/lamaran/tambah', PanelRecruitmentApplicationForm::class)->name('recruitment.applications.create');
@@ -876,6 +922,8 @@ Route::prefix('panel')->name('panel.')->group(function () {
                             $request->filled('position') ? (int) $request->query('position') : null,
                             $request->filled('status') ? (int) $request->query('status') : null,
                             $request->filled('education') ? (int) $request->query('education') : null,
+                            $request->filled('grade') ? (int) $request->query('grade') : null,
+                            in_array($request->query('gender'), ['male', 'female'], true) ? (string) $request->query('gender') : null,
                         );
                     })->name('employees.report-pdf');
                     Route::get('/pegawai/{employee}/edit', PanelEmployeeForm::class)->name('employees.edit');

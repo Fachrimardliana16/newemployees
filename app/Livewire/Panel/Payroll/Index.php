@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -19,6 +20,7 @@ use Livewire\WithPagination;
 #[Title('Payroll')]
 class Index extends Component
 {
+    use HasPerPage;
     use WithPagination;
 
     public string $period = '';
@@ -166,7 +168,7 @@ class Index extends Component
             : null;
 
         return view('livewire.panel.payroll.index', [
-            'payrolls' => $query->paginate(20),
+            'payrolls' => $query->paginate($this->perPageCount()),
             'totalNet' => (clone $query)->sum('net_salary'),
             'statuses' => EmployeePayroll::getStatusOptions(),
             'viewing' => $viewing,

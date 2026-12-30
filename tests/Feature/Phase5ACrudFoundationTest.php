@@ -52,16 +52,13 @@ class Phase5ACrudFoundationTest extends TestCase
             $this->markTestSkipped('Seeded employee is not available.');
         }
 
-        $owner = User::query()->where('email', $employee->email)->first();
-
-        if (! $owner) {
-            $owner = User::factory()->create([
-                'email' => $employee->email ?: 'retire-test-'.uniqid().'@example.test',
-            ]);
-            if (! $employee->email) {
-                $employee->update(['email' => $owner->email]);
-            }
-        }
+        $owner = User::factory()->create([
+            'email' => 'retire-test-'.uniqid().'@example.test',
+            'is_active' => true,
+            'is_verified' => true,
+        ]);
+        $owner->assignRole('user');
+        $employee->update(['account_user_id' => $owner->id]);
 
         $approved = EmployeeRetirement::create([
             'employee_id' => $employee->id,

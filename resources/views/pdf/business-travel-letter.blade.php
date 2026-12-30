@@ -241,33 +241,7 @@
         $mainParticipant = $participants->firstWhere('is_main', true) ?? $participants->first();
     @endphp
 
-    <!-- Header Resmi PERUMDA menggunakan Table (PDF Compatible) -->
-    <table style="width: 100%; border-collapse: collapse; margin-bottom: 5px;">
-        <tr>
-            <td style="width: 100px; vertical-align: middle; text-align: left;">
-                @php
-                    $logoPath = public_path('assets/images/logo-pdam.png');
-                    $logoData = "";
-                    if (file_exists($logoPath)) {
-                        $logoData = base64_encode(file_get_contents($logoPath));
-                    }
-                @endphp
-                @if($logoData)
-                    <img src="data:image/png;base64,{{ $logoData }}" style="height: 90px; width: auto;">
-                @endif
-            </td>
-            <td style="text-align: center; vertical-align: middle; padding-right: 50px;">
-                <h1 style="margin: 0; font-size: 14pt; font-family: 'Times New Roman', serif; font-weight: bold; text-transform: uppercase; line-height: 1.1;">PERUSAHAAN UMUM DAERAH AIR MINUM</h1>
-                <h1 style="margin: 0; font-size: 20pt; font-family: 'Times New Roman', serif; font-weight: bold; text-transform: uppercase; line-height: 1.1;">TIRTA PERWIRA</h1>
-                <h2 style="margin: 0; font-size: 14pt; font-family: 'Times New Roman', serif; font-weight: bold; text-transform: uppercase; line-height: 1.1;">KABUPATEN PURBALINGGA</h2>
-                <p style="margin: 5pt 0 0 0; font-size: 9pt; font-style: italic; font-family: 'Times New Roman', serif; line-height: 1.2;">Jl. Let. Jend. S.Parman No. 62 Kedung Menjangan. Purbalingga (53316).</p>
-            </td>
-        </tr>
-    </table>
-
-    <!-- Garis Kop Tebal & Tipis -->
-    <div style="border-bottom: 3pt solid #000; margin-top: 2pt;"></div>
-    <div style="border-bottom: 1pt solid #000; margin-top: 2pt; margin-bottom: 15pt;"></div>
+    @include('partials.kop-surat')
 
     <!-- Judul Surat -->
     <div class="title">
@@ -415,20 +389,12 @@
     <div class="page-break"></div>
 
     <!-- Halaman 2: Rincian Anggaran -->
-    <table style="width: 100%; border-collapse: collapse; margin-bottom: 5px;">
-        <tr>
-            <td style="width: 100px; vertical-align: middle; text-align: left;">
-                @if($logoData)
-                    <img src="data:image/png;base64,{{ $logoData }}" style="height: 60px; width: auto;">
-                @endif
-            </td>
-            <td style="text-align: center; vertical-align: middle; padding-right: 50px;">
-                <h2 style="margin: 0; font-size: 11pt; text-transform: uppercase; font-weight: bold;">RINCIAN ANGGARAN BIAYA PERJALANAN DINAS</h2>
-                <p style="margin: 2pt 0; font-size: 9pt;">Nomor: {{ $travel->registration_number }}</p>
-            </td>
-        </tr>
-    </table>
-    <div style="border-bottom: 2pt solid #000; margin-top: 2pt; margin-bottom: 10pt;"></div>
+    @include('partials.kop-surat')
+
+    <div class="title" style="margin-top: 8pt;">
+        <h1>RINCIAN ANGGARAN BIAYA PERJALANAN DINAS</h1>
+    </div>
+    <div class="nomor" style="margin: 8pt 0 18pt 0;">Nomor: {{ $travel->registration_number }}</div>
 
     <table class="detail-table" style="font-size: 10pt; margin-bottom: 15px;">
         <tr>

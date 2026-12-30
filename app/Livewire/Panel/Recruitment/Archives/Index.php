@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -18,6 +19,7 @@ use Livewire\WithPagination;
 #[Title('Arsip Lamaran')]
 class Index extends Component
 {
+    use HasPerPage;
     use WithPagination;
 
     #[Url(as: 'q', except: '')]
@@ -81,7 +83,7 @@ class Index extends Component
     {
         $this->selectedIds = $this->listQuery()
             ->latest('decision_date')
-            ->paginate(15)
+            ->paginate($this->perPageCount())
             ->getCollection()
             ->map(fn (JobApplicationArchive $row): string => (string) $row->id)
             ->values()
@@ -160,7 +162,7 @@ class Index extends Component
         $user = Auth::user();
 
         return view('livewire.panel.recruitment.archives.index', [
-            'archives' => $this->listQuery()->latest('decision_date')->paginate(15),
+            'archives' => $this->listQuery()->latest('decision_date')->paginate($this->perPageCount()),
             'decisions' => [
                 'accepted' => 'Diterima',
                 'rejected' => 'Ditolak',

@@ -19,32 +19,7 @@
     </style>
 </head>
 <body>
-    <!-- Header Resmi PERUMDA -->
-    <table class="kop-table">
-        <tr>
-            <td style="width: 100px; vertical-align: middle; text-align: left;">
-                @php
-                    $logoPath = public_path('assets/images/logo-pdam.png');
-                    $logoData = "";
-                    if (file_exists($logoPath)) {
-                        $logoData = base64_encode(file_get_contents($logoPath));
-                    }
-                @endphp
-                @if($logoData)
-                    <img src="data:image/png;base64,{{ $logoData }}" style="height: 80px; width: auto;">
-                @endif
-            </td>
-            <td style="text-align: center; vertical-align: middle; padding-right: 50px;">
-                <h1 style="margin: 0; font-size: 14pt; font-weight: bold; text-transform: uppercase; line-height: 1.1;">PERUSAHAAN UMUM DAERAH AIR MINUM</h1>
-                <h1 style="margin: 0; font-size: 20pt; font-weight: bold; text-transform: uppercase; line-height: 1.1;">TIRTA PERWIRA</h1>
-                <h2 style="margin: 0; font-size: 14pt; font-weight: bold; text-transform: uppercase; line-height: 1.1;">KABUPATEN PURBALINGGA</h2>
-                <p style="margin: 5pt 0 0 0; font-size: 9pt; font-style: italic; line-height: 1.2;">Jl. Let. Jend. S.Parman No. 62 Kedung Menjangan. Purbalingga (53316).</p>
-            </td>
-        </tr>
-    </table>
-
-    <div class="line-thick"></div>
-    <div class="line-thin"></div>
+    @include('partials.kop-surat')
 
     <div class="header">
         <h2 style="text-decoration: underline; margin-bottom: 10px;">LAPORAN {{ strtoupper($title) }}</h2>

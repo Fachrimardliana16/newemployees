@@ -185,6 +185,16 @@
                                         <x-panel.icon name="bell" class="h-4 w-4 text-[var(--color-brand-soft-text)]" />
                                         Pengaturan Notifikasi
                                     </a>
+                                    <a href="{{ \App\Support\PanelContext::route('manual-book') }}" class="panel-dropdown-item">
+                                        <x-panel.icon name="book" class="h-4 w-4 text-[var(--color-brand-soft-text)]" />
+                                        Manual Book
+                                    </a>
+                                    @if ($panel['key'] === 'employee')
+                                        <a href="{{ \App\Support\PanelContext::route('my-activity.index') }}" class="panel-dropdown-item">
+                                            <x-panel.icon name="clipboard" class="h-4 w-4 text-[var(--color-brand-soft-text)]" />
+                                            Log Aktivitas Saya
+                                        </a>
+                                    @endif
 
                                     @if ($isUserPanel)
                                         <a href="{{ \App\Support\PanelContext::route('permissions.index') }}" class="panel-dropdown-item">
@@ -194,10 +204,6 @@
                                         <a href="{{ \App\Support\PanelContext::route('my-attendance') }}" class="panel-dropdown-item">
                                             <x-panel.icon name="clock" class="h-4 w-4 text-[var(--color-brand-soft-text)]" />
                                             Absensi Saya
-                                        </a>
-                                        <a href="{{ \App\Support\PanelContext::route('manual-book') }}" class="panel-dropdown-item">
-                                            <x-panel.icon name="book" class="h-4 w-4 text-[var(--color-brand-soft-text)]" />
-                                            Buku Panduan
                                         </a>
                                     @endif
                                 </div>

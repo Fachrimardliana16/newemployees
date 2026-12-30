@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -20,6 +21,7 @@ use Livewire\WithPagination;
 class Documents extends Component
 {
     use WithFileUploads;
+    use HasPerPage;
     use WithPagination;
 
     public string $search = '';
@@ -185,7 +187,7 @@ class Documents extends Component
                 ->where('employee_id', $employee->id)
                 ->when($this->search !== '', fn ($query) => $query->where('document_name', 'like', '%'.$this->search.'%'))
                 ->latest()
-                ->paginate(15)
+                ->paginate($this->perPageCount())
             : null;
 
         return view('livewire.panel.documents', [

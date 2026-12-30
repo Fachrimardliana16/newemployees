@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Panel\Permissions;
 
+use App\Livewire\Concerns\HasPerPage;
+use App\Models\Employee;
 use App\Models\EmployeePermission;
 use App\Models\MasterEmployeePermission;
 use App\Services\LeaveFormPdfService;
@@ -25,6 +27,7 @@ use Livewire\WithPagination;
 #[Title('Izin & Cuti')]
 class Index extends Component
 {
+    use HasPerPage;
     use WithFileUploads;
     use WithPagination;
 
@@ -50,6 +53,28 @@ class Index extends Component
     public array $editForm = [];
 
     public $editScanDoc;
+
+    public bool $showReport = false;
+
+    /** @var array<string, string> */
+    public array $reportForm = [
+        'date_from' => '',
+        'date_to' => '',
+        'permission_id' => '',
+        'approval_status' => '',
+        'employee_id' => '',
+    ];
+
+    public function openReport(): void
+    {
+        abort_unless($this->canManage(), 403);
+        $this->showReport = true;
+    }
+
+    public function closeReport(): void
+    {
+        $this->showReport = false;
+    }
 
     public function updatedStatus(): void
     {
@@ -360,12 +385,14 @@ class Index extends Component
             : null;
 
         return view('livewire.panel.permissions.index', [
-            'permissions' => $query->paginate(15),
+            'permissions' => $query->paginate($this->perPageCount()),
             'employee' => $employee,
             'canManage' => $canManage,
             'canApprove' => $canApprove,
             'viewing' => $viewing,
             'permissionTypes' => MasterEmployeePermission::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all(),
+            'reportPermissionTypes' => MasterEmployeePermission::query()->orderBy('name')->pluck('name', 'id')->all(),
+            'employees' => $canManage ? Employee::query()->orderBy('name')->pluck('name', 'id')->all() : [],
         ]);
     }
 }

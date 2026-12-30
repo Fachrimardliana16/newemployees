@@ -19,6 +19,7 @@ use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -31,6 +32,7 @@ use Livewire\WithPagination;
 #[Title('Master Data')]
 class Index extends Component
 {
+    use HasPerPage;
     use WithPagination;
 
     public string $module = '';
@@ -133,7 +135,7 @@ class Index extends Component
         $meta = $this->meta();
         $ids = $this->listQuery()
             ->orderBy($meta['order'] ?? 'name')
-            ->paginate(20)
+            ->paginate($this->perPageCount())
             ->getCollection()
             ->map(fn (Model $row): string => (string) $row->getKey())
             ->values()
@@ -596,7 +598,7 @@ class Index extends Component
             'cutOptions' => $cutOptions,
             'items' => $this->listQuery()
                 ->orderBy($meta['order'] ?? 'name')
-                ->paginate(20),
+                ->paginate($this->perPageCount()),
             'deleting' => $this->deletingId !== null ? $this->findRecord($this->deletingId) : null,
             'viewing' => $this->viewingId !== null ? $this->findRecord($this->viewingId, withTrashed: true) : null,
             'canCreate' => $this->hasModulePermission('create'),

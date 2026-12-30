@@ -11,6 +11,7 @@ use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Spatie\Activitylog\Facades\Activity as ActivityLogger;
@@ -20,6 +21,7 @@ use Spatie\Activitylog\Models\Activity;
 #[Title('Log')]
 class Index extends Component
 {
+    use HasPerPage;
     use WithPagination;
 
     public string $type = 'activity';
@@ -169,7 +171,7 @@ class Index extends Component
                 ->when($this->dateFrom !== '', fn ($query) => $query->where('created_at', '>=', Carbon::parse($this->dateFrom)->startOfDay()))
                 ->when($this->dateTo !== '', fn ($query) => $query->where('created_at', '<=', Carbon::parse($this->dateTo)->endOfDay()))
                 ->latest()
-                ->paginate(20),
+                ->paginate($this->perPageCount()),
         ]);
     }
 

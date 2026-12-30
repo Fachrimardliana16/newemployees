@@ -15,6 +15,7 @@ use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithPagination;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -25,6 +26,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 #[Title('Log Mesin Presensi')]
 class MachineLogs extends Component
 {
+    use HasPerPage;
     use WithPagination;
 
     #[Url(as: 'q', except: '')]
@@ -359,7 +361,7 @@ class MachineLogs extends Component
                 });
             })
             ->latest('timestamp')
-            ->paginate(25);
+            ->paginate($this->perPageCount());
 
         $viewing = $this->viewingId !== null
             ? AttendanceMachineLog::withTrashed()->with(['machine.officeLocation', 'employee'])->find($this->viewingId)

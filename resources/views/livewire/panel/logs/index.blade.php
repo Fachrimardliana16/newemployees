@@ -21,6 +21,9 @@
         :active="$activeLogFilters"
         :summary="'Menampilkan '.$logs->count().' dari '.$logs->total().' baris'"
     >
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
         <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <div class="xl:col-span-2">
                 <label class="panel-label" for="log-search">Cari</label>

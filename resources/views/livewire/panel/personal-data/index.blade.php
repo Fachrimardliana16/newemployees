@@ -20,6 +20,9 @@
             :active="filled($search) ? 1 : 0"
             :summary="'Menampilkan '.$items->count().' dari '.$items->total().' data'"
         >
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
             <div class="grid gap-3 sm:grid-cols-3">
                 <div class="sm:col-span-2">
                     <label class="panel-label" for="personal-search">Cari</label>

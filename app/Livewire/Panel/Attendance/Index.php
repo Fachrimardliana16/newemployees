@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -22,6 +23,7 @@ use Livewire\WithPagination;
 class Index extends Component
 {
     use WithFileUploads;
+    use HasPerPage;
     use WithPagination;
 
     #[Url(as: 'from', except: '')]
@@ -44,8 +46,6 @@ class Index extends Component
     public string $officeLocationId = '';
 
     public string $trashed = '';
-
-    public int $perPage = 20;
 
     /** @var array<int, string> */
     public array $selectedIds = [];
@@ -107,7 +107,7 @@ class Index extends Component
     public function selectAllVisible(): void
     {
         $this->selectedIds = $this->buildQuery()
-            ->paginate($this->perPage)
+            ->paginate($this->perPageCount())
             ->getCollection()
             ->map(fn (EmployeeAttendanceRecord $row): string => (string) $row->id)
             ->values()
@@ -370,7 +370,7 @@ class Index extends Component
             : null;
 
         return view('livewire.panel.attendance.index', [
-            'records' => $query->paginate($this->perPage),
+            'records' => $query->paginate($this->perPageCount()),
             'totalInRange' => (clone $query)->count(),
             'uniqueEmployees' => (clone $query)->distinct('pin')->count('pin'),
             'employees' => Employee::query()->orderBy('name')->pluck('name', 'id')->all(),

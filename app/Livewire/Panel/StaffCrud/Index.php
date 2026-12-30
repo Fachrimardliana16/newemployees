@@ -31,6 +31,7 @@ use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -44,6 +45,7 @@ use Livewire\WithPagination;
 class Index extends Component
 {
     use WithFileUploads;
+    use HasPerPage;
     use WithPagination;
 
     /** @var array<string, string> */
@@ -371,7 +373,7 @@ class Index extends Component
         $meta = $this->meta();
         $ids = $this->listQuery()
             ->orderBy($meta['order'] ?? 'id', $meta['order_direction'] ?? 'asc')
-            ->paginate(15)
+            ->paginate($this->perPageCount())
             ->getCollection()
             ->reject(fn (Model $row): bool => in_array($this->module, self::APPLY_MODULES, true) && (bool) $row->getAttribute('is_applied'))
             ->map(fn (Model $row): string => (string) $row->getKey())
@@ -1688,7 +1690,7 @@ class Index extends Component
             'machineCommunications' => $machineCommunications,
             'items' => $this->listQuery()
                 ->orderBy($meta['order'] ?? 'id', $meta['order_direction'] ?? 'asc')
-                ->paginate(15),
+                ->paginate($this->perPageCount()),
             'deleting' => $this->deletingId !== null ? $this->findRecord($this->deletingId) : null,
             'viewing' => $viewing,
             'canCreate' => ! $readOnly && $this->hasModulePermission('create'),

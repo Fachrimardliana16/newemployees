@@ -14,6 +14,7 @@ use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -28,6 +29,7 @@ use Livewire\WithPagination;
 class Index extends Component
 {
     use WithFileUploads;
+    use HasPerPage;
     use WithPagination;
 
     public string $type = '';
@@ -109,7 +111,7 @@ class Index extends Component
             'employee' => $this->employee(),
             'items' => $this->listQuery()
                 ->orderByDesc('start_date')
-                ->paginate(15),
+                ->paginate($this->perPageCount()),
             'uploading' => $this->uploadingId !== null ? $this->findRecord($this->uploadingId) : null,
         ]);
     }

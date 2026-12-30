@@ -15,6 +15,7 @@ use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Spatie\Permission\Models\Role;
@@ -23,6 +24,7 @@ use Spatie\Permission\Models\Role;
 #[Title('Manajemen Pengguna')]
 class Index extends Component
 {
+    use HasPerPage;
     use WithPagination;
 
     #[Url(as: 'q', except: '')]
@@ -353,7 +355,7 @@ class Index extends Component
         $viewingEmployee = $viewing ? EmployeeResolver::for($viewing) : null;
 
         return view('livewire.panel.users.index', [
-            'users' => $this->userQuery()->latest()->paginate(20),
+            'users' => $this->userQuery()->latest()->paginate($this->perPageCount()),
             'roles' => Role::query()->orderBy('name')->pluck('name', 'name'),
             'viewing' => $viewing,
             'viewingEmployee' => $viewingEmployee,

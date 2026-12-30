@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\EmployeeAgreement;
 use App\Models\MasterDepartment;
 use App\Models\MasterEmployeeEducation;
+use App\Models\MasterEmployeeGrade;
 use App\Models\MasterEmployeePosition;
 use App\Models\MasterEmployeeStatusEmployment;
 use App\Models\User;
@@ -72,6 +73,10 @@ class Index extends Component
     public string $reportStatus = '';
 
     public string $reportEducation = '';
+
+    public string $reportGrade = '';
+
+    public string $reportGender = '';
 
     public bool $showScheduleModal = false;
 
@@ -254,6 +259,8 @@ class Index extends Component
         $this->reportPosition = $this->position;
         $this->reportStatus = $this->status;
         $this->reportEducation = '';
+        $this->reportGrade = '';
+        $this->reportGender = '';
         $this->showReportModal = true;
     }
 
@@ -876,6 +883,7 @@ class Index extends Component
             'positions' => MasterEmployeePosition::query()->orderBy('name')->get(['id', 'name']),
             'statuses' => MasterEmployeeStatusEmployment::query()->orderBy('name')->get(['id', 'name']),
             'educations' => MasterEmployeeEducation::query()->orderBy('name')->get(['id', 'name']),
+            'grades' => MasterEmployeeGrade::query()->orderBy('name')->get(['id', 'name']),
             'statusCounts' => $statusCounts,
             'totalEmployees' => Employee::count(),
             'stats' => $stats,

@@ -807,12 +807,20 @@
                         <label class="panel-label">Tingkat Pendidikan</label>
                         <x-panel.search-select model="reportEducation" :options="$educations->pluck('name', 'id')->all()" :selected="$reportEducation" placeholder="Semua pendidikan" empty-label="Semua pendidikan" allow-empty live />
                     </div>
+                    <div>
+                        <label class="panel-label">Golongan / Grade</label>
+                        <x-panel.search-select model="reportGrade" :options="$grades->pluck('name', 'id')->all()" :selected="$reportGrade" placeholder="Semua golongan" empty-label="Semua golongan" allow-empty live />
+                    </div>
+                    <div>
+                        <label class="panel-label">Jenis Kelamin</label>
+                        <x-panel.search-select model="reportGender" :options="['male' => 'Laki-laki', 'female' => 'Perempuan']" :selected="$reportGender" :searchable="false" placeholder="Semua jenis kelamin" empty-label="Semua jenis kelamin" allow-empty live />
+                    </div>
                 </div>
 
                 <div class="panel-modal-footer">
                     <button type="button" wire:click="closeReportModal" class="panel-btn-secondary">Batal</button>
                     <a
-                        href="{{ \App\Support\PanelContext::route('employees.report-pdf', array_filter(['department' => $reportDepartment ?: null, 'position' => $reportPosition ?: null, 'status' => $reportStatus ?: null, 'education' => $reportEducation ?: null])) }}"
+                        href="{{ \App\Support\PanelContext::route('employees.report-pdf', array_filter(['department' => $reportDepartment ?: null, 'position' => $reportPosition ?: null, 'status' => $reportStatus ?: null, 'education' => $reportEducation ?: null, 'grade' => $reportGrade ?: null, 'gender' => $reportGender ?: null])) }}"
                         target="_blank"
                         rel="noopener"
                         wire:click="closeReportModal"

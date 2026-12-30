@@ -18,6 +18,9 @@
     @endphp
 
     <x-panel.filter :active="$activeFilters" :summary="'Menampilkan '.$archives->count().' dari '.$archives->total().' arsip'">
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div class="sm:col-span-2">
                 <label class="panel-label" for="archive-search">Cari</label>

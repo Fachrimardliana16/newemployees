@@ -48,6 +48,9 @@
             :active="filled($state) || filled($status) || $startDate !== now()->startOfMonth()->toDateString() || $endDate !== now()->toDateString() ? 1 : 0"
             :summary="'Menampilkan '.$records->count().' dari '.$records->total().' catatan'"
         >
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                     <label class="panel-label" for="attendance-from">Dari tanggal</label>

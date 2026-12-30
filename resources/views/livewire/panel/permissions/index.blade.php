@@ -6,15 +6,26 @@
                 {{ $canManage ? 'Kelola pengajuan izin dan cuti pegawai.' : 'Riwayat pengajuan izin dan cuti Anda.' }}
             </p>
         </div>
-        @if ($employee || $canManage)
-            <a href="{{ \App\Support\PanelContext::route('permissions.create') }}" class="panel-btn-primary">+ Ajukan Izin</a>
-        @endif
+        <div class="flex flex-wrap items-center gap-2">
+            @if ($canManage)
+                <button type="button" wire:click="openReport" class="panel-btn-secondary">
+                    <x-panel.icon name="printer" class="h-4 w-4" />
+                    Cetak Laporan
+                </button>
+            @endif
+            @if ($employee || $canManage)
+                <a href="{{ \App\Support\PanelContext::route('permissions.create') }}" class="panel-btn-primary">+ Ajukan Izin</a>
+            @endif
+        </div>
     </div>
 
     <x-panel.filter
         :active="(filled($status) ? 1 : 0) + ($canManage && filled($search) ? 1 : 0)"
         :summary="'Menampilkan '.$permissions->count().' dari '.$permissions->total().' pengajuan'"
     >
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
         <div class="grid gap-3 sm:grid-cols-2">
             <div>
                 <label class="panel-label">Status</label>
@@ -238,6 +249,74 @@
                         {{ $action === 'approved' ? 'Setujui' : 'Tolak' }}
                     </button>
                 </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($showReport)
+        <div class="panel-modal-backdrop" wire:click.self="closeReport">
+            <div class="panel-modal-sheet max-w-2xl">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
+                <div class="panel-modal-header">
+                    <div>
+                        <h3 class="text-lg font-bold text-[var(--color-text-primary)]">Cetak Laporan Izin &amp; Cuti</h3>
+                        <p class="mt-0.5 text-sm text-[var(--color-text-secondary)]">Filter laporan berdasarkan periode, jenis izin/cuti, status persetujuan, dan pegawai.</p>
+                    </div>
+                    <button type="button" wire:click="closeReport" class="panel-btn-icon h-9 w-9" aria-label="Tutup">
+                        <x-panel.icon name="x" class="h-4 w-4" />
+                    </button>
+                </div>
+
+                <form method="get" action="{{ route('permissions.report') }}" target="_blank" class="mt-5 grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <label class="panel-label" for="perm-report-from">Dari tanggal</label>
+                        <input id="perm-report-from" type="date" name="date_from" wire:model="reportForm.date_from" class="panel-input">
+                    </div>
+                    <div>
+                        <label class="panel-label" for="perm-report-to">Sampai tanggal</label>
+                        <input id="perm-report-to" type="date" name="date_to" wire:model="reportForm.date_to" class="panel-input">
+                    </div>
+                    <div>
+                        <label class="panel-label" for="perm-report-type">Jenis Izin/Cuti</label>
+                        <select id="perm-report-type" name="permission_id" wire:model="reportForm.permission_id" class="panel-input">
+                            <option value="">Semua jenis</option>
+                            @foreach ($reportPermissionTypes as $id => $name)
+                                <option value="{{ $id }}">{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="panel-label" for="perm-report-status">Status Persetujuan</label>
+                        <select id="perm-report-status" name="approval_status" wire:model="reportForm.approval_status" class="panel-input">
+                            <option value="">Semua status</option>
+                            <option value="pending">Menunggu</option>
+                            <option value="approved">Disetujui</option>
+                            <option value="rejected">Ditolak</option>
+                            <option value="cancelled">Dibatalkan</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="panel-label">Pegawai <span class="font-normal text-[var(--color-text-muted)]">(opsional)</span></label>
+                        <x-panel.search-select
+                            model="reportForm.employee_id"
+                            :options="$employees"
+                            :selected="$reportForm['employee_id'] ?? ''"
+                            placeholder="Semua pegawai"
+                            empty-label="Semua pegawai"
+                            search-placeholder="Cari nama pegawai…"
+                            name="employee_id"
+                            allow-empty
+                            live
+                        />
+                    </div>
+                    <div class="panel-modal-footer sm:col-span-2">
+                        <button type="button" wire:click="closeReport" class="panel-btn-secondary">Batal</button>
+                        <button type="submit" class="panel-btn-primary">
+                            <x-panel.icon name="printer" class="h-4 w-4" />
+                            Cetak Laporan
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
     @endif

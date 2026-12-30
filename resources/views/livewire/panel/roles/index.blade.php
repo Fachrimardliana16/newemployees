@@ -13,6 +13,9 @@
         :active="filled($search) ? 1 : 0"
         :summary="'Menampilkan '.$roles->count().' dari '.$roles->total().' peran'"
     >
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
         <label class="panel-label" for="role-search">Cari</label>
         <input id="role-search" type="search" wire:model.live.debounce.400ms="search" class="panel-input" placeholder="Nama peran…">
     </x-panel.filter>

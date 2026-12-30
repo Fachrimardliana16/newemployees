@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Panel\StaffLetters;
 
+use App\Livewire\Concerns\HasPerPage;
 use App\Models\Employee;
 use App\Models\EmployeeAssignmentLetter;
 use App\Models\EmployeeBusinessTravelLetter;
@@ -35,6 +36,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 #[Title('Surat Resmi')]
 class Index extends Component
 {
+    use HasPerPage;
     use WithFileUploads;
     use WithPagination;
 
@@ -71,6 +73,16 @@ class Index extends Component
     /** @var array<int, mixed> */
     public array $buktiUploads = [];
 
+    /** @var array<int, array<string, mixed>> */
+    public array $completionBukti = [];
+
+    /** @var array<int, mixed> */
+    public array $completionBuktiUploads = [];
+
+    public bool $formPage = false;
+
+    public bool $registrationNumberEditable = false;
+
     public bool $showForm = false;
 
     public ?int $editingId = null;
@@ -85,12 +97,61 @@ class Index extends Component
 
     public $uploadFile;
 
-    public function mount(string $type): void
+    public function mount(string $type, ?int $letter = null): void
     {
         abort_unless(in_array($type, ['tugas', 'dinas'], true), 404);
 
         $this->type = $type;
         $this->authorizeLetter('view_any');
+
+        $routeName = (string) request()->route()?->getName();
+        $this->formPage = str_ends_with($routeName, '.staff-letters.create')
+            || str_ends_with($routeName, '.staff-letters.edit');
+
+        if ($this->formPage) {
+            if ($letter !== null) {
+                $this->openEdit($letter);
+            } else {
+                $this->openCreate();
+            }
+        }
+    }
+
+    public function toggleRegistrationNumberEdit(): void
+    {
+        $this->registrationNumberEditable = ! $this->registrationNumberEditable;
+    }
+
+    public function addAdditional(): void
+    {
+        $this->addAdditionalEmployee();
+    }
+
+    public function removeAdditional(int $index): void
+    {
+        $this->removeAdditionalEmployee($index);
+    }
+
+    public function addCompletionBukti(): void
+    {
+        $this->completionBukti[] = [
+            'nama_dokumen' => '',
+            'nominal' => '',
+            'keterangan' => '',
+            'foto_bukti' => null,
+        ];
+    }
+
+    public function removeCompletionBukti(int $index): void
+    {
+        if (isset($this->completionBukti[$index])) {
+            unset($this->completionBukti[$index]);
+            $this->completionBukti = array_values($this->completionBukti);
+        }
+        if (isset($this->completionBuktiUploads[$index])) {
+            unset($this->completionBuktiUploads[$index]);
+            $this->completionBuktiUploads = array_values($this->completionBuktiUploads);
+        }
     }
 
     public function updatedSearch(): void
@@ -323,9 +384,12 @@ class Index extends Component
 
     public function openCreate(): void
     {
+        $this->authorizeLetter('create');
+
         $meta = $this->meta();
 
         $this->editingId = null;
+        $this->registrationNumberEditable = false;
         $this->additionalEmployees = [];
         $this->buktiRealisasi = [];
         $this->buktiUploads = [];
@@ -357,10 +421,13 @@ class Index extends Component
 
     public function openEdit(int $id): void
     {
+        $this->authorizeLetter('update');
+
         $record = $this->findRecord($id);
         $meta = $this->meta();
 
         $this->editingId = $id;
+        $this->registrationNumberEditable = false;
         $this->buktiUploads = [];
         $this->form = [];
 
@@ -558,6 +625,13 @@ class Index extends Component
             );
         }
 
+        if ($this->formPage) {
+            session()->flash('success', $message);
+            $this->redirectRoute(PanelContext::routeName('staff-letters.index'), ['type' => $this->type], navigate: false);
+
+            return;
+        }
+
         $this->closeForm();
         $this->resetPage();
         session()->flash('success', $message);
@@ -565,7 +639,13 @@ class Index extends Component
 
     public function closeForm(): void
     {
-        $this->reset(['showForm', 'editingId', 'form', 'additionalEmployees', 'buktiRealisasi', 'buktiUploads']);
+        if ($this->formPage) {
+            $this->redirectRoute(PanelContext::routeName('staff-letters.index'), ['type' => $this->type], navigate: false);
+
+            return;
+        }
+
+        $this->reset(['showForm', 'editingId', 'form', 'additionalEmployees', 'buktiRealisasi', 'buktiUploads', 'registrationNumberEditable']);
         $this->resetValidation();
     }
 
@@ -639,17 +719,37 @@ class Index extends Component
         $this->authorizeLetter('update');
         abort_unless(in_array($kind, ['signed', 'visit'], true), 404);
 
-        $this->findRecord($id);
+        $record = $this->findRecord($id);
 
         $this->uploadingId = $id;
         $this->uploadKind = $kind;
         $this->uploadFile = null;
+        $this->completionBukti = [];
+        $this->completionBuktiUploads = [];
+
+        if ($kind === 'visit' && $this->type === 'dinas') {
+            $this->completionBukti = collect($record->bukti_realisasi ?: [])
+                ->filter(fn ($row) => is_array($row))
+                ->map(fn ($row) => [
+                    'nama_dokumen' => (string) ($row['nama_dokumen'] ?? ''),
+                    'nominal' => (float) ($row['nominal'] ?? 0),
+                    'keterangan' => (string) ($row['keterangan'] ?? ''),
+                    'foto_bukti' => $row['foto_bukti'] ?? null,
+                ])
+                ->values()
+                ->all();
+
+            if ($this->completionBukti === []) {
+                $this->addCompletionBukti();
+            }
+        }
+
         $this->resetValidation();
     }
 
     public function cancelUpload(): void
     {
-        $this->reset(['uploadingId', 'uploadFile', 'uploadKind']);
+        $this->reset(['uploadingId', 'uploadFile', 'uploadKind', 'completionBukti', 'completionBuktiUploads']);
         $this->resetValidation();
     }
 
@@ -660,22 +760,9 @@ class Index extends Component
         abort_unless($this->uploadingId !== null, 404);
         abort_unless(in_array($this->uploadKind, ['signed', 'visit'], true), 404);
 
-        $this->validate([
-            'uploadFile' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
-        ], [
-            'uploadFile.required' => 'File wajib dipilih.',
-            'uploadFile.mimes' => 'File harus PDF, JPG, atau PNG.',
-            'uploadFile.max' => 'Ukuran file maksimal 10 MB.',
-        ]);
-
         $record = $this->findRecord($this->uploadingId);
         $meta = $this->meta();
-
-        if ($this->uploadKind === 'visit' && ! $record->signed_file_path) {
-            $this->addError('uploadFile', 'Unggah arsip surat bertanda tangan terlebih dahulu sebelum menandai selesai.');
-
-            return;
-        }
+        $completing = $this->uploadKind === 'visit';
 
         if ($record->status === 'selesai') {
             $this->addError('uploadFile', 'Surat yang sudah selesai tidak dapat diubah.');
@@ -683,10 +770,36 @@ class Index extends Component
             return;
         }
 
-        $directory = $this->uploadKind === 'signed' ? $meta['signed_dir'] : $meta['visit_dir'];
-        $path = PanelFiles::storeOptimized($this->uploadFile, $directory, 'local', 1600, 80);
+        $requiresUpload = ! $completing || ! $record->signed_file_path;
+
+        $rules = [
+            'uploadFile' => [
+                $requiresUpload ? 'required' : 'nullable',
+                'file',
+                'mimes:pdf,jpg,jpeg,png,webp',
+                'max:10240',
+            ],
+        ];
+
+        $messages = [
+            'uploadFile.required' => $completing
+                ? 'Arsip surat bertanda tangan wajib diunggah untuk menyelesaikan surat.'
+                : 'File wajib dipilih.',
+            'uploadFile.mimes' => 'File harus PDF, JPG, PNG, atau WebP.',
+            'uploadFile.max' => 'Ukuran file maksimal 10 MB.',
+        ];
+
+        if ($completing && $this->type === 'dinas') {
+            $rules['completionBukti.*.nama_dokumen'] = 'nullable|string|max:255';
+            $rules['completionBukti.*.nominal'] = 'nullable|numeric|min:0';
+            $rules['completionBukti.*.keterangan'] = 'nullable|string|max:1000';
+            $rules['completionBuktiUploads.*'] = 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:10240';
+        }
+
+        $this->validate($rules, $messages);
 
         if ($this->uploadKind === 'signed') {
+            $path = PanelFiles::storeOptimized($this->uploadFile, $meta['signed_dir'], 'local', 1600, 80);
             $oldPath = $record->signed_file_path;
             $record->update(['signed_file_path' => $path]);
 
@@ -701,13 +814,48 @@ class Index extends Component
             );
             session()->flash('success', 'Arsip surat bertanda tangan berhasil diunggah.');
         } else {
-            $oldPath = $record->visit_file_path;
-            $record->update(['visit_file_path' => $path, 'status' => 'selesai']);
+            $updates = ['status' => 'selesai'];
 
-            if ($oldPath && $oldPath !== $path) {
-                PanelFiles::delete($oldPath);
+            if ($this->uploadFile) {
+                $path = PanelFiles::storeOptimized($this->uploadFile, $meta['visit_dir'], 'local', 1600, 80);
+                $oldPath = $record->visit_file_path;
+                $updates['visit_file_path'] = $path;
+
+                if (! $record->signed_file_path) {
+                    $updates['signed_file_path'] = $path;
+                }
+
+                if ($oldPath && $oldPath !== $path) {
+                    PanelFiles::delete($oldPath);
+                }
             }
 
+            if ($this->type === 'dinas') {
+                $cleanBukti = [];
+                foreach ($this->completionBukti as $idx => $item) {
+                    $nama = trim((string) ($item['nama_dokumen'] ?? ''));
+                    $nominal = $item['nominal'] ?? '';
+                    $foto = $item['foto_bukti'] ?? null;
+
+                    if (! empty($this->completionBuktiUploads[$idx])) {
+                        $foto = PanelFiles::storeOptimized($this->completionBuktiUploads[$idx], 'business-travel-proof', 'local', 1600, 80);
+                    }
+
+                    if ($nama === '' && ($nominal === '' || (float) $nominal <= 0) && ! $foto) {
+                        continue;
+                    }
+
+                    $cleanBukti[] = [
+                        'nama_dokumen' => $nama,
+                        'nominal' => is_numeric($nominal) ? (float) $nominal : 0,
+                        'keterangan' => trim((string) ($item['keterangan'] ?? '')),
+                        'foto_bukti' => $foto,
+                    ];
+                }
+                $updates['bukti_realisasi'] = $cleanBukti;
+            }
+
+            $record->update($updates);
             session()->flash('success', 'Arsip kunjungan diunggah dan surat ditandai selesai.');
         }
 
@@ -826,22 +974,31 @@ class Index extends Component
             $shsLocationOptions = array_combine(array_values($grouped), array_values($grouped)) ?: [];
         }
 
-        return view('livewire.panel.staff-letters.index', [
+        $sharedData = [
+            'type' => $this->type,
             'meta' => $meta,
             'employees' => Employee::query()->orderBy('name')->pluck('name', 'id'),
+            'employeePositionMap' => Employee::query()->pluck('employee_position_id', 'id')->all(),
             'signatories' => Employee::getSignatoryEmployees(),
             'positions' => MasterEmployeePosition::query()->orderBy('name')->pluck('name', 'id'),
             'shsCategories' => self::SHS_CATEGORIES,
             'shsLocationOptions' => $shsLocationOptions,
-            'items' => $this->listQuery()
-                ->orderByDesc('start_date')
-                ->paginate(15),
-            'deleting' => $this->deletingId !== null ? $this->findRecord($this->deletingId) : null,
-            'uploading' => $this->uploadingId !== null ? $this->findRecord($this->uploadingId) : null,
-            'viewing' => $this->viewingId !== null ? $this->findRecord($this->viewingId, withTrashed: true) : null,
             'canCreate' => $this->hasLetterPermission('create'),
             'canUpdate' => $this->hasLetterPermission('update'),
             'canDelete' => $this->hasLetterPermission('delete'),
+        ];
+
+        if ($this->formPage) {
+            return view('livewire.panel.staff-letters.form', $sharedData);
+        }
+
+        return view('livewire.panel.staff-letters.index', $sharedData + [
+            'items' => $this->listQuery()
+                ->orderByDesc('start_date')
+                ->paginate($this->perPageCount()),
+            'deleting' => $this->deletingId !== null ? $this->findRecord($this->deletingId) : null,
+            'uploading' => $this->uploadingId !== null ? $this->findRecord($this->uploadingId) : null,
+            'viewing' => $this->viewingId !== null ? $this->findRecord($this->viewingId, withTrashed: true) : null,
         ]);
     }
 

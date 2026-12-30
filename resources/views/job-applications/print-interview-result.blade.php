@@ -84,32 +84,7 @@
 </head>
 <body onload="@if(!request()->has('noprint')) window.print() @endif">
     
-    <!-- Header Resmi PERUMDA (Identical to Assignment Letter) -->
-    <table style="width: 100%; border-collapse: collapse; margin-bottom: 5pt;">
-        <tr>
-            <td style="width: 80pt; vertical-align: middle; text-align: left;">
-                @php
-                    $logoPath = public_path('assets/images/logo-pdam.png');
-                    $logoData = "";
-                    if (file_exists($logoPath)) {
-                        $logoData = base64_encode(file_get_contents($logoPath));
-                    }
-                @endphp
-                @if($logoData)
-                    <img src="data:image/png;base64,{{ $logoData }}" style="height: 70pt; width: auto;">
-                @endif
-            </td>
-            <td style="text-align: center; vertical-align: middle; padding-right: 40pt;">
-                <h1 style="margin: 0; font-size: 14pt; font-weight: bold; text-transform: uppercase; line-height: 1.1;">PERUSAHAAN UMUM DAERAH AIR MINUM</h1>
-                <h1 style="margin: 0; font-size: 18pt; font-weight: bold; text-transform: uppercase; line-height: 1.1;">TIRTA PERWIRA</h1>
-                <h2 style="margin: 0; font-size: 14pt; font-weight: bold; text-transform: uppercase; line-height: 1.1;">KABUPATEN PURBALINGGA</h2>
-                <p style="margin: 5pt 0 0 0; font-size: 9pt; font-style: italic; line-height: 1.2;">Jl. Let. Jend. S.Parman No. 62 Kedung Menjangan. Purbalingga (53316).</p>
-            </td>
-        </tr>
-    </table>
-
-    <div class="kop-border-thick"></div>
-    <div class="kop-border-thin"></div>
+    @include('partials.kop-surat')
 
     <div class="title">
         <h1>HASIL INTERVIEW</h1>

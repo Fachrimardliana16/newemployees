@@ -18,6 +18,9 @@
             :active="filled($search) ? 1 : 0"
             :summary="'Menampilkan '.$documents->count().' dari '.$documents->total().' dokumen'"
         >
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
             <input type="search" wire:model.live.debounce.400ms="search" class="panel-input" placeholder="Cari nama dokumen…">
         </x-panel.filter>
 

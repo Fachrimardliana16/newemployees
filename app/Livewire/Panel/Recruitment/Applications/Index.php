@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -24,6 +25,7 @@ use Livewire\WithPagination;
 #[Title('Lamaran Kerja')]
 class Index extends Component
 {
+    use HasPerPage;
     use WithPagination;
 
     #[Url(as: 'q', except: '')]
@@ -410,7 +412,7 @@ class Index extends Component
         $user = Auth::user();
 
         return view('livewire.panel.recruitment.applications.index', [
-            'applications' => $query->paginate(15),
+            'applications' => $query->paginate($this->perPageCount()),
             'statuses' => $statuses,
             'statusCounts' => $statusCounts,
             'stats' => $stats,

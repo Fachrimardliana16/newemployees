@@ -22,6 +22,9 @@
         :active="$activeMasterFilters"
         :summary="'Menampilkan '.$items->count().' dari '.$items->total().' data'"
     >
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div class="sm:col-span-2">
                 <label class="panel-label" for="master-search">Cari</label>

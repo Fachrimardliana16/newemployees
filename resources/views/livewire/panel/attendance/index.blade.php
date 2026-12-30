@@ -27,6 +27,9 @@
         :active="$activeAttendanceFilters"
         :summary="'Menampilkan '.$records->count().' dari '.$records->total().' catatan'"
     >
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
         <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <div>
                 <label class="panel-label" for="att-from">Dari tanggal</label>

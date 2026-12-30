@@ -24,6 +24,20 @@ class PanelAdminTest extends TestCase
         return User::query()->where('email', 'fachri@pdampurbalingga.co.id')->first();
     }
 
+    private function activeRegularUser(): ?User
+    {
+        $andjar = User::query()->where('email', 'andjar@pdampurbalingga.co.id')->first();
+        if ($andjar && $andjar->is_active && $andjar->is_verified) {
+            return $andjar;
+        }
+
+        return User::role('user')
+            ->where('is_active', true)
+            ->where('is_verified', true)
+            ->whereDoesntHave('roles', fn ($q) => $q->whereIn('name', ['superadmin', 'admin']))
+            ->first();
+    }
+
     public function test_admin_pages_render(): void
     {
         $user = $this->superadmin();
@@ -259,7 +273,7 @@ class PanelAdminTest extends TestCase
 
     public function test_non_admin_user_cannot_open_admin_pages(): void
     {
-        $user = User::query()->where('email', 'andjar@pdampurbalingga.co.id')->first();
+        $user = $this->activeRegularUser();
 
         if (! $user) {
             $this->markTestSkipped('Seeded employee user is not available.');

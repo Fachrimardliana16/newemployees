@@ -10,7 +10,7 @@
                 Cetak Rekap PDF
             </button>
             @if ($canCreate)
-                <button type="button" wire:click="openCreate" class="panel-btn-primary">+ Buat {{ $meta['label'] }}</button>
+                <a href="{{ \App\Support\PanelContext::route('staff-letters.create', ['type' => $type]) }}" class="panel-btn-primary">+ Buat {{ $meta['label'] }}</a>
             @endif
         </div>
     </div>
@@ -27,6 +27,9 @@
         :active="$activeLetterFilters"
         :summary="'Menampilkan '.$items->count().' dari '.$items->total().' surat'"
     >
+        <x-slot:actions>
+            <x-panel.per-page />
+        </x-slot:actions>
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div class="sm:col-span-2 lg:col-span-2">
                 <label class="panel-label" for="staff-letter-search">Cari</label>
@@ -124,7 +127,7 @@
                                         @if ($canUpdate && $row->status !== 'selesai')
                                             <button type="button" wire:click="openUpload({{ $recordId }}, 'signed')" class="panel-action panel-action-neutral">Arsip TTD</button>
                                             <button type="button" wire:click="openUpload({{ $recordId }}, 'visit')" class="panel-action panel-action-success">Selesaikan</button>
-                                            <button type="button" wire:click="openEdit({{ $recordId }})" class="panel-action panel-action-primary">Edit</button>
+                                            <a href="{{ \App\Support\PanelContext::route('staff-letters.edit', ['type' => $type, 'letter' => $recordId]) }}" class="panel-action panel-action-primary">Edit</a>
                                         @endif
 
                                         @if ($canDelete && $row->status !== 'selesai' && ! $row->signed_file_path && ! $row->visit_file_path)
@@ -456,24 +459,76 @@
     @endif
 
     @if ($uploadingId && $uploading)
-        <div class="panel-modal-backdrop">
-            <div class="panel-modal-sheet max-w-md">
+        <div class="panel-modal-backdrop" wire:click.self="cancelUpload">
+            <div class="panel-modal-sheet {{ $uploadKind === 'visit' && $type === 'dinas' ? 'max-w-2xl' : 'max-w-md' }}">
                 <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
-                <h3 class="text-lg font-bold text-slate-900">
-                    {{ $uploadKind === 'signed' ? 'Unggah Arsip TTD' : 'Selesaikan Kunjungan' }}
-                </h3>
-                <p class="mt-1 text-sm text-slate-500">Surat <span class="font-semibold text-slate-700">{{ $uploading->registration_number }}</span></p>
+                <div class="panel-modal-header">
+                    <div>
+                        <h3 class="text-lg font-bold text-[var(--color-text-primary)]">
+                            {{ $uploadKind === 'signed' ? 'Unggah Arsip TTD' : 'Selesaikan '.$meta['label'] }}
+                        </h3>
+                        <p class="mt-0.5 text-sm text-[var(--color-text-secondary)]">Surat <span class="font-semibold text-[var(--color-text-primary)]">{{ $uploading->registration_number }}</span></p>
+                    </div>
+                    <button type="button" wire:click="cancelUpload" class="panel-btn-icon h-9 w-9" aria-label="Tutup">
+                        <x-panel.icon name="x" class="h-4 w-4" />
+                    </button>
+                </div>
 
-                <div class="mt-4">
-                    <label class="panel-label" for="staff-letter-upload">File (PDF/JPG/PNG)</label>
-                    <input id="staff-letter-upload" type="file" wire:model="uploadFile" accept=".pdf,.jpg,.jpeg,.png" class="panel-input file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-brand-700">
-                    @error('uploadFile') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
-                    <p class="mt-1 text-xs text-slate-400">Maks. 10 MB.</p>
+                <div class="mt-4 space-y-4">
+                    <div>
+                        <label class="panel-label">
+                            {{ $uploadKind === 'signed' ? 'Arsip Surat Bertanda Tangan' : 'Arsip Kunjungan / Surat TTD'.($uploading->signed_file_path ? ' (opsional bila arsip TTD sudah diunggah)' : ' (wajib)') }}
+                        </label>
+                        <x-panel.file-camera model="uploadFile" />
+                    </div>
+
+                    @if ($uploadKind === 'visit' && $type === 'dinas')
+                        <div class="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-subtle)]/50 p-4">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <p class="text-sm font-bold text-[var(--color-text-primary)]">Bukti Realisasi SPPD</p>
+                                    <p class="text-xs text-[var(--color-text-muted)]">Unggah kwitansi/nota via file atau kamera (otomatis dioptimalkan ke WebP).</p>
+                                </div>
+                                <button type="button" wire:click="addCompletionBukti" class="panel-btn-soft panel-btn-sm">+ Tambah Bukti</button>
+                            </div>
+
+                            <div class="mt-3 space-y-3">
+                                @foreach ($completionBukti as $idx => $item)
+                                    <div wire:key="completion-bukti-{{ $idx }}" class="grid gap-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-3 sm:grid-cols-2">
+                                        <div>
+                                            <label class="panel-label text-xs">Nama Dokumen</label>
+                                            <input type="text" wire:model="completionBukti.{{ $idx }}.nama_dokumen" class="panel-input" placeholder="Contoh: Kwitansi Hotel">
+                                        </div>
+                                        <div>
+                                            <label class="panel-label text-xs">Nominal (Rp)</label>
+                                            <input type="number" step="any" min="0" wire:model="completionBukti.{{ $idx }}.nominal" class="panel-input tabular-nums">
+                                        </div>
+                                        <div class="sm:col-span-2">
+                                            <label class="panel-label text-xs">Foto / File Bukti</label>
+                                            <x-panel.file-camera :model="'completionBuktiUploads.'.$idx" />
+                                            @if (! empty($item['foto_bukti']))
+                                                <a href="{{ \App\Support\PanelFiles::url($item['foto_bukti']) }}" target="_blank" rel="noopener" class="mt-1.5 inline-block text-xs font-semibold text-[var(--color-brand-soft-text)] hover:underline">Lihat file tersimpan</a>
+                                            @endif
+                                        </div>
+                                        <div class="sm:col-span-2 flex flex-wrap items-end justify-between gap-2">
+                                            <div class="flex-1">
+                                                <label class="panel-label text-xs">Keterangan</label>
+                                                <input type="text" wire:model="completionBukti.{{ $idx }}.keterangan" class="panel-input">
+                                            </div>
+                                            <button type="button" wire:click="removeCompletionBukti({{ $idx }})" class="panel-action panel-action-danger">Hapus</button>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
                 </div>
 
                 <div class="panel-modal-footer">
                     <button type="button" wire:click="cancelUpload" class="panel-btn-secondary">Batal</button>
-                    <button type="button" wire:click="saveUpload" class="panel-btn-primary" wire:loading.attr="disabled">Unggah</button>
+                    <button type="button" wire:click="saveUpload" class="panel-btn-primary" wire:loading.attr="disabled">
+                        {{ $uploadKind === 'signed' ? 'Unggah Arsip' : 'Simpan & Selesaikan' }}
+                    </button>
                 </div>
             </div>
         </div>

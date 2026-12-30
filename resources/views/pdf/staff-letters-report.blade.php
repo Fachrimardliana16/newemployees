@@ -14,6 +14,7 @@
     </style>
 </head>
 <body>
+    @include('partials.kop-surat')
     <h1>{{ $title }}</h1>
     <p class="meta">
         Periode: {{ $from ?: 'Semua' }} s/d {{ $to ?: 'Semua' }}

@@ -10,6 +10,7 @@ use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Spatie\Permission\Models\Permission;
@@ -19,6 +20,7 @@ use Spatie\Permission\Models\Role;
 #[Title('Manajemen Peran')]
 class Index extends Component
 {
+    use HasPerPage;
     use WithPagination;
 
     #[Url(as: 'q', except: '')]
@@ -248,7 +250,7 @@ class Index extends Component
         unset($items);
 
         return view('livewire.panel.roles.index', [
-            'roles' => $this->roleQuery()->orderBy('name')->paginate(20),
+            'roles' => $this->roleQuery()->orderBy('name')->paginate($this->perPageCount()),
             'panelPermissions' => Permission::query()
                 ->where('name', 'like', 'access_%')
                 ->orderBy('name')

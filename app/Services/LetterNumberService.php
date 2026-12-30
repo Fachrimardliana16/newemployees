@@ -11,14 +11,14 @@ class LetterNumberService
 {
     /**
      * Generate registration number for Surat Tugas.
-     * Format: [nomor urut]/ST/KEPEG/PDAM/[BULAN ROMAWI]/[TAHUN]
+     * Format: [nomor urut]/ST/KEPEG/PERUMDAM/[BULAN ROMAWI]/[TAHUN]
      */
     public static function generateAssignmentNumber(): string
     {
         return self::generateSequenceNumber(
             EmployeeAssignmentLetter::class,
             'letter_number:assignment',
-            '/ST/KEPEG/PDAM/',
+            '/ST/KEPEG/PERUMDAM/',
             false,
         );
     }

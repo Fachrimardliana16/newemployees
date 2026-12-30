@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Livewire\Concerns\HasPerPage;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -16,6 +17,7 @@ use Livewire\WithPagination;
 #[Title('Absensi Saya')]
 class MyAttendance extends Component
 {
+    use HasPerPage;
     use WithPagination;
 
     #[Url(as: 'from', except: '')]
@@ -80,7 +82,7 @@ class MyAttendance extends Component
                 ->when($this->status !== '', fn ($query) => $query->where('attendance_status', $this->status))
             : null;
 
-        $records = $query ? (clone $query)->latest('attendance_time')->paginate(15) : null;
+        $records = $query ? (clone $query)->latest('attendance_time')->paginate($this->perPageCount()) : null;
 
         $summary = $employee
             ? EmployeeAttendanceRecord::query()
