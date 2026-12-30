@@ -21,12 +21,12 @@
         <div class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm sm:flex-row sm:items-center sm:justify-between">
             <div class="flex flex-wrap items-center gap-2 text-slate-600">
                 <span class="font-semibold text-slate-900">{{ count($selectedRoleIds) }}</span> dipilih
-                <button type="button" wire:click="selectAllVisible" class="rounded-lg px-2 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50">Pilih semua di halaman ini</button>
+                <button type="button" wire:click="selectAllVisible" class="panel-action panel-action-primary">Pilih semua di halaman ini</button>
                 @if (count($selectedRoleIds) > 0)
-                    <button type="button" wire:click="clearSelection" class="rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100">Bersihkan</button>
+                    <button type="button" wire:click="clearSelection" class="panel-action panel-action-neutral">Bersihkan</button>
                 @endif
             </div>
-            <button type="button" wire:click="deleteSelected" wire:confirm="Hapus peran terpilih? Peran bawaan dan peran yang masih dipakai akan dilewati." wire:loading.attr="disabled" class="panel-btn-secondary border-rose-200 text-xs text-rose-700 hover:bg-rose-50" @disabled(count($selectedRoleIds) === 0)>Hapus terpilih</button>
+            <button type="button" wire:click="deleteSelected" wire:confirm="Hapus peran terpilih? Peran bawaan dan peran yang masih dipakai akan dilewati." wire:loading.attr="disabled" class="panel-btn-danger-soft panel-btn-sm" @disabled(count($selectedRoleIds) === 0)>Hapus terpilih</button>
         </div>
     @endif
 
@@ -64,10 +64,10 @@
                             <td class="px-5 py-3 text-right">
                                 <div class="inline-flex gap-1">
                                     @if ($canUpdate && $role->name !== 'superadmin')
-                                        <button type="button" wire:click="openEdit({{ $role->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">Edit</button>
+                                        <button type="button" wire:click="openEdit({{ $role->id }})" class="panel-action panel-action-primary">Edit</button>
                                     @endif
                                     @if ($canDelete && ! in_array($role->name, ['superadmin', 'admin', 'user'], true))
-                                        <button type="button" wire:click="confirmDelete({{ $role->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                                        <button type="button" wire:click="confirmDelete({{ $role->id }})" class="panel-action panel-action-danger">Hapus</button>
                                     @endif
                                 </div>
                             </td>
@@ -87,11 +87,20 @@
     </div>
 
     @if ($showForm)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
-                <h3 class="text-lg font-bold text-slate-900">{{ $editingId ? 'Ubah' : 'Tambah' }} Peran</h3>
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-3xl">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
+                <div class="panel-modal-header">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">{{ $editingId ? 'Ubah' : 'Tambah' }} Peran</h3>
+                        <p class="mt-0.5 text-xs text-slate-500">Pilih akses panel dan hak fitur untuk peran ini.</p>
+                    </div>
+                    <button type="button" wire:click="closeForm" class="rounded-xl p-1.5 text-slate-400 transition hover:bg-brand-50 hover:text-brand-700" aria-label="Tutup">
+                        <x-panel.icon name="x" class="h-5 w-5" />
+                    </button>
+                </div>
 
-                <form wire:submit="save" class="mt-4 space-y-4">
+                <form wire:submit="save" class="mt-5 space-y-5">
                     <div>
                         <label class="panel-label">Nama Peran</label>
                         <input type="text" wire:model="form.name" class="panel-input">
@@ -100,10 +109,10 @@
 
                     <div>
                         <p class="text-sm font-bold text-slate-800">Akses Panel</p>
-                        <div class="mt-2 grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-3">
+                        <div class="mt-2 grid gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/40 p-3 sm:grid-cols-3">
                             @foreach ($panelPermissions as $value => $label)
-                                <label class="flex items-center gap-2 text-sm text-slate-700">
-                                    <input type="checkbox" wire:model="form.panel_permissions" value="{{ $value }}" class="h-4 w-4 rounded border-slate-300 text-brand-700">
+                                <label class="panel-check-tile bg-white">
+                                    <input type="checkbox" wire:model="form.panel_permissions" value="{{ $value }}" class="h-4 w-4 rounded border-slate-300 text-brand-600">
                                     {{ $label }}
                                 </label>
                             @endforeach
@@ -112,14 +121,14 @@
 
                     <div>
                         <p class="text-sm font-bold text-slate-800">Akses Fitur & Menu</p>
-                        <div class="mt-2 max-h-80 space-y-3 overflow-y-auto rounded-xl border border-slate-200 p-3">
+                        <div class="mt-2 max-h-80 space-y-4 overflow-y-auto rounded-2xl border border-slate-200/80 bg-slate-50/40 p-3.5">
                             @foreach ($groupedPermissions as $group => $permissions)
                                 <div>
-                                    <p class="text-xs font-bold uppercase tracking-wide text-slate-500">{{ $group }}</p>
-                                    <div class="mt-1 grid gap-1.5 sm:grid-cols-2">
+                                    <p class="text-[11px] font-bold uppercase tracking-wider text-brand-700">{{ $group }}</p>
+                                    <div class="mt-2 grid gap-2 sm:grid-cols-2">
                                         @foreach ($permissions as $permission)
-                                            <label class="flex items-center gap-2 text-sm text-slate-700">
-                                                <input type="checkbox" wire:model="form.permissions" value="{{ $permission['name'] }}" class="h-4 w-4 rounded border-slate-300 text-brand-700">
+                                            <label class="panel-check-tile bg-white py-2">
+                                                <input type="checkbox" wire:model="form.permissions" value="{{ $permission['name'] }}" class="h-4 w-4 rounded border-slate-300 text-brand-600">
                                                 {{ $permission['label'] }}
                                             </label>
                                         @endforeach
@@ -129,7 +138,7 @@
                         </div>
                     </div>
 
-                    <div class="flex justify-end gap-2 pt-2">
+                    <div class="panel-modal-footer">
                         <button type="button" wire:click="closeForm" class="panel-btn-secondary">Batal</button>
                         <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled">Simpan</button>
                     </div>
@@ -139,13 +148,14 @@
     @endif
 
     @if ($deletingId && $deleting)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-md">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
                 <h3 class="text-lg font-bold text-slate-900">Hapus peran?</h3>
-                <p class="mt-1 text-sm text-slate-500">Peran <span class="font-semibold text-slate-700">{{ $deleting->name }}</span> akan dihapus.</p>
-                <div class="mt-6 flex justify-end gap-2">
+                <p class="mt-1.5 text-sm text-slate-500">Peran <span class="font-semibold text-slate-700">{{ $deleting->name }}</span> akan dihapus.</p>
+                <div class="panel-modal-footer">
                     <button type="button" wire:click="cancelDelete" class="panel-btn-secondary">Batal</button>
-                    <button type="button" wire:click="delete" class="panel-btn-primary bg-rose-600 hover:bg-rose-700" wire:loading.attr="disabled">Ya, hapus</button>
+                    <button type="button" wire:click="delete" class="panel-btn-danger" wire:loading.attr="disabled">Ya, hapus</button>
                 </div>
             </div>
         </div>

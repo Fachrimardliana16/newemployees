@@ -6,7 +6,7 @@
                 {{ $canManage ? 'Kelola pengajuan izin dan cuti pegawai.' : 'Riwayat pengajuan izin dan cuti Anda.' }}
             </p>
         </div>
-        @if ($employee)
+        @if ($employee || $canManage)
             <a href="{{ \App\Support\PanelContext::route('permissions.create') }}" class="panel-btn-primary">+ Ajukan Izin</a>
         @endif
     </div>
@@ -20,7 +20,7 @@
                 <label class="panel-label">Status</label>
                 <x-panel.search-select
                     model="status"
-                    :options="['pending' => 'Menunggu', 'approved' => 'Disetujui', 'rejected' => 'Ditolak', 'cancelled' => 'Dibatalkan']"
+                    :options="['pending' => 'Menunggu', 'approved' => 'Disetujui', 'rejected' => 'Ditolak']"
                     :selected="$status"
                     placeholder="Semua status"
                     empty-label="Semua status"
@@ -86,18 +86,22 @@
                         @endif
                     </div>
 
-                    @if ($canApprove && $permission->approval_status === 'pending')
-                        <div class="flex shrink-0 flex-wrap gap-2">
+                    <div class="flex shrink-0 flex-wrap gap-2">
+                        <button type="button" wire:click="openView({{ $permission->id }})" class="panel-btn-secondary px-3 py-2 text-xs">Detail</button>
+                        @if ($permission->approval_status === 'pending' && ($canApprove || ($employee && (int) $permission->employee_id === (int) $employee->id)))
+                            <button type="button" wire:click="openEdit({{ $permission->id }})" class="panel-btn-secondary px-3 py-2 text-xs text-brand-700 hover:bg-brand-50">Edit</button>
+                        @endif
+                        @if ($canApprove && $permission->approval_status === 'pending')
                             <button type="button" wire:click="openAction({{ $permission->id }}, 'approved')" class="panel-btn-secondary px-3 py-2 text-xs text-emerald-700 hover:bg-emerald-50">
                                 <x-panel.icon name="check" class="h-4 w-4" /> Setujui
                             </button>
                             <button type="button" wire:click="openAction({{ $permission->id }}, 'rejected')" class="panel-btn-secondary px-3 py-2 text-xs text-rose-700 hover:bg-rose-50">
                                 <x-panel.icon name="x" class="h-4 w-4" /> Tolak
                             </button>
-                        </div>
-                    @elseif ($employee && (int) $permission->employee_id === (int) $employee->id && $permission->approval_status === 'pending')
-                        <button type="button" wire:click="cancelRequest({{ $permission->id }})" wire:confirm="Batalkan pengajuan ini?" class="panel-btn-secondary px-3 py-2 text-xs text-rose-700 hover:bg-rose-50">Batalkan</button>
-                    @endif
+                        @elseif ($employee && (int) $permission->employee_id === (int) $employee->id && $permission->approval_status === 'pending')
+                            <button type="button" wire:click="cancelRequest({{ $permission->id }})" wire:confirm="Batalkan pengajuan ini?" class="panel-btn-secondary px-3 py-2 text-xs text-rose-700 hover:bg-rose-50">Batalkan</button>
+                        @endif
+                    </div>
                 </div>
             </div>
         @empty
@@ -109,17 +113,116 @@
         <div>{{ $permissions->links() }}</div>
     @endif
 
-    @if ($selectedId)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-                <h3 class="text-lg font-bold text-slate-900">{{ $action === 'approved' ? 'Setujui pengajuan' : 'Tolak pengajuan' }}</h3>
-                <p class="mt-1 text-sm text-slate-500">Tambahkan catatan persetujuan (opsional untuk disetujui, wajib untuk ditolak).</p>
+    @if ($viewing)
+        @php
+            $viewDays = $viewing->start_permission_date && $viewing->end_permission_date
+                ? (int) $viewing->start_permission_date->diffInDays($viewing->end_permission_date) + 1
+                : null;
+        @endphp
+        <div class="panel-modal-backdrop" wire:click.self="closeView">
+            <div class="panel-modal-sheet max-w-lg">
+                <div class="panel-modal-header">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">Detail Izin & Cuti</h3>
+                        <p class="mt-0.5 text-xs text-slate-500">{{ $viewing->employee?->name ?? '—' }}</p>
+                    </div>
+                    <button type="button" wire:click="closeView" class="panel-btn-icon h-9 w-9" aria-label="Tutup">
+                        <x-panel.icon name="x" class="h-4 w-4" />
+                    </button>
+                </div>
+                <dl class="mt-4 space-y-2.5 text-sm">
+                    <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Jenis</dt><dd class="font-semibold text-slate-800">{{ $viewing->permission?->name ?? '—' }}</dd></div>
+                    <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Status</dt><dd><x-panel.status-badge :status="$viewing->approval_status" /></dd></div>
+                    <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Periode</dt><dd class="font-medium text-slate-800">{{ $viewing->start_permission_date?->translatedFormat('d M Y') }} – {{ $viewing->end_permission_date?->translatedFormat('d M Y') }} @if ($viewDays) ({{ $viewDays }} hari) @endif</dd></div>
+                    <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Alasan</dt><dd class="max-w-[65%] text-right font-medium text-slate-800">{{ $viewing->permission_desc }}</dd></div>
+                    <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Diproses Oleh</dt><dd class="font-medium text-slate-800">{{ $viewing->approver?->name ?? 'Belum diproses' }}</dd></div>
+                    @if ($viewing->approval_notes)
+                        <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Catatan</dt><dd class="max-w-[65%] text-right font-medium text-slate-800">{{ $viewing->approval_notes }}</dd></div>
+                    @endif
+                </dl>
+                <div class="mt-4 flex flex-wrap gap-3 text-xs font-semibold">
+                    @if ($viewing->scan_doc)
+                        <a href="{{ \App\Support\PanelFiles::url($viewing->scan_doc) }}" target="_blank" class="text-brand-700 hover:text-brand-800">Dokumen pendukung</a>
+                    @endif
+                    @if ($viewing->signed_form_path)
+                        <a href="{{ \App\Support\PanelFiles::url($viewing->signed_form_path) }}" target="_blank" class="text-emerald-700 hover:text-emerald-800">Form TTD</a>
+                    @endif
+                </div>
+                <div class="panel-modal-footer">
+                    <button type="button" wire:click="closeView" class="panel-btn-secondary">Tutup</button>
+                </div>
+            </div>
+        </div>
+    @endif
 
-                <div class="mt-4 space-y-4">
+    @if ($editingId)
+        <div class="panel-modal-backdrop" wire:click.self="closeEdit">
+            <div class="panel-modal-sheet max-w-lg">
+                <div class="panel-modal-header">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">Edit Pengajuan Izin & Cuti</h3>
+                        <p class="mt-0.5 text-xs text-slate-500">Hanya pengajuan berstatus Menunggu yang dapat diubah.</p>
+                    </div>
+                    <button type="button" wire:click="closeEdit" class="panel-btn-icon h-9 w-9" aria-label="Tutup">
+                        <x-panel.icon name="x" class="h-4 w-4" />
+                    </button>
+                </div>
+                <form wire:submit="saveEdit" class="mt-4 space-y-4">
+                    <div>
+                        <label class="panel-label">Jenis Izin/Cuti</label>
+                        <x-panel.search-select model="editForm.permission_id" :options="$permissionTypes" :selected="$editForm['permission_id'] ?? ''" placeholder="Pilih jenis" empty-label="Pilih jenis" allow-empty />
+                        @error('editForm.permission_id') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <label class="panel-label" for="ep-start">Tanggal Mulai</label>
+                            <input id="ep-start" type="date" wire:model="editForm.start_permission_date" class="panel-input">
+                            @error('editForm.start_permission_date') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="panel-label" for="ep-end">Tanggal Selesai</label>
+                            <input id="ep-end" type="date" wire:model="editForm.end_permission_date" class="panel-input">
+                            @error('editForm.end_permission_date') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                        </div>
+                    </div>
+                    <div>
+                        <label class="panel-label" for="ep-desc">Alasan / Deskripsi</label>
+                        <textarea id="ep-desc" rows="3" wire:model="editForm.permission_desc" class="panel-input"></textarea>
+                        @error('editForm.permission_desc') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="panel-label" for="ep-doc">Dokumen Pendukung (Opsional)</label>
+                        <input id="ep-doc" type="file" wire:model="editScanDoc" accept=".pdf,.jpg,.jpeg,.png" class="block w-full rounded-xl border border-dashed border-brand-200 bg-brand-50/40 px-3 py-2.5 text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white">
+                        @error('editScanDoc') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="panel-modal-footer">
+                        <button type="button" wire:click="closeEdit" class="panel-btn-secondary">Batal</button>
+                        <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled">Simpan Perubahan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    @if ($selectedId)
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-md">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
+                <div class="panel-modal-header">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">{{ $action === 'approved' ? 'Setujui pengajuan' : 'Tolak pengajuan' }}</h3>
+                        <p class="mt-0.5 text-sm text-slate-500">Tambahkan catatan persetujuan (opsional untuk disetujui, wajib untuk ditolak).</p>
+                    </div>
+                    <button type="button" wire:click="closeAction" class="rounded-xl p-1.5 text-slate-400 transition hover:bg-brand-50 hover:text-brand-700" aria-label="Tutup">
+                        <x-panel.icon name="x" class="h-5 w-5" />
+                    </button>
+                </div>
+
+                <div class="mt-5 space-y-4">
                     <div>
                         <label class="panel-label" for="approval-file">Form TTD {{ $action === 'approved' ? '(wajib)' : '(opsional)' }}</label>
-                        <input id="approval-file" type="file" wire:model="approvalFile" accept=".pdf,.jpg,.jpeg,.png" class="panel-input">
-                        <p class="mt-1 text-xs text-slate-400">Unggah form cuti yang sudah ditandatangani basah. PDF/JPG/PNG, maks. 10 MB.</p>
+                        <input id="approval-file" type="file" wire:model="approvalFile" accept=".pdf,.jpg,.jpeg,.png" class="block w-full rounded-xl border border-dashed border-brand-200 bg-brand-50/40 px-3 py-3 text-sm text-slate-600 transition hover:bg-brand-50/70 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-brand-700">
+                        <p class="mt-1.5 text-xs text-slate-400">Unggah form cuti yang sudah ditandatangani basah. PDF/JPG/PNG, maks. 10 MB.</p>
                         @error('approvalFile') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
@@ -129,9 +232,9 @@
                     </div>
                 </div>
 
-                <div class="mt-6 flex justify-end gap-2">
+                <div class="panel-modal-footer">
                     <button type="button" wire:click="closeAction" class="panel-btn-secondary">Batal</button>
-                    <button type="button" wire:click="confirmAction" class="panel-btn-primary" wire:loading.attr="disabled">
+                    <button type="button" wire:click="confirmAction" class="{{ $action === 'approved' ? 'panel-btn-primary' : 'panel-btn-danger' }}" wire:loading.attr="disabled">
                         {{ $action === 'approved' ? 'Setujui' : 'Tolak' }}
                     </button>
                 </div>

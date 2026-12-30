@@ -35,6 +35,7 @@ class AdminCrudRegistry
                 'search' => ['day'],
                 'columns' => [
                     ['field' => 'day', 'label' => 'Hari', 'primary' => true],
+                    ['field' => 'late_threshold', 'label' => 'Batas Telat'],
                     ['field' => 'check_in_start', 'label' => 'Check-In'],
                     ['field' => 'check_in_end', 'label' => 'Batas Check-In'],
                     ['field' => 'check_out_start', 'label' => 'Check-Out'],
@@ -67,6 +68,10 @@ class AdminCrudRegistry
                     ['field' => 'department.name', 'label' => 'Departemen'],
                     ['field' => 'radius', 'label' => 'Radius', 'suffix' => ' m'],
                     ['field' => 'is_active', 'label' => 'Aktif', 'type' => 'boolean'],
+                ],
+                'filters' => [
+                    ['field' => 'departments_id', 'label' => 'Departemen/Cabang', 'options' => fn (): array => MasterDepartment::query()->orderBy('name')->pluck('name', 'id')->all()],
+                    ['field' => 'is_active', 'label' => 'Status', 'options' => ['1' => 'Aktif', '0' => 'Nonaktif']],
                 ],
                 'fields' => [
                     self::text('name', 'Nama Lokasi', true),
@@ -101,6 +106,15 @@ class AdminCrudRegistry
                     ]],
                     ['field' => 'percentage_multiplier', 'label' => 'Multiplier', 'suffix' => '%'],
                     ['field' => 'is_active', 'label' => 'Aktif', 'type' => 'boolean'],
+                ],
+                'filters' => [
+                    ['field' => 'applies_to', 'label' => 'Berlaku Untuk', 'options' => [
+                        'status' => 'Status Kepegawaian',
+                        'grade' => 'Golongan',
+                        'position' => 'Jabatan',
+                        'all' => 'Semua Pegawai',
+                    ]],
+                    ['field' => 'is_active', 'label' => 'Status', 'options' => ['1' => 'Aktif', '0' => 'Nonaktif']],
                 ],
                 'fields' => [
                     self::text('formula_name', 'Nama Formula', true),
@@ -146,26 +160,46 @@ class AdminCrudRegistry
                         'deduction' => 'Potongan',
                         'bonus' => 'Bonus',
                     ]],
+                    ['field' => 'calculation_method', 'label' => 'Metode', 'type' => 'map', 'map' => [
+                        'fixed' => 'Tetap',
+                        'percentage' => 'Persentase (%)',
+                        'formula' => 'Formula Dinamis',
+                        'percentage_base' => '% Gaji Pokok',
+                        'percentage_gross' => '% Gross',
+                        'custom_formula' => 'Formula Kustom',
+                    ]],
                     ['field' => 'default_amount', 'label' => 'Nilai Default', 'type' => 'money'],
                     ['field' => 'is_active', 'label' => 'Aktif', 'type' => 'boolean'],
                 ],
+                'filters' => [
+                    ['field' => 'component_type', 'label' => 'Tipe', 'options' => [
+                        'income' => 'Tunjangan',
+                        'deduction' => 'Potongan',
+                        'bonus' => 'Bonus',
+                    ]],
+                    ['field' => 'is_active', 'label' => 'Status', 'options' => ['1' => 'Aktif', '0' => 'Nonaktif']],
+                    ['field' => 'is_taxable', 'label' => 'Kena Pajak', 'options' => ['1' => 'Ya', '0' => 'Tidak']],
+                ],
                 'fields' => [
                     self::text('component_name', 'Nama Komponen', true),
-                    self::text('component_code', 'Kode Komponen', true, 255, true),
+                    self::code('component_code', 'Kode Komponen'),
                     self::selectStatic('component_type', 'Tipe Komponen', [
                         'income' => 'Tunjangan (Pendapatan)',
                         'deduction' => 'Potongan',
                         'bonus' => 'Bonus',
                     ]),
-                    self::selectStatic('calculation_method', 'Metode Perhitungan', [
-                        'fixed' => 'Jumlah Tetap',
-                        'percentage_base' => 'Persentase dari Gaji Pokok',
-                        'percentage_gross' => 'Persentase dari Gross Salary',
-                        'custom_formula' => 'Formula Kustom',
-                    ]),
+                    array_merge(self::selectStatic('calculation_method', 'Metode Perhitungan', [
+                        'fixed' => 'Nilai Tetap',
+                        'percentage' => 'Persentase',
+                        'formula' => 'Formula Dinamis',
+                    ]), ['live' => true]),
                     self::textarea('description', 'Deskripsi'),
-                    self::number('default_amount', 'Jumlah Default', true, default: 0),
-                    self::textarea('formula', 'Formula Kustom'),
+                    array_merge(self::number('default_amount', 'Jumlah Default', false, min: 0, step: 'any', default: 0), [
+                        'show_when' => ['field' => 'calculation_method', 'not_in' => ['formula']],
+                    ]),
+                    array_merge(self::textarea('formula', 'Formula Kustom'), [
+                        'show_when' => ['field' => 'calculation_method', 'in' => ['formula']],
+                    ]),
                     self::toggle('is_taxable', 'Kena Pajak', false),
                     self::toggle('is_active', 'Aktif'),
                 ],

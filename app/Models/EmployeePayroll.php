@@ -88,7 +88,9 @@ class EmployeePayroll extends Model
 
     public function scopeByPeriod($query, $year, $month)
     {
-        return $query->whereYear('payroll_period', $year)
-            ->whereMonth('payroll_period', $month);
+        $start = \Carbon\Carbon::create((int) $year, (int) $month, 1)->startOfMonth();
+        $end = $start->copy()->endOfMonth();
+
+        return $query->whereBetween('payroll_period', [$start->toDateString(), $end->toDateString()]);
     }
 }

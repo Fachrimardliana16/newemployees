@@ -5,6 +5,7 @@ namespace App\Services;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -30,33 +31,48 @@ class BackupService
 
         return $paths->map(function (string $path) use ($disk): array {
             $fullPath = $disk->path($path);
-            $type = 'Database';
+            $lastModified = $disk->lastModified($path);
+            $cacheKey = 'backup_zip_type:'.md5($path.':'.$lastModified);
 
-            if (class_exists(\ZipArchive::class) && is_file($fullPath)) {
-                $zip = new \ZipArchive;
+            $type = Cache::remember($cacheKey, now()->addHours(12), function () use ($fullPath): string {
+                $detected = 'Database';
 
-                if ($zip->open($fullPath) === true) {
-                    for ($i = 0; $i < $zip->numFiles; $i++) {
-                        $name = $zip->statIndex($i)['name'] ?? '';
+                if (class_exists(\ZipArchive::class) && is_file($fullPath)) {
+                    $zip = new \ZipArchive;
 
-                        if (! str_starts_with($name, 'db-dumps/')) {
-                            $type = 'Lengkap';
-                            break;
+                    if ($zip->open($fullPath) === true) {
+                        for ($i = 0; $i < $zip->numFiles; $i++) {
+                            $name = $zip->statIndex($i)['name'] ?? '';
+
+                            if (! str_starts_with($name, 'db-dumps/')) {
+                                $detected = 'Lengkap';
+                                break;
+                            }
                         }
-                    }
 
-                    $zip->close();
+                        $zip->close();
+                    }
                 }
-            }
+
+                return $detected;
+            });
 
             return [
                 'name' => basename($path),
                 'size' => round($disk->size($path) / 1024 / 1024, 2).' MB',
                 'type' => $type,
-                'created_at' => Carbon::createFromTimestamp($disk->lastModified($path))->format('d/m/Y H:i:s'),
+                'created_at' => Carbon::createFromTimestamp($lastModified)->format('d/m/Y H:i:s'),
                 'path' => $path,
+                'timestamp' => $lastModified,
             ];
-        })->sortByDesc('created_at')->values();
+        })
+            ->sortByDesc('timestamp')
+            ->map(function (array $item): array {
+                unset($item['timestamp']);
+
+                return $item;
+            })
+            ->values();
     }
 
     public function runDatabase(): bool

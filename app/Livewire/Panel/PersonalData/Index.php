@@ -52,6 +52,8 @@ class Index extends Component
 
     public ?int $deletingId = null;
 
+    public ?int $viewingId = null;
+
     public function mount(string $module): void
     {
         $this->module = $module;
@@ -177,13 +179,14 @@ class Index extends Component
         foreach ($meta['fields'] as $field) {
             if ($field['type'] === 'file') {
                 if (! empty($this->uploads[$field['name']])) {
-                    $values[$field['name']] = $this->uploads[$field['name']]->store($field['directory'], 'local');
+                    $values[$field['name']] = PanelFiles::storeOptimized($this->uploads[$field['name']], $field['directory'], 'local', 1600, 80);
                 }
 
                 continue;
             }
 
-            $values[$field['name']] = $this->form[$field['name']] ?? null;
+            $raw = $this->form[$field['name']] ?? null;
+            $values[$field['name']] = ($field['type'] !== 'toggle' && $raw === '') ? null : $raw;
         }
 
         /** @var class-string<Model> $model */
@@ -240,11 +243,24 @@ class Index extends Component
         $this->resetValidation();
     }
 
+    public function openView(int $id): void
+    {
+        $this->requireEmployee();
+        $this->findRecord($id);
+        $this->viewingId = $id;
+    }
+
+    public function closeView(): void
+    {
+        $this->viewingId = null;
+    }
+
     public function confirmDelete(int $id): void
     {
         $this->requireEmployee();
 
-        $this->findRecord($id);
+        $record = $this->findRecord($id);
+        $this->guardLockedRecord($record);
         $this->deletingId = $id;
     }
 
@@ -260,6 +276,7 @@ class Index extends Component
         abort_unless($this->deletingId !== null, 404);
 
         $record = $this->findRecord($this->deletingId);
+        $this->guardLockedRecord($record);
         $label = $this->meta()['label'];
 
         try {
@@ -284,6 +301,7 @@ class Index extends Component
                 ->orderBy($meta['order'], $meta['order_direction'] ?? 'asc')
                 ->paginate(15),
             'deleting' => $this->deletingId !== null ? $this->findRecord($this->deletingId) : null,
+            'viewing' => $this->viewingId !== null ? $this->findRecord($this->viewingId) : null,
         ]);
     }
 

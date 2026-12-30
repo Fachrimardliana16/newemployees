@@ -75,12 +75,19 @@ class MasterStandarHargaSatuan extends Model
             return 'Direktur / Setda Ketua DPRD';
         }
 
-        if (str_contains($name, 'bagian') || str_contains($name, 'cabang') || str_contains($name, 'spi')) {
-            return 'Kepala Bagian / Ka.SPI / Kepala Cabang';
+        if (
+            str_contains($name, 'sub bagian')
+            || str_contains($name, 'subbagian')
+            || str_contains($name, 'kasubag')
+            || str_contains($name, 'unit')
+            || str_contains($name, 'amd')
+            || str_contains($name, 'seksi')
+        ) {
+            return 'Kasubag / Ka Unit / AMD';
         }
 
-        if (str_contains($name, 'unit') || str_contains($name, 'sub bagian') || str_contains($name, 'amd') || str_contains($name, 'seksi')) {
-            return 'Kasubag / Ka Unit / AMD';
+        if (str_contains($name, 'bagian') || str_contains($name, 'cabang') || str_contains($name, 'spi')) {
+            return 'Kepala Bagian / Ka.SPI / Kepala Cabang';
         }
 
         if (str_contains($name, 'staff') || str_contains($name, 'staf') || str_contains($name, 'pengadministrasian')) {

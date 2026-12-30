@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Panel;
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Support\EmployeeResolver;
+use App\Support\PanelContext;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -15,14 +16,23 @@ class EmployeePhotoController extends Controller
     {
         $user = Auth::user();
 
-        $allowed = $user->hasRole('superadmin')
-            || $user->hasPermissionTo('view_any_employee')
-            || $user->hasPermissionTo('view_employee')
+        $allowed = PanelContext::allows($user, 'view_any_employee', 'view_employee')
             || EmployeeResolver::for($user)?->id === $employee->id;
 
         abort_unless($allowed, 404);
-        abort_unless($employee->image && Storage::disk('public')->exists($employee->image), 404);
 
-        return Storage::disk('public')->response($employee->image);
+        $path = trim((string) $employee->image);
+        abort_if($path === '' || str_contains($path, '..') || str_contains($path, "\0"), 404);
+
+        foreach (['local', 'public'] as $disk) {
+            if (Storage::disk($disk)->exists($path)) {
+                return Storage::disk($disk)->response($path, null, [
+                    'Cache-Control' => 'private, max-age=300',
+                    'X-Content-Type-Options' => 'nosniff',
+                ]);
+            }
+        }
+
+        abort(404);
     }
 }

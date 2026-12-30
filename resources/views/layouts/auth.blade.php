@@ -2,33 +2,36 @@
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('color-scheme');
+                var valid = saved === 'light' || saved === 'dark' ? saved : 'light dark';
+                document.querySelector('meta[name="color-scheme"]').content = valid;
+                var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var resolved = valid === 'dark' || (valid === 'light dark' && sysDark) ? 'dark' : 'light';
+                document.documentElement.dataset.theme = valid === 'light dark' ? 'system' : valid;
+                document.documentElement.dataset.resolvedTheme = resolved;
+            } catch (e) {}
+        })();
+    </script>
+    <meta name="theme-color" content="#1D4ED8">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="icon" type="image/png" href="/images/icons/icon-192x192.png">
+    <link rel="apple-touch-icon" href="/images/icons/icon-192x192.png">
 
     <title>{{ $title ?? config('app.name') }}</title>
 
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-
-    <!-- Filament Styles -->
-    @filamentStyles
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @stack('styles')
-
-    <style>
-        [x-cloak] { display: none !important; }
-        body { font-family: 'Inter', sans-serif; }
-    </style>
 </head>
-<body class="h-full antialiased font-sans">
+<body class="panel-app h-full bg-[var(--color-surface-canvas)] text-[var(--color-text-primary)] antialiased font-sans">
     <div class="h-full">
         {{ $slot }}
     </div>
 
-    <!-- Filament Scripts -->
-    @filamentScripts
     @stack('scripts')
 </body>
 </html>

@@ -1,13 +1,13 @@
 {
-  "name": "Portal Pegawai — Tirta Perwira",
-  "short_name": "Portal Pegawai",
-  "description": "Sistem Informasi Kepegawaian PDAM Tirta Perwira Kabupaten Purbalingga",
-  "start_url": "/mobile",
-  "scope": "/mobile",
+  "name": "SIMPEG PDAM Purbalingga",
+  "short_name": "SIMPEG PDAM",
+  "description": "Sistem Informasi Manajemen Kepegawaian Perumda Air Minum Tirta Perwira Kabupaten Purbalingga",
+  "start_url": "/panel",
+  "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "theme_color": "#0ea5e9",
-  "background_color": "#f0f9ff",
+  "orientation": "any",
+  "theme_color": "#1D4ED8",
+  "background_color": "#F4F7FB",
   "lang": "id",
   "dir": "ltr",
   "categories": ["business", "productivity"],
@@ -16,80 +16,106 @@
       "src": "/images/icons/icon-72x72.png",
       "sizes": "72x72",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/images/icons/icon-96x96.png",
       "sizes": "96x96",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/images/icons/icon-128x128.png",
       "sizes": "128x128",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/images/icons/icon-144x144.png",
       "sizes": "144x144",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/images/icons/icon-152x152.png",
       "sizes": "152x152",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/images/icons/icon-180x180.png",
       "sizes": "180x180",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/images/icons/icon-192x192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/images/icons/icon-384x384.png",
       "sizes": "384x384",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/images/icons/icon-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/images/icons/icon-maskable-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/images/icons/icon-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "screenshots": [
     {
-      "src": "/images/icons/icon-512x512.png",
-      "sizes": "512x512",
+      "src": "/images/screenshots/mobile-dashboard.png",
+      "sizes": "390x844",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "Portal Pegawai Home"
+      "label": "Dashboard Pegawai SIMPEG Tirta Perwira (Mobile)"
+    },
+    {
+      "src": "/images/screenshots/desktop-dashboard.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Dashboard Kepegawaian SIMPEG Tirta Perwira (Desktop)"
     }
   ],
   "shortcuts": [
     {
-      "name": "Rekam Absensi",
-      "short_name": "Absensi",
-      "description": "Rekam kehadiran Anda",
-      "url": "/mobile/attendance",
-      "icons": [{ "src": "/images/icons/icon-96x96.png", "sizes": "96x96" }]
+      "name": "Rekam Kehadiran",
+      "short_name": "Absen",
+      "description": "Rekam kehadiran GPS dan foto selfie",
+      "url": "/panel/user/kehadiran",
+      "icons": [{ "src": "/images/icons/icon-192x192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Ajukan Izin",
       "short_name": "Izin",
-      "description": "Pengajuan izin dan cuti",
-      "url": "/mobile/permissions",
-      "icons": [{ "src": "/images/icons/icon-96x96.png", "sizes": "96x96" }]
+      "description": "Buat pengajuan izin atau cuti baru",
+      "url": "/panel/user/izin/ajukan",
+      "icons": [{ "src": "/images/icons/icon-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Riwayat Absensi",
+      "short_name": "Riwayat",
+      "description": "Lihat riwayat presensi pribadi",
+      "url": "/panel/user/absensi-saya",
+      "icons": [{ "src": "/images/icons/icon-192x192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

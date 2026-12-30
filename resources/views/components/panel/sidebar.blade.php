@@ -5,13 +5,13 @@
     x-cloak
     :class="sidebar ? 'translate-x-0' : '-translate-x-full'"
     @class([
-        'panel-sidebar fixed left-0 top-0 z-50 flex h-dvh w-72 transform flex-col overflow-hidden bg-brand-800 text-blue-50 lg:translate-x-0',
+        'panel-sidebar fixed left-0 top-0 z-50 flex h-dvh w-72 transform flex-col overflow-hidden border-r border-brand-700/40 bg-gradient-to-b from-brand-900 via-brand-800 to-brand-900 text-blue-50 lg:translate-x-0',
         'max-lg:hidden' => $mobileHidden,
     ])
 >
     <div class="flex shrink-0 items-center gap-3 px-6 py-6" :class="collapsed && 'lg:justify-center lg:gap-0 lg:px-0'">
-        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-lg font-extrabold tracking-tight text-white ring-1 ring-white/20">
-            SP
+        <div class="preserve-light flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-white/30">
+            <img src="{{ asset('assets/images/logo-pdam.png') }}" alt="Logo Perumda Air Minum Tirta Perwira" class="h-full w-full object-contain">
         </div>
         <div class="min-w-0" :class="collapsed && 'lg:hidden'">
             <p class="text-base font-bold leading-tight text-white">SIMPEG</p>
@@ -50,6 +50,7 @@
                                 href="{{ isset($item['url']) ? $item['url'] : route($item['route'], $item['params'] ?? []) }}"
                                 title="{{ $item['label'] }}"
                                 aria-label="{{ $item['label'] }}"
+                                @if ($active) aria-current="page" @endif
                                 @class([
                                     'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition',
                                     'bg-white text-brand-800 shadow-sm' => $active,
@@ -82,7 +83,7 @@
     </nav>
 
     <div class="shrink-0 border-t border-white/10 px-3 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <p class="px-3 text-[11px] font-semibold tracking-wide text-blue-300" :class="collapsed && 'lg:hidden'">Tirta Periwra 2026</p>
+        <p class="px-3 text-[11px] font-semibold tracking-wide text-blue-300" :class="collapsed && 'lg:hidden'">Perumda Air Minum Tirta Perwira · 2026</p>
         <p class="hidden text-center text-[10px] font-bold tracking-[0.16em] text-blue-300" :class="collapsed && 'lg:block'">TP</p>
     </div>
 </aside>

@@ -8,6 +8,7 @@ use App\Models\MasterEmployeePermission;
 use App\Services\NotificationService;
 use App\Support\EmployeeResolver;
 use App\Support\PanelContext;
+use App\Support\PanelFiles;
 use App\Support\UploadLimiter;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -79,7 +80,7 @@ class Create extends Component
 
         return EmployeePermission::query()
             ->where('employee_id', $this->employee_id)
-            ->where('approval_status', '!=', 'rejected')
+            ->whereNotIn('approval_status', ['rejected', 'cancelled'])
             ->where(function ($query) use ($start, $end): void {
                 $query->whereBetween('start_permission_date', [$start, $end])
                     ->orWhereBetween('end_permission_date', [$start, $end])
@@ -124,7 +125,7 @@ class Create extends Component
             return null;
         }
 
-        $path = $this->scan_doc ? $this->scan_doc->store('permissions', 'local') : null;
+        $path = $this->scan_doc ? PanelFiles::storeOptimized($this->scan_doc, 'permissions', 'local', 1600, 80) : null;
 
         $permission = EmployeePermission::create([
             'employee_id' => $this->employee_id,
@@ -155,9 +156,7 @@ class Create extends Component
 
     private function canManage(): bool
     {
-        $user = Auth::user();
-
-        return $user->hasRole('superadmin') || $user->hasPermissionTo('create_employee_permission');
+        return PanelContext::allows(Auth::user(), 'create_employee_permission');
     }
 
     private function authorizeEmployeeSelection(): void

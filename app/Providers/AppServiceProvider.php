@@ -75,21 +75,5 @@ class AppServiceProvider extends ServiceProvider
         // Register model observers. Promotion realisation is handled explicitly
         // by EmployeeCareerService so draft proposals never change salary.
         EmployeeAgreement::observe(EmployeeAgreementObserver::class);
-
-        // Auto-fill users_id for all Filament forms
-        \Filament\Forms\Components\Select::configureUsing(function (\Filament\Forms\Components\Select $component): void {
-            if ($component->getName() === 'users_id') {
-                $component
-                    ->default(fn () => auth()->id())
-                    ->hiddenOn(['create', 'edit'])
-                    ->dehydrated();
-            }
-        });
-
-        \Filament\Forms\Components\Hidden::configureUsing(function (\Filament\Forms\Components\Hidden $component): void {
-            if ($component->getName() === 'users_id') {
-                $component->default(fn () => auth()->id());
-            }
-        });
     }
 }

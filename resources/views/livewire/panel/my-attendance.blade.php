@@ -116,8 +116,8 @@
                                 <td class="max-w-[260px] truncate px-5 py-3 text-slate-600">{{ $record->location_address ?: $record->officeLocation?->name ?: '—' }}</td>
                                 <td class="px-5 py-3 text-right">
                                     <div class="inline-flex gap-1">
-                                        <button type="button" wire:click="openDetail({{ $record->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">Detail</button>
-                                        <a href="{{ route('attendance.print', $record->id) }}" target="_blank" rel="noopener" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">Cetak</a>
+                                        <button type="button" wire:click="openDetail({{ $record->id }})" class="panel-action panel-action-primary">Detail</button>
+                                        <a href="{{ route('attendance.print', $record->id) }}" target="_blank" rel="noopener" class="panel-action panel-action-neutral">Cetak</a>
                                     </div>
                                 </td>
                             </tr>
@@ -135,8 +135,8 @@
 
     @if ($selected)
         @php($photo = $selected->photo_checkin ?: $selected->photo_checkout ?: $selected->picture)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-lg">
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <h3 class="text-lg font-bold text-slate-900">Detail Absensi</h3>

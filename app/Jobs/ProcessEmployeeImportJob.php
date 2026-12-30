@@ -2,9 +2,9 @@
 
 namespace App\Jobs;
 
-use App\Filament\Employee\Resources\EmployeeResource;
 use App\Models\User;
-use Filament\Notifications\Notification;
+use App\Services\EmployeeImportService;
+use App\Services\NotificationService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -34,7 +34,7 @@ class ProcessEmployeeImportJob implements ShouldQueue
 
     public function handle(): void
     {
-        $previewPayload = EmployeeResource::getEmployeeImportPreviewPayload($this->userId);
+        $previewPayload = EmployeeImportService::getEmployeeImportPreviewPayload($this->userId);
         $processedData = $previewPayload['processed_data'] ?? [];
         $warnings = $previewPayload['warnings'] ?? [];
 
@@ -44,10 +44,10 @@ class ProcessEmployeeImportJob implements ShouldQueue
         }
 
         $totalRows = count($processedData);
-        $executionPayload = EmployeeResource::getEmployeeImportExecutionPayload($this->userId);
+        $executionPayload = EmployeeImportService::getEmployeeImportExecutionPayload($this->userId);
 
         if (($executionPayload['status'] ?? null) !== 'processing') {
-            EmployeeResource::setEmployeeImportExecutionPayload([
+            EmployeeImportService::setEmployeeImportExecutionPayload([
                 'status' => 'processing',
                 'queued_at' => $executionPayload['queued_at'] ?? now()->toIso8601String(),
                 'started_at' => now()->toIso8601String(),
@@ -61,7 +61,7 @@ class ProcessEmployeeImportJob implements ShouldQueue
 
         $chunk = array_slice($processedData, $this->offset, $this->chunkSize);
         if (empty($chunk)) {
-            EmployeeResource::setEmployeeImportExecutionPayload([
+            EmployeeImportService::setEmployeeImportExecutionPayload([
                 'status' => 'completed',
                 'queued_at' => $executionPayload['queued_at'] ?? null,
                 'started_at' => $executionPayload['started_at'] ?? null,
@@ -73,7 +73,7 @@ class ProcessEmployeeImportJob implements ShouldQueue
                 'warning_count' => count($warnings),
             ], $this->userId);
 
-            Cache::forget(EmployeeResource::getEmployeeImportPreviewCacheKey($this->userId));
+            Cache::forget(EmployeeImportService::getEmployeeImportPreviewCacheKey($this->userId));
             $this->notifyUser(
                 'Import Pegawai Selesai',
                 "Import selesai diproses. Total {$totalRows} baris telah diproses."
@@ -82,7 +82,7 @@ class ProcessEmployeeImportJob implements ShouldQueue
         }
 
         $meta = [];
-        $isSuccess = EmployeeResource::runEmployeeImportCommit(
+        $isSuccess = EmployeeImportService::runEmployeeImportCommit(
             $chunk,
             [],
             [
@@ -117,10 +117,10 @@ class ProcessEmployeeImportJob implements ShouldQueue
             'warning_count' => count($warnings),
         ];
 
-        EmployeeResource::setEmployeeImportExecutionPayload($statusPayload, $this->userId);
+        EmployeeImportService::setEmployeeImportExecutionPayload($statusPayload, $this->userId);
 
         if ($processedRows >= $totalRows) {
-            Cache::forget(EmployeeResource::getEmployeeImportPreviewCacheKey($this->userId));
+            Cache::forget(EmployeeImportService::getEmployeeImportPreviewCacheKey($this->userId));
             $this->notifyUser(
                 'Import Pegawai Selesai',
                 "Import selesai diproses. {$created} pegawai baru, {$updated} pegawai diperbarui."
@@ -144,9 +144,9 @@ class ProcessEmployeeImportJob implements ShouldQueue
 
     private function markFailedStatus(string $message, array $extra = []): void
     {
-        $executionPayload = EmployeeResource::getEmployeeImportExecutionPayload($this->userId);
+        $executionPayload = EmployeeImportService::getEmployeeImportExecutionPayload($this->userId);
 
-        EmployeeResource::setEmployeeImportExecutionPayload(array_merge([
+        EmployeeImportService::setEmployeeImportExecutionPayload(array_merge([
             'status' => 'failed',
             'queued_at' => $executionPayload['queued_at'] ?? null,
             'started_at' => $executionPayload['started_at'] ?? null,
@@ -173,18 +173,13 @@ class ProcessEmployeeImportJob implements ShouldQueue
             return;
         }
 
-        $notification = Notification::make()
-            ->title($title)
-            ->body($body);
-
-        if ($type === 'danger') {
-            $notification->danger();
-        } elseif ($type === 'warning') {
-            $notification->warning();
-        } else {
-            $notification->success();
-        }
-
-        $notification->sendToDatabase($user, isEventDispatched: true);
+        app(NotificationService::class)->sendToUser(
+            $user,
+            'kepegawaian',
+            $title,
+            $body,
+            route('panel.employee.employees.index'),
+            $type === 'danger' ? 'x' : 'check',
+        );
     }
 }

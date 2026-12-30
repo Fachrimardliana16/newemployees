@@ -13,7 +13,7 @@
 <div class="space-y-6">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex items-center gap-3">
-            <a href="{{ \App\Support\PanelContext::route('employees.index') }}" class="rounded-xl border border-slate-200 bg-white p-2 text-slate-500 hover:bg-slate-50" title="Kembali">
+            <a href="{{ \App\Support\PanelContext::route('employees.index') }}" class="panel-btn-icon" title="Kembali" aria-label="Kembali ke daftar pegawai">
                 <x-panel.icon name="arrow-left" class="h-5 w-5" />
             </a>
             <div>
@@ -21,10 +21,21 @@
                 <p class="text-sm text-slate-500">{{ $employee->name }}</p>
             </div>
         </div>
+        <div class="flex flex-wrap items-center gap-2">
+            @if ($canUpdateEmployee)
+                <a href="{{ \App\Support\PanelContext::route('employees.edit', $employee->id) }}" class="panel-btn-primary text-xs">
+                    Edit Pegawai
+                </a>
+            @endif
+            <a href="{{ route('employees.print', $employee->id) }}" target="_blank" rel="noopener" class="panel-btn-soft text-xs">
+                <x-panel.icon name="printer" class="h-4 w-4" />
+                Cetak Profil
+            </a>
+        </div>
     </div>
 
     <div class="panel-card overflow-hidden">
-        <div class="bg-gradient-to-r from-brand-700 to-brand-600 px-5 py-5 text-white sm:px-6 sm:py-6">
+        <div class="bg-gradient-to-br from-brand-900 via-brand-800 to-brand-700 px-5 py-5 text-white sm:px-6 sm:py-6">
             <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
                 <div class="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white/15 text-2xl font-bold ring-1 ring-white/20">
                     @if ($employee->image)
@@ -39,11 +50,12 @@
                         {{ $employee->position?->name ?? '—' }} · {{ $employee->department?->name ?? '—' }}
                     </p>
                     <div class="mt-3 flex flex-wrap gap-2 text-xs">
-                        <span class="rounded-full bg-white/15 px-3 py-1 font-semibold">NIPPAM {{ $employee->nippam ?: '—' }}</span>
+                        <span class="rounded-full bg-white/15 px-3 py-1 font-semibold tabular-nums">NIPPAM {{ $employee->nippam ?: '—' }}</span>
                         <span class="rounded-full bg-white/15 px-3 py-1 font-semibold">{{ $employee->employmentStatus?->name ?? 'Status belum diisi' }}</span>
                         @if ($employee->grade)
                             <span class="rounded-full bg-white/15 px-3 py-1 font-semibold">Golongan {{ $employee->grade->name }}</span>
                         @endif
+                        <span class="rounded-full bg-emerald-500/25 px-3 py-1 font-semibold tabular-nums text-emerald-100 ring-1 ring-emerald-300/40">Kelengkapan {{ $employee->getDataCompletenessPercentage() }}%</span>
                     </div>
                     <p class="mt-3 text-xs text-blue-100">
                         Masuk {{ $fmt($employee->entry_date) }}
@@ -57,25 +69,27 @@
                 </div>
                 <div class="grid grid-cols-2 gap-3 text-center">
                     <div class="rounded-xl bg-white/10 px-4 py-3 ring-1 ring-white/10">
-                        <p class="text-xl font-bold">{{ $attendanceThisMonth }}</p>
+                        <p class="text-xl font-bold tabular-nums">{{ $attendanceThisMonth }}</p>
                         <p class="text-[11px] text-blue-200">Absensi bulan ini</p>
                     </div>
                     <div class="rounded-xl bg-white/10 px-4 py-3 ring-1 ring-white/10">
-                        <p class="text-xl font-bold">{{ $pendingPermissions }}</p>
+                        <p class="text-xl font-bold tabular-nums">{{ $pendingPermissions }}</p>
                         <p class="text-[11px] text-blue-200">Izin menunggu</p>
                     </div>
                 </div>
             </div>
         </div>
 
-        <div class="panel-tabs">
+        <div class="panel-tabs no-scrollbar" role="tablist" aria-label="Tab detail pegawai">
             @foreach ($tabs as $key => $label)
                 <button
                     type="button"
+                    role="tab"
+                    aria-selected="{{ $tab === $key ? 'true' : 'false' }}"
                     wire:click="setTab('{{ $key }}')"
                     @class([
                         'panel-tab',
-                        'border-b-2 border-brand-600 text-brand-700' => $tab === $key,
+                        'border-b-2 border-brand-600 bg-brand-50/50 text-brand-700' => $tab === $key,
                         'text-slate-500 hover:text-slate-800' => $tab !== $key,
                     ])
                 >
@@ -85,7 +99,7 @@
         </div>
 
         <div class="flex justify-end px-5 pt-3 sm:px-6">
-            <button type="button" wire:click="toggleShowAll" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">
+            <button type="button" wire:click="toggleShowAll" class="panel-action panel-action-primary">
                 {{ $showAll ? 'Tampilkan ringkas' : 'Lihat semua riwayat' }}
             </button>
         </div>
@@ -241,6 +255,130 @@
                             <p class="mt-1 text-sm font-medium text-slate-900">{{ filled($value) && $value !== '—' ? $value : '—' }}</p>
                         </div>
                     @endforeach
+                </div>
+
+                <div class="mt-8 border-t border-slate-100 pt-6">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-sm font-bold text-slate-900">Tunjangan Pribadi</h3>
+                        @if ($canCreateBenefit)
+                            <button type="button" wire:click="openBenefitCreate" class="panel-btn-primary panel-btn-sm">+ Tambah Tunjangan</button>
+                        @endif
+                    </div>
+                    <div class="mt-3 overflow-x-auto">
+                        <table class="panel-table w-full min-w-[600px] text-left text-sm">
+                            <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                                <tr>
+                                    <th class="px-4 py-3 font-semibold">Nama Tunjangan</th>
+                                    <th class="px-4 py-3 font-semibold">Nominal</th>
+                                    <th class="px-4 py-3 font-semibold">Status</th>
+                                    <th class="px-4 py-3 text-right font-semibold">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @forelse ($benefits as $benefit)
+                                    <tr wire:key="emp-benefit-{{ $benefit->id }}">
+                                        <td class="px-4 py-3" data-label="Nama Tunjangan">
+                                            <p class="font-medium text-slate-900">{{ $benefit->benefit_name }}</p>
+                                            @if ($benefit->description)
+                                                <p class="text-xs text-slate-500">{{ \Illuminate\Support\Str::limit($benefit->description, 60) }}</p>
+                                            @endif
+                                        </td>
+                                        <td class="px-4 py-3 font-semibold text-slate-900 tabular-nums" data-label="Nominal">Rp {{ number_format((float) $benefit->amount, 0, ',', '.') }}</td>
+                                        <td class="px-4 py-3" data-label="Status">
+                                            <span @class([
+                                                'panel-badge',
+                                                'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' => (bool) $benefit->is_active,
+                                                'bg-slate-100 text-slate-600 ring-1 ring-slate-200' => ! (bool) $benefit->is_active,
+                                            ])>{{ $benefit->is_active ? 'Aktif' : 'Nonaktif' }}</span>
+                                        </td>
+                                        <td class="px-4 py-3 text-right" data-label="Aksi">
+                                            <div class="inline-flex gap-1">
+                                                @if ($canUpdateBenefit)
+                                                    <button type="button" wire:click="openBenefitEdit({{ $benefit->id }})" class="panel-action panel-action-primary">Edit</button>
+                                                @endif
+                                                @if ($canDeleteBenefit)
+                                                    <button type="button" wire:click="deleteBenefit({{ $benefit->id }})" wire:confirm="Hapus tunjangan pribadi ini?" class="panel-action panel-action-danger">Hapus</button>
+                                                @endif
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="4" class="px-4 py-8 text-center text-slate-400">Belum ada tunjangan pribadi.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="mt-8 border-t border-slate-100 pt-6">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-sm font-bold text-slate-900">Potongan Pribadi (Hutang / Koperasi)</h3>
+                        @if ($canCreateCut)
+                            <button type="button" wire:click="openCutCreate" class="panel-btn-primary panel-btn-sm">+ Tambah Potongan</button>
+                        @endif
+                    </div>
+                    <div class="mt-3 overflow-x-auto">
+                        <table class="panel-table w-full min-w-[680px] text-left text-sm">
+                            <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                                <tr>
+                                    <th class="px-4 py-3 font-semibold">Nama Potongan</th>
+                                    <th class="px-4 py-3 font-semibold">Tipe</th>
+                                    <th class="px-4 py-3 font-semibold">Nominal / %</th>
+                                    <th class="px-4 py-3 font-semibold">Progress</th>
+                                    <th class="px-4 py-3 font-semibold">Status</th>
+                                    <th class="px-4 py-3 text-right font-semibold">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @forelse ($salaryCuts as $cut)
+                                    <tr wire:key="emp-cut-{{ $cut->id }}">
+                                        <td class="px-4 py-3" data-label="Nama Potongan">
+                                            <p class="font-medium text-slate-900">{{ $cut->cut_name }}</p>
+                                            @if ($cut->description)
+                                                <p class="text-xs text-slate-500">{{ \Illuminate\Support\Str::limit($cut->description, 60) }}</p>
+                                            @endif
+                                        </td>
+                                        <td class="px-4 py-3" data-label="Tipe">
+                                            <span @class([
+                                                'panel-badge',
+                                                'bg-blue-50 text-blue-700 ring-1 ring-blue-200' => $cut->cut_type === 'permanent',
+                                                'bg-amber-50 text-amber-700 ring-1 ring-amber-200' => $cut->cut_type === 'temporary',
+                                            ])>{{ $cut->cut_type === 'temporary' ? 'Sementara' : 'Tetap' }}</span>
+                                        </td>
+                                        <td class="px-4 py-3 font-semibold text-slate-900 tabular-nums" data-label="Nominal / %">
+                                            @if ($cut->calculation_type === 'percentage')
+                                                {{ rtrim(rtrim(number_format((float) $cut->amount, 2, ',', '.'), '0'), ',') }}%
+                                            @else
+                                                Rp {{ number_format((float) $cut->amount, 0, ',', '.') }}
+                                            @endif
+                                        </td>
+                                        <td class="px-4 py-3 text-slate-600 tabular-nums" data-label="Progress">
+                                            {{ $cut->cut_type === 'temporary' ? (($cut->paid_months ?? 0).' / '.($cut->installment_months ?? 0)) : '—' }}
+                                        </td>
+                                        <td class="px-4 py-3" data-label="Status">
+                                            <span @class([
+                                                'panel-badge',
+                                                'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' => (bool) $cut->is_active,
+                                                'bg-slate-100 text-slate-600 ring-1 ring-slate-200' => ! (bool) $cut->is_active,
+                                            ])>{{ $cut->is_active ? 'Aktif' : 'Nonaktif' }}</span>
+                                        </td>
+                                        <td class="px-4 py-3 text-right" data-label="Aksi">
+                                            <div class="inline-flex gap-1">
+                                                @if ($canUpdateCut)
+                                                    <button type="button" wire:click="openCutEdit({{ $cut->id }})" class="panel-action panel-action-primary">Edit</button>
+                                                @endif
+                                                @if ($canDeleteCut)
+                                                    <button type="button" wire:click="deleteCut({{ $cut->id }})" wire:confirm="Hapus potongan pribadi ini?" class="panel-action panel-action-danger">Hapus</button>
+                                                @endif
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Belum ada potongan pribadi.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             @endif
 
@@ -524,4 +662,114 @@
             @endif
         </div>
     </div>
+
+    @if ($showBenefitModal)
+        <div class="panel-modal-backdrop" wire:click.self="closeBenefitModal">
+            <div class="panel-modal-sheet max-w-md">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
+                <div class="panel-modal-header">
+                    <h3 class="text-lg font-bold text-slate-900">{{ $editingBenefitId ? 'Edit' : 'Tambah' }} Tunjangan Pribadi</h3>
+                    <button type="button" wire:click="closeBenefitModal" class="panel-btn-icon h-9 w-9" aria-label="Tutup">
+                        <x-panel.icon name="x" class="h-4 w-4" />
+                    </button>
+                </div>
+                <form wire:submit="saveBenefit" class="mt-4 space-y-4">
+                    <div>
+                        <label class="panel-label" for="bf-name">Nama Tunjangan</label>
+                        <input id="bf-name" type="text" wire:model="benefitForm.benefit_name" class="panel-input" placeholder="Contoh: Tunjangan Khusus Proyek">
+                        @error('benefitForm.benefit_name') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="panel-label" for="bf-amount">Nominal (Rp)</label>
+                        <input id="bf-amount" type="number" step="any" min="0" wire:model="benefitForm.amount" class="panel-input">
+                        @error('benefitForm.amount') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="panel-label" for="bf-desc">Keterangan</label>
+                        <textarea id="bf-desc" rows="2" wire:model="benefitForm.description" class="panel-input"></textarea>
+                    </div>
+                    <label class="panel-check-tile">
+                        <input type="checkbox" wire:model="benefitForm.is_active" class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+                        <span>Aktif</span>
+                    </label>
+                    <div class="panel-modal-footer">
+                        <button type="button" wire:click="closeBenefitModal" class="panel-btn-secondary">Batal</button>
+                        <button type="submit" class="panel-btn-primary">Simpan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    @if ($showCutModal)
+        <div class="panel-modal-backdrop" wire:click.self="closeCutModal">
+            <div class="panel-modal-sheet max-w-lg">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
+                <div class="panel-modal-header">
+                    <h3 class="text-lg font-bold text-slate-900">{{ $editingCutId ? 'Edit' : 'Tambah' }} Potongan Pribadi</h3>
+                    <button type="button" wire:click="closeCutModal" class="panel-btn-icon h-9 w-9" aria-label="Tutup">
+                        <x-panel.icon name="x" class="h-4 w-4" />
+                    </button>
+                </div>
+                <form wire:submit="saveCut" class="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div class="sm:col-span-2">
+                        <label class="panel-label" for="ct-name">Nama Potongan</label>
+                        <input id="ct-name" type="text" wire:model="cutForm.cut_name" class="panel-input" placeholder="Contoh: Pinjaman Koperasi">
+                        @error('cutForm.cut_name') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="panel-label" for="ct-type">Tipe Potongan</label>
+                        <select id="ct-type" wire:model.live="cutForm.cut_type" class="panel-input">
+                            <option value="permanent">Tetap (Rutin)</option>
+                            <option value="temporary">Sementara (Cicilan)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="panel-label" for="ct-calc">Jenis Perhitungan</label>
+                        <select id="ct-calc" wire:model.live="cutForm.calculation_type" class="panel-input">
+                            <option value="fixed">Nominal Tetap (Rp)</option>
+                            <option value="percentage">Persentase (%)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="panel-label" for="ct-amount">Nilai ({{ ($cutForm['calculation_type'] ?? 'fixed') === 'percentage' ? '%' : 'Rp' }})</label>
+                        <input id="ct-amount" type="number" step="any" min="0" wire:model="cutForm.amount" class="panel-input">
+                        @error('cutForm.amount') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="panel-label" for="ct-start">Tanggal Mulai</label>
+                        <input id="ct-start" type="date" wire:model="cutForm.start_date" class="panel-input">
+                        @error('cutForm.start_date') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+                    @if (($cutForm['cut_type'] ?? 'permanent') === 'temporary')
+                        <div>
+                            <label class="panel-label" for="ct-months">Tenor (Bulan)</label>
+                            <input id="ct-months" type="number" min="1" wire:model="cutForm.installment_months" class="panel-input">
+                        </div>
+                        <div>
+                            <label class="panel-label" for="ct-paid">Sudah Dibayar (Bulan)</label>
+                            <input id="ct-paid" type="number" min="0" wire:model="cutForm.paid_months" class="panel-input">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="panel-label" for="ct-end">Tanggal Berakhir</label>
+                            <input id="ct-end" type="date" wire:model="cutForm.end_date" class="panel-input">
+                            @error('cutForm.end_date') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                        </div>
+                    @endif
+                    <div class="sm:col-span-2">
+                        <label class="panel-label" for="ct-desc">Keterangan</label>
+                        <textarea id="ct-desc" rows="2" wire:model="cutForm.description" class="panel-input"></textarea>
+                    </div>
+                    <label class="panel-check-tile sm:col-span-2">
+                        <input type="checkbox" wire:model="cutForm.is_active" class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+                        <span>Aktif</span>
+                    </label>
+                    <div class="panel-modal-footer sm:col-span-2">
+                        <button type="button" wire:click="closeCutModal" class="panel-btn-secondary">Batal</button>
+                        <button type="submit" class="panel-btn-primary">Simpan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
 </div>

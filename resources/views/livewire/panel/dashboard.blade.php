@@ -1,31 +1,192 @@
 <div class="space-y-5 sm:space-y-6">
-    <div class="flex flex-col gap-4 rounded-2xl bg-gradient-to-r from-brand-700 to-brand-600 px-5 py-5 text-white shadow-lg shadow-brand-700/20 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-6">
-        <div>
-            <p class="text-sm font-medium text-blue-100">{{ $greeting }},</p>
-            <h1 class="mt-1 text-xl font-bold tracking-tight sm:text-2xl">{{ $user->name }}</h1>
-            <p class="mt-1 text-sm text-blue-100">
-                @if ($employee)
-                    {{ $employee->position?->name ?? 'Pegawai' }} · {{ $employee->department?->name ?? 'PDAM Purbalingga' }}
-                @else
-                    Ringkasan panel kepegawaian Anda
+    @php
+        $checkInToday = $employee ? $ownAttendanceToday->first(fn ($row) => str_ends_with((string) $row->state, '_in')) : null;
+        $checkOutToday = $employee ? $ownAttendanceToday->first(fn ($row) => str_ends_with((string) $row->state, '_out')) : null;
+        $isUserPanel = \App\Support\PanelContext::key() === 'user';
+    @endphp
+
+    <div
+        class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-900 via-brand-800 to-brand-700 px-5 py-5 text-white shadow-lg shadow-brand-900/20 sm:px-7 sm:py-6"
+        x-data="{
+            clock: '',
+            timer: null,
+            tick() {
+                try {
+                    const fmt = new Intl.DateTimeFormat('id-ID', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                        hour12: false,
+                        timeZone: 'Asia/Jakarta'
+                    });
+                    this.clock = fmt.format(new Date()).replace(/\./g, ':') + ' WIB';
+                } catch (e) {
+                    this.clock = new Date().toTimeString().slice(0, 8) + ' WIB';
+                }
+            },
+            init() {
+                this.tick();
+                this.timer = setInterval(() => this.tick(), 1000);
+            },
+            destroy() {
+                if (this.timer) { clearInterval(this.timer); this.timer = null; }
+            }
+        }"
+    >
+        <div class="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10 blur-2xl"></div>
+        <div class="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-sky-300/15 blur-2xl"></div>
+
+        <div class="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div class="min-w-0">
+                <p class="text-xs font-semibold uppercase tracking-wider text-blue-200">{{ now()->translatedFormat('l, d F Y') }}</p>
+                <h1 class="mt-1.5 text-2xl font-bold tracking-tight sm:text-3xl">{{ $greeting }}, {{ $user->name }}</h1>
+                <p class="mt-1 text-sm text-blue-100">
+                    @if ($employee)
+                        {{ $employee->position?->name ?? 'Pegawai' }} · {{ $employee->department?->name ?? 'Perumda Air Minum Tirta Perwira' }}
+                    @else
+                        Ringkasan panel kepegawaian Anda
+                    @endif
+                </p>
+
+                @if ($isUserPanel && $employee)
+                    <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                        @if ($checkInToday && $checkOutToday)
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 font-semibold text-emerald-100 ring-1 ring-emerald-300/40">
+                                <span class="h-1.5 w-1.5 rounded-full bg-emerald-300"></span>
+                                Presensi lengkap · {{ $checkInToday->attendance_time?->format('H:i') }} – {{ $checkOutToday->attendance_time?->format('H:i') }}
+                            </span>
+                        @elseif ($checkInToday)
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-sky-400/20 px-3 py-1 font-semibold text-sky-100 ring-1 ring-sky-300/40">
+                                <span class="h-1.5 w-1.5 rounded-full bg-sky-300"></span>
+                                Sudah absen masuk pukul {{ $checkInToday->attendance_time?->format('H:i') }}
+                            </span>
+                        @else
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 px-3 py-1 font-semibold text-amber-100 ring-1 ring-amber-300/40">
+                                <span class="h-1.5 w-1.5 rounded-full bg-amber-300"></span>
+                                Belum absen masuk hari ini
+                            </span>
+                        @endif
+                    </div>
                 @endif
-            </p>
-        </div>
-        <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-            <a href="{{ \App\Support\PanelContext::route('profile') }}" class="rounded-xl bg-white/15 px-4 py-2.5 text-center text-sm font-semibold text-white ring-1 ring-white/20 transition hover:bg-white/25">
-                Profil Saya
-            </a>
-            @if ($isAdminPanel)
-                <a href="{{ \App\Support\PanelContext::route('users.index') }}" class="rounded-xl bg-white px-4 py-2.5 text-center text-sm font-semibold text-brand-700 shadow-sm transition hover:bg-blue-50">
-                    Kelola Pengguna
-                </a>
-            @else
-                <a href="{{ \App\Support\PanelContext::route('my-attendance') }}" class="rounded-xl bg-white px-4 py-2.5 text-center text-sm font-semibold text-brand-700 shadow-sm transition hover:bg-blue-50">
-                    Absensi Saya
-                </a>
-            @endif
+            </div>
+
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center lg:flex-col lg:items-end">
+                <p class="font-mono text-xl font-bold tracking-tight text-white tabular-nums sm:text-2xl" x-text="clock">{{ now()->timezone('Asia/Jakarta')->format('H:i:s') }} WIB</p>
+                <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                    @if ($isAdminPanel)
+                        <a href="{{ \App\Support\PanelContext::route('profile') }}" class="panel-btn-ghost-on-dark">
+                            Profil Saya
+                        </a>
+                        <a href="{{ \App\Support\PanelContext::route('users.index') }}" class="panel-btn-on-dark">
+                            Kelola Pengguna
+                        </a>
+                    @elseif ($employee)
+                        <a href="{{ \App\Support\PanelContext::route('attendance.record') }}" class="panel-btn-on-dark">
+                            <x-panel.icon name="camera" class="h-4 w-4" />
+                            Rekam Kehadiran
+                        </a>
+                        <a href="{{ \App\Support\PanelContext::route('my-attendance') }}" class="panel-btn-ghost-on-dark">
+                            Absensi Saya
+                        </a>
+                    @else
+                        <a href="{{ \App\Support\PanelContext::route('profile') }}" class="panel-btn-on-dark">
+                            Profil Saya
+                        </a>
+                    @endif
+                </div>
+            </div>
         </div>
     </div>
+
+    @if ($isUserPanel && is_array($monthlyStats))
+        <section>
+            <div class="mb-3">
+                <h2 class="text-sm font-bold text-slate-900">Statistik Kehadiran Bulan Ini</h2>
+                <p class="text-xs text-slate-500">{{ now()->translatedFormat('F Y') }} · {{ $monthlyStats['work_days'] ?? 0 }} hari kerja berjalan</p>
+            </div>
+            <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                <article class="panel-card p-4 sm:p-5">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Hadir</p>
+                            <p class="mt-1.5 text-2xl font-extrabold text-slate-900 tabular-nums sm:text-3xl">{{ number_format((int) ($monthlyStats['presence'] ?? 0), 0, ',', '.') }}</p>
+                            <p class="mt-1 text-xs text-slate-400">Hari bulan ini</p>
+                        </div>
+                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                            <x-panel.icon name="check" class="h-5 w-5" />
+                        </span>
+                    </div>
+                </article>
+                <article class="panel-card p-4 sm:p-5">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Terlambat</p>
+                            <p class="mt-1.5 text-2xl font-extrabold text-slate-900 tabular-nums sm:text-3xl">{{ number_format((int) ($monthlyStats['late'] ?? 0), 0, ',', '.') }}</p>
+                            <p class="mt-1 text-xs text-slate-400">Kali tercatat</p>
+                        </div>
+                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                            <x-panel.icon name="clock" class="h-5 w-5" />
+                        </span>
+                    </div>
+                </article>
+                <article class="panel-card p-4 sm:p-5">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Izin / Cuti</p>
+                            <p class="mt-1.5 text-2xl font-extrabold text-slate-900 tabular-nums sm:text-3xl">{{ number_format((int) ($monthlyStats['permit'] ?? 0), 0, ',', '.') }}</p>
+                            <p class="mt-1 text-xs text-slate-400">Hari disetujui</p>
+                        </div>
+                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700">
+                            <x-panel.icon name="calendar" class="h-5 w-5" />
+                        </span>
+                    </div>
+                </article>
+                <article class="panel-card p-4 sm:p-5">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Alpa</p>
+                            <p class="mt-1.5 text-2xl font-extrabold text-slate-900 tabular-nums sm:text-3xl">{{ number_format((int) ($monthlyStats['absence'] ?? 0), 0, ',', '.') }}</p>
+                            <p class="mt-1 text-xs text-slate-400">Hari tanpa keterangan</p>
+                        </div>
+                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-700">
+                            <x-panel.icon name="x" class="h-5 w-5" />
+                        </span>
+                    </div>
+                </article>
+            </div>
+        </section>
+    @endif
+
+    @if ($isUserPanel && $employee)
+        <section>
+            <div class="mb-3">
+                <h2 class="text-sm font-bold text-slate-900">Menu Cepat</h2>
+                <p class="text-xs text-slate-500">Akses layanan mandiri kepegawaian dalam satu ketukan.</p>
+            </div>
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                @php
+                    $quickLinks = [
+                        ['label' => 'Rekam Kehadiran', 'icon' => 'camera', 'url' => \App\Support\PanelContext::route('attendance.record'), 'tone' => 'bg-brand-50 text-brand-700'],
+                        ['label' => 'Izin & Cuti', 'icon' => 'calendar', 'url' => \App\Support\PanelContext::route('permissions.index'), 'tone' => 'bg-sky-50 text-sky-700'],
+                        ['label' => 'Laporan Harian', 'icon' => 'clipboard', 'url' => \App\Support\PanelContext::route('personal.index', ['module' => 'laporan-harian']), 'tone' => 'bg-emerald-50 text-emerald-700'],
+                        ['label' => 'Dokumen', 'icon' => 'folder-open', 'url' => \App\Support\PanelContext::route('documents.index'), 'tone' => 'bg-brand-50 text-brand-700'],
+                        ['label' => 'Data Keluarga', 'icon' => 'users', 'url' => \App\Support\PanelContext::route('personal.index', ['module' => 'keluarga']), 'tone' => 'bg-sky-50 text-sky-700'],
+                        ['label' => 'Pelatihan', 'icon' => 'academic-cap', 'url' => \App\Support\PanelContext::route('personal.index', ['module' => 'pelatihan']), 'tone' => 'bg-emerald-50 text-emerald-700'],
+                        ['label' => 'Surat Resmi', 'icon' => 'document-text', 'url' => \App\Support\PanelContext::route('letters.index', ['type' => 'tugas']), 'tone' => 'bg-amber-50 text-amber-700'],
+                        ['label' => 'Pensiun / Resign', 'icon' => 'user-minus', 'url' => \App\Support\PanelContext::route('personal.index', ['module' => 'pensiun']), 'tone' => 'bg-rose-50 text-rose-700'],
+                    ];
+                @endphp
+                @foreach ($quickLinks as $item)
+                    <a href="{{ $item['url'] }}" class="panel-card flex items-center gap-3 p-3.5 transition hover:border-brand-200 hover:bg-brand-50/40 sm:p-4">
+                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl {{ $item['tone'] }}">
+                            <x-panel.icon :name="$item['icon']" class="h-5 w-5" />
+                        </span>
+                        <span class="min-w-0 text-xs font-semibold leading-snug text-slate-800 sm:text-[13px]">{{ $item['label'] }}</span>
+                    </a>
+                @endforeach
+            </div>
+        </section>
+    @endif
 
     @if ($cards !== [])
         <div class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
@@ -34,7 +195,7 @@
                     <div class="flex items-start justify-between gap-3">
                         <div class="min-w-0">
                             <p class="text-xs font-medium text-slate-500 sm:text-sm">{{ $card['label'] }}</p>
-                            <p class="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:mt-2 sm:text-3xl">{{ $card['value'] }}</p>
+                            <p class="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 tabular-nums sm:mt-2 sm:text-3xl">{{ $card['value'] }}</p>
                             <p class="mt-1 text-[11px] text-slate-400 sm:text-xs">{{ $card['hint'] }}</p>
                         </div>
                         <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 sm:h-11 sm:w-11">

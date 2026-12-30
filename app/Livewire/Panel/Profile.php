@@ -7,6 +7,7 @@ use App\Models\EmployeeDocument;
 use App\Models\EmployeePermission;
 use App\Models\EmployeePermission as PermissionRequest;
 use App\Support\EmployeeResolver;
+use App\Support\PanelFiles;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
@@ -14,11 +15,13 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 #[Layout('layouts.panel')]
 #[Title('Profil Saya')]
 class Profile extends Component
 {
+    use WithFileUploads;
     #[Url(as: 'tab', except: 'profil')]
     public string $tab = 'profil';
 
@@ -35,6 +38,12 @@ class Profile extends Component
     public string $contact_phone = '';
 
     public string $contact_address = '';
+
+    public string $contact_blood_type = '';
+
+    public string $contact_religion = '';
+
+    public $contact_photo;
 
     public function mount(): void
     {
@@ -92,13 +101,16 @@ class Profile extends Component
 
         $this->contact_phone = (string) ($employee->phone_number ?? '');
         $this->contact_address = (string) ($employee->address ?? '');
+        $this->contact_blood_type = (string) ($employee->blood_type ?? '');
+        $this->contact_religion = (string) ($employee->religion ?? '');
+        $this->contact_photo = null;
         $this->resetValidation();
         $this->showContactForm = true;
     }
 
     public function closeContactForm(): void
     {
-        $this->reset(['showContactForm', 'contact_phone', 'contact_address']);
+        $this->reset(['showContactForm', 'contact_phone', 'contact_address', 'contact_blood_type', 'contact_religion', 'contact_photo']);
         $this->resetValidation();
     }
 
@@ -110,15 +122,36 @@ class Profile extends Component
         $this->validate([
             'contact_phone' => ['nullable', 'string', 'max:30'],
             'contact_address' => ['nullable', 'string', 'max:1000'],
+            'contact_blood_type' => ['nullable', 'string', 'in:A,B,AB,O'],
+            'contact_religion' => ['nullable', 'string', 'max:50'],
+            'contact_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ], [
+            'contact_photo.image' => 'Foto profil harus berupa gambar.',
+            'contact_photo.max' => 'Ukuran foto profil maksimal 2 MB.',
         ]);
 
-        $employee->update([
+        $updates = [
             'phone_number' => $this->contact_phone ?: null,
             'address' => $this->contact_address ?: null,
-        ]);
+            'blood_type' => $this->contact_blood_type ?: null,
+            'religion' => $this->contact_religion ?: null,
+        ];
+
+        $oldPhoto = $employee->image;
+        $newPhoto = null;
+        if ($this->contact_photo) {
+            $newPhoto = PanelFiles::storeOptimized($this->contact_photo, 'employee-photos', 'local', 960, 82);
+            $updates['image'] = $newPhoto;
+        }
+
+        $employee->update($updates);
+
+        if ($newPhoto && $oldPhoto && $oldPhoto !== $newPhoto) {
+            PanelFiles::delete($oldPhoto);
+        }
 
         $this->closeContactForm();
-        session()->flash('success', 'Data kontak berhasil diperbarui.');
+        session()->flash('success', 'Data kontak & profil berhasil diperbarui.');
     }
 
     public function render()

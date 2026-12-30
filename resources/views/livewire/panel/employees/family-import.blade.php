@@ -1,13 +1,14 @@
 <div>
     @if ($showModal)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 py-8 backdrop-blur-sm">
-            <div class="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl">
-                <div class="flex items-start justify-between gap-3">
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-3xl">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
+                <div class="panel-modal-header">
                     <div>
                         <h3 class="text-lg font-bold text-slate-900">Import Data Keluarga</h3>
-                        <p class="mt-1 text-sm text-slate-500">Unggah CSV/XLS/XLSX, periksa preview, lalu submit.</p>
+                        <p class="mt-0.5 text-sm text-slate-500">Unggah CSV/XLS/XLSX, periksa preview, lalu submit.</p>
                     </div>
-                    <button type="button" wire:click="closeModal" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" aria-label="Tutup">
+                    <button type="button" wire:click="closeModal" class="rounded-xl p-1.5 text-slate-400 transition hover:bg-brand-50 hover:text-brand-700" aria-label="Tutup">
                         <x-panel.icon name="x" class="h-5 w-5" />
                     </button>
                 </div>
@@ -71,14 +72,15 @@
     @endif
 
     @if ($showPreview && $preview)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 py-8 backdrop-blur-sm">
-            <div class="w-full max-w-6xl rounded-2xl bg-white p-6 shadow-2xl">
-                <div class="flex items-start justify-between gap-3">
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-6xl">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
+                <div class="panel-modal-header">
                     <div>
                         <h3 class="text-lg font-bold text-slate-900">Preview Import Data Keluarga</h3>
-                        <p class="mt-1 text-sm text-slate-500">Periksa data sebelum disimpan ke data keluarga pegawai.</p>
+                        <p class="mt-0.5 text-sm text-slate-500">Periksa data sebelum disimpan ke data keluarga pegawai.</p>
                     </div>
-                    <button type="button" wire:click="closePreview" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" aria-label="Tutup">
+                    <button type="button" wire:click="closePreview" class="rounded-xl p-1.5 text-slate-400 transition hover:bg-brand-50 hover:text-brand-700" aria-label="Tutup">
                         <x-panel.icon name="x" class="h-5 w-5" />
                     </button>
                 </div>
@@ -154,11 +156,12 @@
 
     @if ($showProgress)
         <div
-            class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+            class="panel-modal-backdrop"
             @if (in_array($status, ['queued', 'processing'], true)) wire:poll.1s="pollProgress" @endif
         >
-            <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
-                <div class="flex items-start justify-between gap-3">
+            <div class="panel-modal-sheet max-w-lg">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
+                <div class="panel-modal-header">
                     <div>
                         <h3 class="text-lg font-bold text-slate-900">
                             @if ($status === 'completed')
@@ -169,9 +172,9 @@
                                 Memproses Import Data Keluarga
                             @endif
                         </h3>
-                        <p class="mt-1 text-sm text-slate-500">{{ $message !== '' ? $message : 'Data keluarga sedang diproses.' }}</p>
+                        <p class="mt-0.5 text-sm text-slate-500">{{ $message !== '' ? $message : 'Data keluarga sedang diproses.' }}</p>
                     </div>
-                    <button type="button" wire:click="dismissProgress" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" aria-label="Tutup">
+                    <button type="button" wire:click="dismissProgress" class="rounded-xl p-1.5 text-slate-400 transition hover:bg-brand-50 hover:text-brand-700" aria-label="Tutup">
                         <x-panel.icon name="x" class="h-5 w-5" />
                     </button>
                 </div>

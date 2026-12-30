@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\EmployeeAssignmentLetter;
 use App\Models\EmployeeBusinessTravelLetter;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 
 class LetterNumberService
 {
@@ -14,13 +15,12 @@ class LetterNumberService
      */
     public static function generateAssignmentNumber(): string
     {
-        $year = Carbon::now()->year;
-        $monthRoman = self::getRomanMonth(Carbon::now()->month);
-
-        $count = EmployeeAssignmentLetter::whereYear('created_at', $year)->count();
-        $sequence = str_pad($count + 1, 3, '0', STR_PAD_LEFT);
-
-        return "{$sequence}/ST/KEPEG/PDAM/{$monthRoman}/{$year}";
+        return self::generateSequenceNumber(
+            EmployeeAssignmentLetter::class,
+            'letter_number:assignment',
+            '/ST/KEPEG/PDAM/',
+            false,
+        );
     }
 
     /**
@@ -29,13 +29,66 @@ class LetterNumberService
      */
     public static function generateBusinessTravelNumber(): string
     {
-        $year = Carbon::now()->year;
-        $monthRoman = self::getRomanMonth(Carbon::now()->month);
+        return self::generateSequenceNumber(
+            EmployeeBusinessTravelLetter::class,
+            'letter_number:business_travel',
+            '/SPPD/DIR/PERUMDAMTP/',
+            true,
+        );
+    }
 
-        $count = EmployeeBusinessTravelLetter::whereYear('created_at', $year)->count();
-        $sequence = str_pad($count + 1, 3, '0', STR_PAD_LEFT);
+    /**
+     * @param  class-string  $modelClass
+     */
+    private static function generateSequenceNumber(
+        string $modelClass,
+        string $lockPrefix,
+        string $middleSegment,
+        bool $withTrashed,
+    ): string {
+        $now = Carbon::now();
+        $year = $now->year;
+        $monthRoman = self::getRomanMonth($now->month);
+        $yearStart = $now->copy()->startOfYear();
+        $yearEnd = $now->copy()->endOfYear();
 
-        return "{$sequence}/SPPD/DIR/PERUMDAMTP/{$monthRoman}/{$year}";
+        return Cache::lock("{$lockPrefix}:{$year}", 5)->block(5, function () use (
+            $modelClass,
+            $middleSegment,
+            $monthRoman,
+            $year,
+            $yearStart,
+            $yearEnd,
+            $withTrashed,
+        ): string {
+            $baseQuery = fn () => $withTrashed
+                ? $modelClass::withTrashed()
+                : $modelClass::query();
+
+            $existingNumbers = $baseQuery()
+                ->whereBetween('created_at', [$yearStart, $yearEnd])
+                ->pluck('registration_number');
+
+            $maxSequence = 0;
+            foreach ($existingNumbers as $number) {
+                if (is_string($number) && preg_match('/^(\d+)\//', $number, $matches)) {
+                    $seq = (int) $matches[1];
+                    if ($seq > $maxSequence) {
+                        $maxSequence = $seq;
+                    }
+                }
+            }
+
+            $next = $maxSequence + 1;
+
+            do {
+                $sequence = str_pad((string) $next, 3, '0', STR_PAD_LEFT);
+                $candidate = "{$sequence}{$middleSegment}{$monthRoman}/{$year}";
+                $next++;
+            } while ($baseQuery()->where('registration_number', $candidate)->exists());
+
+            return $candidate;
+        });
     }
 
     /**

@@ -253,7 +253,7 @@ class PanelStaffCrudTest extends TestCase
         }
     }
 
-    public function test_payroll_module_is_read_only(): void
+    public function test_payroll_module_supports_crud_and_mass_generation(): void
     {
         $user = $this->superadmin();
 
@@ -264,8 +264,9 @@ class PanelStaffCrudTest extends TestCase
         $this->actingAs($user);
 
         Livewire::test(StaffCrudIndex::class, ['module' => 'payroll'])
-            ->assertSee('hanya dapat dilihat')
-            ->assertDontSee('+ Tambah');
+            ->assertDontSee('hanya dapat dilihat')
+            ->assertSee('+ Tambah')
+            ->assertSee('Generasi Payroll Massal');
     }
 
     public function test_staff_letter_rejects_end_date_before_start_date(): void

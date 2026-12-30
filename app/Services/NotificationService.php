@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Employee;
 use App\Models\User;
 use App\Notifications\PanelNotification;
+use App\Support\AppCache;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Notification;
@@ -108,7 +109,7 @@ class NotificationService
      */
     private function staffRecipients(): Collection
     {
-        return Cache::remember('notification_staff_recipients', now()->addMinutes(5), function (): Collection {
+        return Cache::remember(AppCache::NOTIFICATION_STAFF_RECIPIENTS, now()->addMinutes(5), function (): Collection {
             return User::query()
                 ->where('is_active', true)
                 ->where('is_verified', true)

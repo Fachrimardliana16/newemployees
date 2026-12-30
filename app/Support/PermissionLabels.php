@@ -63,6 +63,47 @@ class PermissionLabels
         'access_user_panel' => 'Panel User',
     ];
 
+    /** @var array<int, string> */
+    private const MASTER_RESOURCES = [
+        'master_bagian',
+        'master_cabang',
+        'master_unit',
+        'master_sub_department',
+        'master_office_location',
+        'master_employee_agreement',
+        'master_employee_archive_type',
+        'master_employee_basic_salary',
+        'master_employee_benefit',
+        'master_employee_education',
+        'master_employee_family',
+        'master_employee_grade',
+        'master_employee_grade_benefit',
+        'master_employee_grade_salary_cut',
+        'master_employee_non_permanent_salary',
+        'master_employee_permission',
+        'master_employee_position',
+        'master_employee_retirement_type',
+        'master_employee_salary_cut',
+        'master_employee_service_grade',
+        'master_employee_status_employment',
+        'master_promotion_type',
+        'master_standar_harga_satuan',
+    ];
+
+    /**
+     * All resource slugs used for Spatie CRUD permission seeding without
+     * scanning deleted Filament directories.
+     *
+     * @return array<int, string>
+     */
+    public static function resourceSlugs(): array
+    {
+        return array_values(array_unique(array_merge(
+            array_keys(self::RESOURCES),
+            self::MASTER_RESOURCES,
+        )));
+    }
+
     public static function panel(string $permission): string
     {
         return self::PANELS[$permission] ?? self::humanize(str_replace('access_', '', $permission));

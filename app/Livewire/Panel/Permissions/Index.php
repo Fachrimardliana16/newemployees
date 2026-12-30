@@ -3,11 +3,15 @@
 namespace App\Livewire\Panel\Permissions;
 
 use App\Models\EmployeePermission;
+use App\Models\MasterEmployeePermission;
 use App\Services\LeaveFormPdfService;
 use App\Services\NotificationService;
 use App\Support\EmployeeResolver;
+use App\Support\PanelContext;
+use App\Support\PanelFiles;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
@@ -37,6 +41,15 @@ class Index extends Component
     public string $notes = '';
 
     public $approvalFile;
+
+    public ?int $viewingId = null;
+
+    public ?int $editingId = null;
+
+    /** @var array<string, mixed> */
+    public array $editForm = [];
+
+    public $editScanDoc;
 
     public function updatedStatus(): void
     {
@@ -94,7 +107,7 @@ class Index extends Component
             return;
         }
 
-        $signedPath = $this->approvalFile?->store('permissions/signed', 'local');
+        $signedPath = $this->approvalFile ? PanelFiles::storeOptimized($this->approvalFile, 'permissions/signed', 'local', 1600, 80) : null;
         $processed = null;
 
         DB::transaction(function () use ($permission, $signedPath, &$processed): void {
@@ -146,6 +159,114 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function openView(int $id): void
+    {
+        $permission = EmployeePermission::query()
+            ->with(['employee:id,name,nippam', 'permission:id,name', 'approver:id,name'])
+            ->find($id);
+        abort_unless($permission, 404);
+
+        $employee = EmployeeResolver::for(Auth::user());
+        $allowed = $this->canManage() || ($employee && (int) $permission->employee_id === (int) $employee->id);
+        abort_unless($allowed, 404);
+
+        $this->viewingId = $id;
+    }
+
+    public function closeView(): void
+    {
+        $this->viewingId = null;
+    }
+
+    public function openEdit(int $id): void
+    {
+        $permission = $this->findEditablePending($id);
+
+        $this->editingId = $permission->id;
+        $this->editForm = [
+            'permission_id' => (string) $permission->permission_id,
+            'start_permission_date' => $permission->start_permission_date?->format('Y-m-d') ?? '',
+            'end_permission_date' => $permission->end_permission_date?->format('Y-m-d') ?? '',
+            'permission_desc' => (string) ($permission->permission_desc ?? ''),
+        ];
+        $this->editScanDoc = null;
+        $this->resetValidation();
+    }
+
+    public function closeEdit(): void
+    {
+        $this->reset(['editingId', 'editForm', 'editScanDoc']);
+        $this->resetValidation();
+    }
+
+    public function saveEdit(): void
+    {
+        abort_unless($this->editingId !== null, 404);
+        $permission = $this->findEditablePending($this->editingId);
+
+        $this->validate([
+            'editForm.permission_id' => ['required', 'integer', 'exists:master_employee_permissions,id'],
+            'editForm.start_permission_date' => ['required', 'date'],
+            'editForm.end_permission_date' => ['required', 'date', 'after_or_equal:editForm.start_permission_date'],
+            'editForm.permission_desc' => ['required', 'string', 'max:1000'],
+            'editScanDoc' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+        ], [
+            'editForm.permission_id.required' => 'Jenis izin/cuti wajib dipilih.',
+            'editForm.start_permission_date.required' => 'Tanggal mulai wajib diisi.',
+            'editForm.end_permission_date.required' => 'Tanggal selesai wajib diisi.',
+            'editForm.end_permission_date.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
+            'editForm.permission_desc.required' => 'Alasan wajib diisi.',
+        ]);
+
+        $start = (string) $this->editForm['start_permission_date'];
+        $end = (string) $this->editForm['end_permission_date'];
+
+        $overlap = EmployeePermission::query()
+            ->where('employee_id', $permission->employee_id)
+            ->where('id', '!=', $permission->id)
+            ->where('approval_status', '!=', 'rejected')
+            ->where(function (Builder $query) use ($start, $end): void {
+                $query->whereBetween('start_permission_date', [$start, $end])
+                    ->orWhereBetween('end_permission_date', [$start, $end])
+                    ->orWhere(fn (Builder $q) => $q->where('start_permission_date', '<=', $start)->where('end_permission_date', '>=', $end));
+            })
+            ->exists();
+
+        if ($overlap) {
+            $this->addError('editForm.end_permission_date', 'Pegawai sudah memiliki pengajuan izin/cuti pada rentang tanggal tersebut.');
+
+            return;
+        }
+
+        $permissionType = MasterEmployeePermission::query()->find((int) $this->editForm['permission_id']);
+        $days = Carbon::parse($start)->diffInDays(Carbon::parse($end)) + 1;
+        $typeName = mb_strtolower((string) $permissionType?->name);
+
+        if (str_contains($typeName, 'sakit') && $days > 2 && ! $this->editScanDoc && ! $permission->scan_doc) {
+            $this->addError('editScanDoc', 'Izin sakit lebih dari 2 hari wajib dilampirkan surat dokter.');
+
+            return;
+        }
+
+        $oldPath = $permission->scan_doc;
+        $newPath = $this->editScanDoc ? PanelFiles::storeOptimized($this->editScanDoc, 'permissions', 'local', 1600, 80) : null;
+
+        $permission->update([
+            'permission_id' => (int) $this->editForm['permission_id'],
+            'start_permission_date' => $start,
+            'end_permission_date' => $end,
+            'permission_desc' => trim((string) $this->editForm['permission_desc']),
+            'scan_doc' => $newPath ?: $permission->scan_doc,
+        ]);
+
+        if ($newPath && $oldPath && $oldPath !== $newPath) {
+            PanelFiles::delete($oldPath);
+        }
+
+        $this->closeEdit();
+        session()->flash('success', 'Pengajuan izin/cuti berhasil diperbarui.');
+    }
+
     public function cancelRequest(int $id): void
     {
         $employee = EmployeeResolver::for(Auth::user());
@@ -155,9 +276,9 @@ class Index extends Component
         abort_unless($permission->approval_status === 'pending', 422);
 
         $permission->update([
-            'approval_status' => 'cancelled',
             'approval_notes' => 'Dibatalkan oleh pemohon.',
         ]);
+        $permission->delete();
 
         session()->flash('success', 'Pengajuan berhasil dibatalkan.');
         $this->resetPage();
@@ -189,22 +310,30 @@ class Index extends Component
 
     private function canManage(): bool
     {
-        $user = Auth::user();
-
-        return $user->hasRole('superadmin')
-            || $user->hasAnyPermission(['view_any_employee_permission', 'view_employee_permission']);
+        return PanelContext::allows(Auth::user(), 'view_any_employee_permission', 'view_employee_permission');
     }
 
     private function canApprove(): bool
     {
-        $user = Auth::user();
-
-        return $user->hasRole('superadmin') || $user->hasPermissionTo('update_employee_permission');
+        return PanelContext::allows(Auth::user(), 'update_employee_permission');
     }
 
     private function findRecord(int $id): ?EmployeePermission
     {
         return EmployeePermission::query()->where('approval_status', 'pending')->find($id);
+    }
+
+    private function findEditablePending(int $id): EmployeePermission
+    {
+        $permission = EmployeePermission::query()->find($id);
+        abort_unless($permission, 404);
+        abort_unless($permission->approval_status === 'pending', 422);
+
+        $employee = EmployeeResolver::for(Auth::user());
+        $allowed = $this->canApprove() || ($employee && (int) $permission->employee_id === (int) $employee->id);
+        abort_unless($allowed, 403);
+
+        return $permission;
     }
 
     public function render(): View
@@ -226,11 +355,17 @@ class Index extends Component
             })
             ->latest();
 
+        $viewing = $this->viewingId !== null
+            ? EmployeePermission::query()->with(['employee:id,name,nippam', 'permission:id,name', 'approver:id,name'])->find($this->viewingId)
+            : null;
+
         return view('livewire.panel.permissions.index', [
             'permissions' => $query->paginate(15),
             'employee' => $employee,
             'canManage' => $canManage,
             'canApprove' => $canApprove,
+            'viewing' => $viewing,
+            'permissionTypes' => MasterEmployeePermission::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all(),
         ]);
     }
 }

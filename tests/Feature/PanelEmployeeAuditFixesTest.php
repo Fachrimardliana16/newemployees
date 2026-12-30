@@ -336,7 +336,7 @@ class PanelEmployeeAuditFixesTest extends TestCase
 
         $this->actingAs($admin);
 
-        $response = \App\Filament\Employee\Resources\EmployeeResource::employeeExportCsvResponse([$employee->id]);
+        $response = \App\Services\EmployeeImportService::employeeExportCsvResponse([$employee->id]);
 
         ob_start();
         $response->sendContent();

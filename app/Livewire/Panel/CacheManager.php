@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Panel;
 
+use App\Support\AppCache;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
@@ -25,7 +26,8 @@ class CacheManager extends Component
         // payloads live in the default cache store, so cache:clear could erase
         // an import that is still being processed. Application cache has its
         // own explicit action below.
-        $this->runActions(['config:clear', 'route:clear', 'view:clear'], 'Cache konfigurasi, route, dan view berhasil dibersihkan.');
+        AppCache::forgetAllOperational();
+        $this->runActions(['config:clear', 'route:clear', 'view:clear'], 'Cache konfigurasi, route, view, dan cache operasional berhasil dibersihkan.');
     }
 
     public function clearApp(): void

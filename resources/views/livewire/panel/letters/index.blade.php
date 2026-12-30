@@ -70,19 +70,19 @@
                                 <td class="px-5 py-3">
                                     <div class="flex flex-wrap justify-end gap-1">
                                         @if ($row->pdf_file_path)
-                                            <a href="{{ \App\Support\PanelFiles::url($row->pdf_file_path) }}" target="_blank" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">PDF</a>
+                                            <a href="{{ \App\Support\PanelFiles::url($row->pdf_file_path) }}" target="_blank" class="panel-action panel-action-primary">PDF</a>
                                         @endif
 
                                         @if ($row->signed_file_path)
-                                            <a href="{{ \App\Support\PanelFiles::url($row->signed_file_path) }}" target="_blank" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">Arsip TTD</a>
+                                            <a href="{{ \App\Support\PanelFiles::url($row->signed_file_path) }}" target="_blank" class="panel-action panel-action-neutral">Arsip TTD</a>
                                         @endif
 
                                         @if ($row->visit_file_path)
-                                            <a href="{{ \App\Support\PanelFiles::url($row->visit_file_path) }}" target="_blank" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">Kunjungan</a>
+                                            <a href="{{ \App\Support\PanelFiles::url($row->visit_file_path) }}" target="_blank" class="panel-action panel-action-neutral">Kunjungan</a>
                                         @endif
 
                                         @if ($row->status !== 'selesai')
-                                            <button type="button" wire:click="openUpload({{ $recordId }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">
+                                            <button type="button" wire:click="openUpload({{ $recordId }})" class="panel-action panel-action-success">
                                                 Selesaikan
                                             </button>
                                         @endif
@@ -106,27 +106,35 @@
         </div>
 
         @if ($uploadingId && $uploading)
-            <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-                <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-                    <h3 class="text-lg font-bold text-slate-900">Selesaikan {{ $meta['label'] }}</h3>
-                    <p class="mt-1 text-sm text-slate-500">
-                        Unggah scan cap kunjungan untuk <span class="font-semibold text-slate-700">{{ $uploading->registration_number }}</span>.
-                    </p>
+            <div class="panel-modal-backdrop">
+                <div class="panel-modal-sheet max-w-md">
+                    <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
+                    <div class="panel-modal-header">
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-900">Selesaikan {{ $meta['label'] }}</h3>
+                            <p class="mt-0.5 text-sm text-slate-500">
+                                Unggah scan cap kunjungan untuk <span class="font-semibold text-slate-700">{{ $uploading->registration_number }}</span>.
+                            </p>
+                        </div>
+                        <button type="button" wire:click="cancelUpload" class="rounded-xl p-1.5 text-slate-400 transition hover:bg-brand-50 hover:text-brand-700" aria-label="Tutup">
+                            <x-panel.icon name="x" class="h-5 w-5" />
+                        </button>
+                    </div>
 
-                    <div class="mt-4">
+                    <div class="mt-5">
                         <label class="panel-label" for="visit-file">File Scan (PDF)</label>
                         <input
                             id="visit-file"
                             type="file"
                             wire:model="visitFile"
                             accept=".pdf"
-                            class="panel-input file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-brand-700"
+                            class="block w-full rounded-xl border border-dashed border-brand-200 bg-brand-50/40 px-3 py-3 text-sm text-slate-600 transition hover:bg-brand-50/70 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-brand-700"
                         >
                         @error('visitFile') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
-                        <p class="mt-1 text-xs text-slate-400">Maks. 10 MB.</p>
+                        <p class="mt-1.5 text-xs text-slate-400">PDF, maks. 10 MB.</p>
                     </div>
 
-                    <div class="mt-6 flex justify-end gap-2">
+                    <div class="panel-modal-footer">
                         <button type="button" wire:click="cancelUpload" class="panel-btn-secondary">Batal</button>
                         <button type="button" wire:click="saveUpload" class="panel-btn-primary" wire:loading.attr="disabled">Unggah & selesaikan</button>
                     </div>

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\PanelFiles;
 use App\Traits\HasUserTracking;
 use App\Traits\LogsActivityTrait;
 use Illuminate\Database\Eloquent\Model;
@@ -84,7 +85,9 @@ class EmployeeBusinessTravelLetter extends Model
         });
 
         static::deleting(function (self $model) {
-            $model->deleteStoredBuktiRealisasiFiles($model->extractBuktiRealisasiFiles($model->bukti_realisasi));
+            if ($model->isForceDeleting()) {
+                $model->deleteStoredBuktiRealisasiFiles($model->extractBuktiRealisasiFiles($model->bukti_realisasi));
+            }
         });
 
         static::creating(function ($model) {
@@ -119,6 +122,8 @@ class EmployeeBusinessTravelLetter extends Model
     protected function deleteStoredBuktiRealisasiFiles(array $paths): void
     {
         foreach (array_unique(array_filter($paths)) as $path) {
+            PanelFiles::delete($path);
+
             if (Storage::disk('public')->exists($path)) {
                 Storage::disk('public')->delete($path);
             }

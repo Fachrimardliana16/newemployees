@@ -11,7 +11,7 @@
             <div class="relative h-40 w-40 shrink-0 rounded-full" style="background: {{ $chart['gradient'] }}" role="img" aria-label="{{ $title }}">
                 <div class="absolute inset-[18%] rounded-full bg-white"></div>
                 <div class="absolute inset-0 flex flex-col items-center justify-center">
-                    <span class="text-2xl font-bold tracking-tight text-slate-900">{{ number_format($chart['total'], 0, ',', '.') }}</span>
+                    <span class="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">{{ number_format($chart['total'], 0, ',', '.') }}</span>
                     <span class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Total</span>
                 </div>
             </div>
@@ -21,8 +21,8 @@
                     <div class="flex items-center gap-2 text-sm">
                         <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {{ $segment['color'] }}"></span>
                         <span class="min-w-0 flex-1 truncate text-slate-600">{{ $segment['label'] }}</span>
-                        <span class="font-semibold text-slate-900">{{ number_format($segment['value'], 0, ',', '.') }}</span>
-                        <span class="w-12 text-right text-xs text-slate-400">{{ $segment['percent'] }}%</span>
+                        <span class="font-semibold text-slate-900 tabular-nums">{{ number_format($segment['value'], 0, ',', '.') }}</span>
+                        <span class="w-12 text-right text-xs text-slate-400 tabular-nums">{{ $segment['percent'] }}%</span>
                     </div>
                 @endforeach
             </div>

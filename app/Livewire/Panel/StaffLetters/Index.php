@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\EmployeeAssignmentLetter;
 use App\Models\EmployeeBusinessTravelLetter;
 use App\Models\MasterEmployeePosition;
+use App\Models\MasterStandarHargaSatuan;
 use App\Services\LetterNumberService;
 use App\Services\NotificationService;
 use App\Support\PanelContext;
@@ -14,6 +15,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
@@ -22,10 +24,12 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Manajemen surat tugas dan perjalanan dinas untuk panel kepegawaian:
- * buat/ubah surat, cetak PDF, unggah arsip TTD, dan selesaikan kunjungan.
+ * repeater pegawai tambahan, bukti realisasi, kalkulasi SHS otomatis,
+ * cetak PDF, arsip TTD, selesaikan kunjungan, dan rekap laporan.
  */
 #[Layout('layouts.panel')]
 #[Title('Surat Resmi')]
@@ -34,17 +38,44 @@ class Index extends Component
     use WithFileUploads;
     use WithPagination;
 
+    /** @var array<string, string> */
+    private const SHS_CATEGORIES = [
+        'DALAM WILAYAH PURBALINGGA (min. 15 Km)' => 'Dalam Wilayah Purbalingga',
+        'PERJALANAN DINAS LUAR WILAYAH' => 'Perjalanan Dinas Luar Wilayah',
+        'REPRESENTASI PERJALANAN DINAS' => 'Representasi Perjalanan Dinas',
+    ];
+
     public string $type = 'tugas';
 
     #[Url(as: 'q', except: '')]
     public string $search = '';
 
+    #[Url(except: '')]
+    public string $filterStatus = '';
+
+    public string $filterFrom = '';
+
+    public string $filterTo = '';
+
+    public string $trashed = '';
+
     /** @var array<string, mixed> */
     public array $form = [];
+
+    /** @var array<int, array<string, mixed>> */
+    public array $additionalEmployees = [];
+
+    /** @var array<int, array<string, mixed>> */
+    public array $buktiRealisasi = [];
+
+    /** @var array<int, mixed> */
+    public array $buktiUploads = [];
 
     public bool $showForm = false;
 
     public ?int $editingId = null;
+
+    public ?int $viewingId = null;
 
     public ?int $deletingId = null;
 
@@ -67,11 +98,237 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function updatedFilterStatus(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedFilterFrom(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedFilterTo(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedTrashed(): void
+    {
+        $this->resetPage();
+    }
+
+    public function resetFilters(): void
+    {
+        $this->reset(['search', 'filterStatus', 'filterFrom', 'filterTo', 'trashed']);
+        $this->resetPage();
+    }
+
+    public function updatedForm(mixed $value, string $key): void
+    {
+        if ($this->type === 'tugas' && $key === 'assigning_employee_id' && filled($value)) {
+            $emp = Employee::query()->find((int) $value);
+            if ($emp && $emp->employee_position_id) {
+                $this->form['employee_position_id'] = (string) $emp->employee_position_id;
+            }
+        }
+
+        if ($key === 'is_manual_signatory') {
+            if ($value) {
+                $this->form['signatory_employee_id'] = '';
+            } else {
+                $this->form['signatory_name'] = '';
+                $this->form['signatory_position'] = '';
+            }
+        }
+
+        if ($key === 'signatory_employee_id' && filled($value)) {
+            $sig = Employee::getSignatoryById((int) $value);
+            if ($sig) {
+                $this->form['signatory_name'] = (string) $sig->name;
+                $this->form['signatory_position'] = (string) ($sig->position?->name ?? '');
+            }
+        }
+
+        if ($this->type === 'dinas') {
+            if ($key === 'shs_category') {
+                $this->form['shs_location'] = '';
+                $this->form['pocket_money_cost'] = 0;
+            }
+
+            if (in_array($key, ['start_date', 'end_date', 'employee_id', 'shs_category', 'shs_location', 'accommodation_reserve_cost'], true)) {
+                $this->recalculateTravelCosts();
+            }
+        }
+    }
+
+    public function addAdditionalEmployee(): void
+    {
+        $this->additionalEmployees[] = [
+            'employee_id' => '',
+            'position' => '',
+            'pocket_money_cost' => 0,
+        ];
+        if ($this->type === 'dinas') {
+            $this->recalculateTravelCosts();
+        }
+    }
+
+    public function removeAdditionalEmployee(int $index): void
+    {
+        if (isset($this->additionalEmployees[$index])) {
+            unset($this->additionalEmployees[$index]);
+            $this->additionalEmployees = array_values($this->additionalEmployees);
+        }
+        if ($this->type === 'dinas') {
+            $this->recalculateTravelCosts();
+        }
+    }
+
+    public function updatedAdditionalEmployees(mixed $value, string $key): void
+    {
+        if (preg_match('/^(\d+)\.employee_id$/', $key, $matches)) {
+            $idx = (int) $matches[1];
+            if (filled($value)) {
+                $emp = Employee::with(['position', 'grade'])->find((int) $value);
+                if ($emp) {
+                    $this->additionalEmployees[$idx]['position'] = (string) ($emp->position?->name ?? '');
+                    if ($this->type === 'dinas') {
+                        $this->additionalEmployees[$idx]['pocket_money_cost'] = self::resolvePocketMoneyAmount(
+                            (int) $emp->id,
+                            $this->form['shs_category'] ?? null,
+                            $this->form['shs_location'] ?? null,
+                        );
+                    }
+                }
+            } else {
+                $this->additionalEmployees[$idx]['position'] = '';
+                $this->additionalEmployees[$idx]['pocket_money_cost'] = 0;
+            }
+
+            if ($this->type === 'dinas') {
+                $this->recalculateTravelCosts();
+            }
+        }
+    }
+
+    public function addBuktiRealisasi(): void
+    {
+        $this->buktiRealisasi[] = [
+            'nama_dokumen' => '',
+            'nominal' => '',
+            'keterangan' => '',
+            'foto_bukti' => null,
+        ];
+    }
+
+    public function removeBuktiRealisasi(int $index): void
+    {
+        if (isset($this->buktiRealisasi[$index])) {
+            unset($this->buktiRealisasi[$index]);
+            $this->buktiRealisasi = array_values($this->buktiRealisasi);
+        }
+        if (isset($this->buktiUploads[$index])) {
+            unset($this->buktiUploads[$index]);
+            $this->buktiUploads = array_values($this->buktiUploads);
+        }
+    }
+
+    public static function resolvePocketMoneyAmount(?int $employeeId, ?string $shsCategory, ?string $shsLocation): float
+    {
+        if (! $employeeId || blank($shsCategory) || blank($shsLocation)) {
+            return 0;
+        }
+
+        $employee = Employee::with(['position', 'grade'])->find($employeeId);
+
+        if (! $employee) {
+            return 0;
+        }
+
+        $mappedSpesifikasi = trim(MasterStandarHargaSatuan::mapPositionToSpesifikasi(
+            $employee->position->name ?? '',
+            $employee->grade->name ?? null
+        ));
+
+        $normalizedLocation = trim((string) preg_replace('/\s+/', ' ', (string) $shsLocation));
+        $baseLocation = preg_match('/^ZONA\s+[IVXLCDM]+/i', $normalizedLocation, $matches)
+            ? strtoupper($matches[0])
+            : $normalizedLocation;
+
+        $shs = MasterStandarHargaSatuan::query()
+            ->where('category', $shsCategory)
+            ->whereRaw('TRIM(spesifikasi) = ?', [$mappedSpesifikasi])
+            ->where(function ($query) use ($normalizedLocation, $baseLocation): void {
+                $query->whereRaw('TRIM(location) = ?', [$normalizedLocation]);
+
+                if ($baseLocation !== '') {
+                    $query->orWhereRaw('TRIM(location) LIKE ?', [$baseLocation.'%']);
+                }
+            })
+            ->orderByRaw('CASE WHEN TRIM(location) = ? THEN 0 ELSE 1 END', [$normalizedLocation])
+            ->first();
+
+        return (float) ($shs?->amount ?? 0);
+    }
+
+    public function recalculateTravelCosts(): void
+    {
+        if ($this->type !== 'dinas') {
+            return;
+        }
+
+        $days = 0;
+        if (! empty($this->form['start_date']) && ! empty($this->form['end_date'])) {
+            $start = Carbon::parse($this->form['start_date']);
+            $end = Carbon::parse($this->form['end_date']);
+            if ($end->greaterThanOrEqualTo($start)) {
+                $days = (int) $start->diffInDays($end) + 1;
+            }
+        }
+
+        $shsCategory = $this->form['shs_category'] ?? null;
+        $shsLocation = $this->form['shs_location'] ?? null;
+
+        $mainEmpId = ! empty($this->form['employee_id']) ? (int) $this->form['employee_id'] : null;
+        $mainPocket = self::resolvePocketMoneyAmount($mainEmpId, $shsCategory, $shsLocation);
+        $this->form['pocket_money_cost'] = $mainPocket;
+
+        $totalEmployees = $mainEmpId ? 1 : 0;
+        $totalPocket = $mainPocket * $days;
+
+        foreach ($this->additionalEmployees as $idx => $row) {
+            $empId = ! empty($row['employee_id']) ? (int) $row['employee_id'] : null;
+            if (! $empId) {
+                continue;
+            }
+
+            $pocket = self::resolvePocketMoneyAmount($empId, $shsCategory, $shsLocation);
+            $this->additionalEmployees[$idx]['pocket_money_cost'] = $pocket;
+            $totalEmployees++;
+            $totalPocket += ($pocket * $days);
+        }
+
+        $accReserve = is_numeric($this->form['accommodation_reserve_cost'] ?? null)
+            ? (float) $this->form['accommodation_reserve_cost']
+            : 0.0;
+
+        $grandTotal = $accReserve + $totalPocket;
+
+        $this->form['trip_duration_days'] = $days;
+        $this->form['total_employees'] = $totalEmployees;
+        $this->form['total_cost'] = $grandTotal;
+        $this->form['business_trip_expenses'] = $grandTotal;
+    }
+
     public function openCreate(): void
     {
         $meta = $this->meta();
 
         $this->editingId = null;
+        $this->additionalEmployees = [];
+        $this->buktiRealisasi = [];
+        $this->buktiUploads = [];
         $this->form = [
             'registration_number' => $this->type === 'tugas'
                 ? LetterNumberService::generateAssignmentNumber()
@@ -80,6 +337,12 @@ class Index extends Component
             'end_date' => now()->format('Y-m-d'),
             'status' => 'on progress',
             'is_manual_signatory' => false,
+            'accommodation_reserve_cost' => 0,
+            'pocket_money_cost' => 0,
+            'total_cost' => 0,
+            'business_trip_expenses' => 0,
+            'trip_duration_days' => 1,
+            'total_employees' => 0,
         ];
 
         foreach ($meta['fields'] as $field) {
@@ -98,6 +361,7 @@ class Index extends Component
         $meta = $this->meta();
 
         $this->editingId = $id;
+        $this->buktiUploads = [];
         $this->form = [];
 
         foreach ($meta['fields'] as $field) {
@@ -110,8 +374,38 @@ class Index extends Component
             $this->form[$field['name']] = $value;
         }
 
+        $this->form['is_manual_signatory'] = empty($record->signatory_employee_id) && filled($record->signatory_name);
+
+        if ($this->type === 'dinas') {
+            $this->form['accommodation_reserve_cost'] = (float) ($record->accommodation_reserve_cost ?? 0);
+            $this->form['pocket_money_cost'] = (float) ($record->pocket_money_cost ?? 0);
+            $this->form['total_cost'] = (float) ($record->total_cost ?? 0);
+            $this->form['business_trip_expenses'] = (float) ($record->business_trip_expenses ?? 0);
+            $this->form['trip_duration_days'] = (int) ($record->trip_duration_days ?? 0);
+            $this->form['total_employees'] = (int) ($record->total_employees ?? 0);
+            $this->buktiRealisasi = is_array($record->bukti_realisasi) ? array_values($record->bukti_realisasi) : [];
+        } else {
+            $this->buktiRealisasi = [];
+        }
+
+        $this->additionalEmployees = is_array($record->additional_employees_detail)
+            ? array_values($record->additional_employees_detail)
+            : [];
+
         $this->resetValidation();
         $this->showForm = true;
+    }
+
+    public function openView(int $id): void
+    {
+        $this->authorizeLetter('view');
+        $this->findRecord($id, withTrashed: true);
+        $this->viewingId = $id;
+    }
+
+    public function closeView(): void
+    {
+        $this->viewingId = null;
     }
 
     public function save(): void
@@ -129,32 +423,139 @@ class Index extends Component
         $attributes = [];
 
         foreach ($meta['fields'] as $field) {
+            if ($field['name'] === 'is_manual_signatory') {
+                continue;
+            }
             $rules['form.'.$field['name']] = $field['rules'];
             $attributes['form.'.$field['name']] = mb_strtolower($field['label']);
         }
 
         $rules['form.end_date'] = 'required|date|after_or_equal:form.start_date';
+        $rules['buktiUploads.*'] = ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:4096'];
+
+        if ($this->type === 'dinas') {
+            $rules['form.accommodation_reserve_cost'] = ['nullable', 'numeric', 'min:0'];
+        }
 
         $this->validate($rules, [], $attributes);
+
+        if ($this->type === 'dinas') {
+            $this->recalculateTravelCosts();
+        }
 
         $values = [];
 
         foreach ($meta['fields'] as $field) {
+            if ($field['name'] === 'is_manual_signatory') {
+                continue;
+            }
             $value = $this->form[$field['name']] ?? null;
             $values[$field['name']] = $value === '' ? null : $value;
         }
 
+        // Normalize signatory info
+        if (! empty($this->form['is_manual_signatory'])) {
+            $values['signatory_employee_id'] = null;
+        } elseif (! empty($values['signatory_employee_id'])) {
+            $sig = Employee::getSignatoryById((int) $values['signatory_employee_id']);
+            if ($sig) {
+                $values['signatory_name'] = $sig->name;
+                $values['signatory_position'] = $sig->position?->name ?? ($values['signatory_position'] ?? null);
+            }
+        }
+
+        // Clean additional_employees_detail & additional_employee_ids
+        $cleanDetails = [];
+        $cleanIds = [];
+        foreach ($this->additionalEmployees as $row) {
+            $empId = ! empty($row['employee_id']) ? (int) $row['employee_id'] : null;
+            if (! $empId) {
+                continue;
+            }
+            $emp = Employee::with(['position', 'grade'])->find($empId);
+            $detail = [
+                'employee_id' => $empId,
+                'position' => $emp?->position?->name ?? (string) ($row['position'] ?? ''),
+            ];
+            if ($this->type === 'dinas') {
+                $detail['pocket_money_cost'] = (float) ($row['pocket_money_cost'] ?? self::resolvePocketMoneyAmount(
+                    $empId,
+                    $values['shs_category'] ?? null,
+                    $values['shs_location'] ?? null,
+                ));
+            }
+            $cleanDetails[] = $detail;
+            $cleanIds[] = $empId;
+        }
+
+        $values['additional_employees_detail'] = $cleanDetails;
+        $values['additional_employee_ids'] = array_values(array_unique($cleanIds));
+
+        if ($this->type === 'dinas') {
+            $values['accommodation_reserve_cost'] = (float) ($this->form['accommodation_reserve_cost'] ?? 0);
+            $values['pocket_money_cost'] = (float) ($this->form['pocket_money_cost'] ?? 0);
+            $values['total_cost'] = (float) ($this->form['total_cost'] ?? 0);
+            $values['business_trip_expenses'] = (float) ($this->form['business_trip_expenses'] ?? 0);
+            $values['trip_duration_days'] = (int) ($this->form['trip_duration_days'] ?? 0);
+            $values['total_employees'] = (int) ($this->form['total_employees'] ?? 0);
+
+            $cleanBukti = [];
+            foreach ($this->buktiRealisasi as $idx => $item) {
+                $nama = trim((string) ($item['nama_dokumen'] ?? ''));
+                $nominal = $item['nominal'] ?? '';
+                $foto = $item['foto_bukti'] ?? null;
+
+                if (! empty($this->buktiUploads[$idx])) {
+                    $foto = PanelFiles::storeOptimized($this->buktiUploads[$idx], 'business-travel-proof', 'local', 1600, 80);
+                }
+
+                if ($nama === '' && $nominal === '' && ! $foto) {
+                    continue;
+                }
+
+                $cleanBukti[] = [
+                    'nama_dokumen' => $nama,
+                    'nominal' => is_numeric($nominal) ? (float) $nominal : 0,
+                    'keterangan' => trim((string) ($item['keterangan'] ?? '')),
+                    'foto_bukti' => $foto,
+                ];
+            }
+            $values['bukti_realisasi'] = $cleanBukti;
+        }
+
         /** @var class-string<Model> $model */
         $model = $meta['model'];
+        $saved = null;
 
         if ($this->editingId !== null) {
-            $this->findRecord($this->editingId)->update($values);
+            $saved = $this->findRecord($this->editingId);
+            $hadPdf = filled($saved->pdf_file_path);
+            $saved->update($values);
             $message = $meta['label'].' berhasil diperbarui.';
+
+            if ($hadPdf) {
+                $this->generatePdf($saved->id, silent: true);
+            }
         } else {
+            $regNumber = trim((string) ($values['registration_number'] ?? ''));
+            $existsQuery = $model::withTrashed();
+
+            if ($regNumber === '' || $existsQuery->where('registration_number', $regNumber)->exists()) {
+                $values['registration_number'] = $this->type === 'tugas'
+                    ? LetterNumberService::generateAssignmentNumber()
+                    : LetterNumberService::generateBusinessTravelNumber();
+            }
+
             $values['users_id'] = Auth::id();
             $values['status'] = 'on progress';
-            $model::create($values);
+            $saved = $model::create($values);
             $message = $meta['label'].' berhasil dibuat.';
+
+            $this->notifyLetterParticipants(
+                $saved,
+                'Surat '.$meta['label'].' baru',
+                'Surat '.$saved->registration_number.' telah dibuat dan melibatkan Anda.',
+            );
         }
 
         $this->closeForm();
@@ -164,11 +565,11 @@ class Index extends Component
 
     public function closeForm(): void
     {
-        $this->reset(['showForm', 'editingId', 'form']);
+        $this->reset(['showForm', 'editingId', 'form', 'additionalEmployees', 'buktiRealisasi', 'buktiUploads']);
         $this->resetValidation();
     }
 
-    public function generatePdf(int $id): void
+    public function generatePdf(int $id, bool $silent = false): void
     {
         $this->authorizeLetter('view');
 
@@ -203,8 +604,34 @@ class Index extends Component
         $pdf->save($fullPath);
         $record->update(['pdf_file_path' => $path]);
 
-        session()->flash('success', 'PDF berhasil dibuat. Gunakan tautan PDF untuk mengunduh.');
-        $this->resetPage();
+        if (! $silent) {
+            session()->flash('success', 'PDF berhasil dibuat. Gunakan tautan PDF untuk mengunduh.');
+            $this->resetPage();
+        }
+    }
+
+    public function exportReport(): StreamedResponse
+    {
+        $this->authorizeLetter('view_any');
+
+        $meta = $this->meta();
+        $records = $this->listQuery()->orderByDesc('start_date')->get();
+
+        $pdf = Pdf::loadView('pdf.staff-letters-report', [
+            'type' => $this->type,
+            'title' => 'Rekap '.$meta['title'],
+            'records' => $records,
+            'from' => $this->filterFrom,
+            'to' => $this->filterTo,
+            'status' => $this->filterStatus,
+            'generated_at' => now()->translatedFormat('d F Y H:i'),
+        ])->setPaper('a4', 'landscape');
+
+        $filename = 'Rekap_'.str_replace(' ', '_', $meta['label']).'_'.now()->format('Ymd_His').'.pdf';
+
+        return response()->streamDownload(function () use ($pdf): void {
+            echo $pdf->output();
+        }, $filename);
     }
 
     public function openUpload(int $id, string $kind): void
@@ -257,7 +684,7 @@ class Index extends Component
         }
 
         $directory = $this->uploadKind === 'signed' ? $meta['signed_dir'] : $meta['visit_dir'];
-        $path = $this->uploadFile->store($directory, 'local');
+        $path = PanelFiles::storeOptimized($this->uploadFile, $directory, 'local', 1600, 80);
 
         if ($this->uploadKind === 'signed') {
             $oldPath = $record->signed_file_path;
@@ -267,7 +694,11 @@ class Index extends Component
                 PanelFiles::delete($oldPath);
             }
 
-            $this->notifySignedUpload($record);
+            $this->notifyLetterParticipants(
+                $record,
+                'Surat '.$meta['label'].' siap',
+                'Surat '.$record->registration_number.' sudah ditandatangani dan perlu Anda selesaikan.',
+            );
             session()->flash('success', 'Arsip surat bertanda tangan berhasil diunggah.');
         } else {
             $oldPath = $record->visit_file_path;
@@ -283,22 +714,25 @@ class Index extends Component
         $this->cancelUpload();
     }
 
-    private function notifySignedUpload(Model $record): void
+    private function notifyLetterParticipants(Model $record, string $title, string $message): void
     {
-        $employeeId = $this->type === 'tugas'
+        $mainEmployeeId = $this->type === 'tugas'
             ? $record->assigning_employee_id
             : $record->employee_id;
 
-        $employee = Employee::query()->find($employeeId);
+        $additionalIds = is_array($record->additional_employee_ids) ? $record->additional_employee_ids : [];
+        $allIds = array_values(array_unique(array_filter(array_map('intval', array_merge([$mainEmployeeId], $additionalIds)))));
 
-        app(NotificationService::class)->sendToEmployee(
-            $employee,
-            'surat',
-            'Surat '.$this->meta()['label'].' siap',
-            'Surat '.$record->registration_number.' sudah ditandatangani dan perlu Anda selesaikan.',
-            route('panel.user.letters.index', ['type' => $this->type]),
-            'document-text',
-        );
+        if ($allIds === []) {
+            return;
+        }
+
+        $service = app(NotificationService::class);
+        $url = route('panel.user.letters.index', ['type' => $this->type]);
+
+        foreach (Employee::query()->whereIn('id', $allIds)->get() as $employee) {
+            $service->sendToEmployee($employee, 'surat', $title, $message, $url, 'document-text');
+        }
     }
 
     public function confirmDelete(int $id): void
@@ -328,20 +762,9 @@ class Index extends Component
             return;
         }
 
-        $files = array_filter([
-            $record->pdf_file_path,
-            $record->signed_file_path,
-            $record->visit_file_path,
-        ]);
-
         try {
             $record->delete();
-
-            foreach ($files as $file) {
-                PanelFiles::delete($file);
-            }
-
-            session()->flash('success', $this->meta()['label'].' berhasil dihapus.');
+            session()->flash('success', $this->meta()['label'].' berhasil dipindahkan ke sampah.');
         } catch (QueryException) {
             session()->flash('error', 'Surat tidak bisa dihapus karena masih dipakai data lain.');
         }
@@ -350,21 +773,72 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function restore(int $id): void
+    {
+        $this->authorizeLetter('delete');
+        $record = $this->findRecord($id, withTrashed: true);
+        $record->restore();
+        session()->flash('success', $this->meta()['label'].' berhasil dipulihkan.');
+    }
+
+    public function forceDelete(int $id): void
+    {
+        $this->authorizeLetter('delete');
+        $record = $this->findRecord($id, withTrashed: true);
+
+        $files = array_filter([
+            $record->pdf_file_path,
+            $record->signed_file_path,
+            $record->visit_file_path,
+        ]);
+
+        try {
+            $record->forceDelete();
+            foreach ($files as $file) {
+                PanelFiles::delete($file);
+            }
+            session()->flash('success', $this->meta()['label'].' berhasil dihapus permanen.');
+        } catch (QueryException) {
+            session()->flash('error', 'Surat tidak bisa dihapus permanen karena masih dipakai data lain.');
+        }
+    }
+
     public function render(): View
     {
         $this->authorizeLetter('view_any');
 
         $meta = $this->meta();
 
+        $shsLocationOptions = [];
+        if ($this->type === 'dinas' && ! empty($this->form['shs_category'])) {
+            $locations = MasterStandarHargaSatuan::query()
+                ->where('category', $this->form['shs_category'])
+                ->distinct()
+                ->pluck('location');
+
+            $grouped = [];
+            foreach ($locations as $loc) {
+                $base = preg_match('/^ZONA\s+[IVXLCDM]+/i', (string) $loc, $m) ? strtoupper($m[0]) : (string) $loc;
+                if (! isset($grouped[$base]) || strlen((string) $loc) > strlen((string) $grouped[$base])) {
+                    $grouped[$base] = (string) $loc;
+                }
+            }
+            $shsLocationOptions = array_combine(array_values($grouped), array_values($grouped)) ?: [];
+        }
+
         return view('livewire.panel.staff-letters.index', [
             'meta' => $meta,
             'employees' => Employee::query()->orderBy('name')->pluck('name', 'id'),
+            'signatories' => Employee::getSignatoryEmployees(),
             'positions' => MasterEmployeePosition::query()->orderBy('name')->pluck('name', 'id'),
+            'shsCategories' => self::SHS_CATEGORIES,
+            'shsLocationOptions' => $shsLocationOptions,
             'items' => $this->listQuery()
                 ->orderByDesc('start_date')
                 ->paginate(15),
             'deleting' => $this->deletingId !== null ? $this->findRecord($this->deletingId) : null,
             'uploading' => $this->uploadingId !== null ? $this->findRecord($this->uploadingId) : null,
+            'viewing' => $this->viewingId !== null ? $this->findRecord($this->viewingId, withTrashed: true) : null,
             'canCreate' => $this->hasLetterPermission('create'),
             'canUpdate' => $this->hasLetterPermission('update'),
             'canDelete' => $this->hasLetterPermission('delete'),
@@ -413,7 +887,7 @@ class Index extends Component
             default => [
                 'label' => 'Perjalanan Dinas',
                 'title' => 'Perjalanan Dinas',
-                'description' => 'Kelola surat perjalanan dinas, cetak PDF, dan arsipkan hasilnya.',
+                'description' => 'Kelola surat perjalanan dinas, kalkulasi SHS otomatis, bukti realisasi, dan arsip TTD.',
                 'model' => EmployeeBusinessTravelLetter::class,
                 'search' => ['registration_number', 'destination', 'purpose_of_trip'],
                 'pdf_view' => 'pdf.business-travel-letter',
@@ -435,12 +909,13 @@ class Index extends Component
                     self::text('pasal', 'Pasal / Dasar Hukum'),
                     self::date('start_date', 'Tanggal Berangkat', true),
                     self::date('end_date', 'Tanggal Kembali', true),
-                    self::employee('employee_id', 'Pegawai'),
+                    self::employee('employee_id', 'Pegawai Utama'),
                     self::text('destination', 'Kota / Tempat Tujuan', true),
                     self::textarea('destination_detail', 'Detail Alamat Destinasi'),
                     self::textarea('purpose_of_trip', 'Maksud Perjalanan', true),
                     self::text('shs_category', 'Kategori SHS'),
                     self::text('shs_location', 'Zona / Wilayah SHS'),
+                    self::textarea('description', 'Keterangan Tambahan'),
                     self::toggle('is_manual_signatory', 'Input Manual Penandatangan', false),
                     self::employee('signatory_employee_id', 'Penandatangan (Pegawai)', false),
                     self::text('signatory_name', 'Nama Penandatangan (Manual)'),
@@ -468,6 +943,11 @@ class Index extends Component
         $model = $meta['model'];
 
         return $model::query()
+            ->when($this->trashed === 'with', fn (Builder $q) => $q->withTrashed())
+            ->when($this->trashed === 'only', fn (Builder $q) => $q->onlyTrashed())
+            ->when($this->filterStatus !== '', fn (Builder $q) => $q->where('status', $this->filterStatus))
+            ->when($this->filterFrom !== '', fn (Builder $q) => $q->whereDate('start_date', '>=', $this->filterFrom))
+            ->when($this->filterTo !== '', fn (Builder $q) => $q->whereDate('end_date', '<=', $this->filterTo))
             ->when($this->search !== '', function (Builder $query) use ($meta): void {
                 $term = '%'.$this->search.'%';
 
@@ -493,13 +973,14 @@ class Index extends Component
         abort_unless($this->hasLetterPermission($action), 403);
     }
 
-    private function findRecord(int $id): Model
+    private function findRecord(int $id, bool $withTrashed = false): Model
     {
         $meta = $this->meta();
         /** @var class-string<Model> $model */
         $model = $meta['model'];
 
-        $record = $model::query()->find($id);
+        $query = $withTrashed ? $model::withTrashed() : $model::query();
+        $record = $query->find($id);
 
         abort_unless($record, 404);
 
@@ -552,19 +1033,5 @@ class Index extends Component
     private static function toggle(string $name, string $label, bool $default = true): array
     {
         return ['name' => $name, 'type' => 'toggle', 'label' => $label, 'default' => $default, 'rules' => 'boolean'];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private static function status(): array
-    {
-        return [
-            'name' => 'status',
-            'type' => 'select',
-            'label' => 'Status Surat',
-            'default' => 'on progress',
-            'rules' => 'required|in:on progress,selesai',
-        ];
     }
 }

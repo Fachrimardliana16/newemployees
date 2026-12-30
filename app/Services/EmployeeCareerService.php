@@ -10,6 +10,7 @@ use App\Models\EmployeeMutation;
 use App\Models\EmployeePeriodicSalaryIncrease;
 use App\Models\EmployeePromotion;
 use App\Models\EmployeeRetirement;
+use App\Models\MasterDepartment;
 use App\Models\MasterEmployeeServiceGrade;
 use App\Models\MasterEmployeeStatusEmployment;
 use App\Models\User;
@@ -60,21 +61,33 @@ class EmployeeCareerService
 
         $employee->update($data);
 
-        EmployeeAgreement::query()
-            ->where('employees_id', $employee->id)
+        $activeAgreements = EmployeeAgreement::query()
             ->where('is_active', true)
-            ->update(['is_active' => false]);
+            ->where(function ($query) use ($employee): void {
+                $query->where('employees_id', $employee->id);
+
+                if (filled($employee->email)) {
+                    $query->orWhere(function ($emailQuery) use ($employee): void {
+                        $emailQuery->whereNull('employees_id')
+                            ->where('email', $employee->email);
+                    });
+                }
+            });
+
+        $activeAgreements->update(['is_active' => false]);
 
         $this->markApplied($record);
     }
 
     private function applyMutation(EmployeeMutation $record): void
     {
-        $this->employee($record->employee_id)->update([
-            'departments_id' => $record->new_department_id,
-            'sub_department_id' => $record->new_sub_department_id,
-            'employee_position_id' => $record->new_position_id,
-        ]);
+        $this->employee($record->employee_id)->update(array_merge(
+            $this->departmentColumns($record->new_department_id ? (int) $record->new_department_id : null),
+            [
+                'sub_department_id' => $record->new_sub_department_id,
+                'employee_position_id' => $record->new_position_id,
+            ]
+        ));
 
         $this->markApplied($record);
     }
@@ -113,11 +126,13 @@ class EmployeeCareerService
 
     private function applyCareerMovement(EmployeeCareerMovement $record): void
     {
-        $this->employee($record->employee_id)->update([
-            'departments_id' => $record->new_department_id,
-            'sub_department_id' => $record->new_sub_department_id,
-            'employee_position_id' => $record->new_position_id,
-        ]);
+        $this->employee($record->employee_id)->update(array_merge(
+            $this->departmentColumns($record->new_department_id ? (int) $record->new_department_id : null),
+            [
+                'sub_department_id' => $record->new_sub_department_id,
+                'employee_position_id' => $record->new_position_id,
+            ]
+        ));
 
         $this->markApplied($record);
     }
@@ -135,8 +150,16 @@ class EmployeeCareerService
             'agreement_date_end' => $record->retirement_date,
         ]);
 
-        if ($employee->users_id && ! $employee->user?->hasRole('superadmin')) {
-            User::query()->whereKey($employee->users_id)->update(['is_active' => false]);
+        $targetUser = null;
+
+        if ($employee->account_user_id) {
+            $targetUser = $employee->accountUser;
+        } elseif ($employee->users_id && $employee->user && ! $employee->user->hasAnyRole(['superadmin', 'admin'])) {
+            $targetUser = $employee->user;
+        }
+
+        if ($targetUser && ! $targetUser->hasAnyRole(['superadmin', 'admin'])) {
+            User::query()->whereKey($targetUser->id)->update(['is_active' => false]);
         }
 
         $this->markApplied($record, [
@@ -144,6 +167,36 @@ class EmployeeCareerService
             'approved_by' => Auth::id(),
             'approved_at' => now(),
         ]);
+    }
+
+    /**
+     * @return array{departments_id: int|null, bagian_id: int|null, cabang_id: int|null, unit_id: int|null}
+     */
+    private function departmentColumns(?int $departmentId): array
+    {
+        $columns = [
+            'departments_id' => $departmentId,
+            'bagian_id' => null,
+            'cabang_id' => null,
+            'unit_id' => null,
+        ];
+
+        if (! $departmentId) {
+            return $columns;
+        }
+
+        $department = MasterDepartment::query()->find($departmentId);
+        $type = strtolower(trim((string) $department?->type));
+
+        if ($type === 'bagian') {
+            $columns['bagian_id'] = $departmentId;
+        } elseif ($type === 'cabang') {
+            $columns['cabang_id'] = $departmentId;
+        } elseif ($type === 'unit') {
+            $columns['unit_id'] = $departmentId;
+        }
+
+        return $columns;
     }
 
     private function employee(mixed $employeeId): Employee

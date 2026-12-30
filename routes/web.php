@@ -1,19 +1,8 @@
 <?php
 
-use App\Filament\Employee\Resources\EmployeeResource;
-use App\Filament\Pages\Auth\Login;
+use App\Services\EmployeeImportService;
 use App\Http\Controllers\AdmsController;
 use App\Http\Controllers\Api\AttendanceController;
-use App\Http\Controllers\Mobile\MobileAttendanceController;
-use App\Http\Controllers\Mobile\MobileAuthController;
-use App\Http\Controllers\Mobile\MobileDailyReportController;
-use App\Http\Controllers\Mobile\MobileDashboardController;
-use App\Http\Controllers\Mobile\MobileDocumentController;
-use App\Http\Controllers\Mobile\MobileFamilyController;
-use App\Http\Controllers\Mobile\MobilePermissionController;
-use App\Http\Controllers\Mobile\MobileProfileController;
-use App\Http\Controllers\Mobile\MobileRetirementController;
-use App\Http\Controllers\Mobile\MobileTrainingController;
 use App\Http\Controllers\Panel\DocumentDownloadController;
 use App\Http\Controllers\Panel\EmployeePhotoController;
 use App\Http\Controllers\Panel\LogoutController;
@@ -28,6 +17,7 @@ use App\Livewire\Panel\BackupManager as PanelBackupManager;
 use App\Livewire\Panel\CacheManager as PanelCacheManager;
 use App\Livewire\Panel\Dashboard as PanelDashboard;
 use App\Livewire\Panel\Documents as PanelDocuments;
+use App\Livewire\Panel\Employees\Form as PanelEmployeeForm;
 use App\Livewire\Panel\Employees\Index as PanelEmployeeIndex;
 use App\Livewire\Panel\Employees\Show as PanelEmployeeShow;
 use App\Livewire\Panel\Letters\Index as PanelLettersIndex;
@@ -44,8 +34,11 @@ use App\Livewire\Panel\Permissions\Create as PanelPermissionCreate;
 use App\Livewire\Panel\Permissions\Index as PanelPermissionIndex;
 use App\Livewire\Panel\PersonalData\Index as PanelPersonalDataIndex;
 use App\Livewire\Panel\Profile as PanelProfile;
+use App\Livewire\Panel\Recruitment\Applications\Form as PanelRecruitmentApplicationForm;
 use App\Livewire\Panel\Recruitment\Applications\Index as PanelRecruitmentApplications;
 use App\Livewire\Panel\Recruitment\Applications\Show as PanelRecruitmentApplicationShow;
+use App\Livewire\Panel\Recruitment\Archives\Index as PanelRecruitmentArchives;
+use App\Livewire\Panel\Recruitment\Archives\Show as PanelRecruitmentArchiveShow;
 use App\Livewire\Panel\RecordAttendance as PanelRecordAttendance;
 use App\Livewire\Panel\Roles\Index as PanelRolesIndex;
 use App\Livewire\Panel\StaffCrud\Index as PanelStaffCrud;
@@ -82,51 +75,33 @@ Route::get('/image-view/{path}', SecureFileController::class)
     ->middleware(['auth', 'signed'])
     ->name('image-view');
 
-// Redirect root to user panel
-Route::redirect('/', '/user');
+// Redirect root to unified Livewire panel home
+Route::redirect('/', '/panel');
 
-Route::get('/login', Login::class)->name('login');
+Route::get('/login', PanelLogin::class)->name('login');
 Route::redirect('/admin/login', '/login');
 Route::redirect('/employee/login', '/login');
 Route::redirect('/user/login', '/login');
 
-// ─── Mobile PWA Portal ─────────────────────────────────────────
+// ─── Legacy Mobile Portal Redirects (Consolidated into Unified /panel PWA) ───
 Route::prefix('mobile')->name('mobile.')->group(function () {
-
-    // Auth (guest only)
-    Route::middleware('guest')->group(function () {
-        Route::get('/login', [MobileAuthController::class, 'showLogin'])->name('login');
-        Route::post('/login', [MobileAuthController::class, 'login'])->name('login.post');
-    });
-
-    // Logout
-    Route::post('/logout', [MobileAuthController::class, 'logout'])->name('logout')->middleware('auth');
-
-    // Protected routes
-    Route::middleware(['auth'])->group(function () {
-        Route::get('/', [MobileDashboardController::class, 'index'])->name('dashboard');
-        Route::get('/attendance', [MobileAttendanceController::class, 'index'])->name('attendance');
-        Route::post('/attendance', [MobileAttendanceController::class, 'store'])->name('attendance.store');
-        Route::get('/permissions', [MobilePermissionController::class, 'index'])->name('permissions');
-        Route::get('/permissions/create', [MobilePermissionController::class, 'create'])->name('permissions.create');
-        Route::post('/permissions', [MobilePermissionController::class, 'store'])->name('permissions.store');
-        Route::get('/permissions/{id}', [MobilePermissionController::class, 'show'])->name('permissions.show');
-        Route::get('/daily-reports', [MobileDailyReportController::class, 'index'])->name('daily-reports');
-        Route::post('/daily-reports', [MobileDailyReportController::class, 'store'])->name('daily-reports.store');
-        Route::get('/profile', [MobileProfileController::class, 'index'])->name('profile');
-        Route::get('/documents', [MobileDocumentController::class, 'index'])->name('documents');
-        Route::post('/documents', [MobileDocumentController::class, 'store'])->name('documents.store');
-        Route::get('/training', [MobileTrainingController::class, 'index'])->name('training');
-        Route::post('/training', [MobileTrainingController::class, 'store'])->name('training.store');
-        Route::get('/family', [MobileFamilyController::class, 'index'])->name('family');
-        Route::post('/family', [MobileFamilyController::class, 'store'])->name('family.store');
-        Route::get('/retirement', [MobileRetirementController::class, 'index'])->name('retirement');
-        Route::post('/retirement', [MobileRetirementController::class, 'store'])->name('retirement.store');
-    });
+    Route::redirect('/', '/panel/user')->name('dashboard');
+    Route::redirect('/login', '/panel/login')->name('login');
+    Route::redirect('/attendance', '/panel/user/kehadiran')->name('attendance');
+    Route::redirect('/permissions', '/panel/user/izin')->name('permissions');
+    Route::redirect('/permissions/create', '/panel/user/izin/ajukan')->name('permissions.create');
+    Route::get('/permissions/{id}', fn () => redirect('/panel/user/izin'))->name('permissions.show');
+    Route::redirect('/daily-reports', '/panel/user/pribadi/laporan-harian')->name('daily-reports');
+    Route::redirect('/profile', '/panel/user/profil')->name('profile');
+    Route::redirect('/documents', '/panel/user/dokumen')->name('documents');
+    Route::redirect('/training', '/panel/user/pribadi/pelatihan')->name('training');
+    Route::redirect('/family', '/panel/user/pribadi/keluarga')->name('family');
+    Route::redirect('/retirement', '/panel/user/pribadi/pensiun')->name('retirement');
+    Route::get('/{any}', fn () => redirect('/panel/user'))->where('any', '.*');
 });
 
 // API routes for attendance
-Route::prefix('api/attendance')->group(function () {
+Route::prefix('api/attendance')->middleware(['auth', 'throttle:30,1'])->group(function () {
     Route::post('/upload-photo', [AttendanceController::class, 'uploadPhoto'])->name('api.attendance.upload-photo');
     Route::post('/validate-location', [AttendanceController::class, 'validateLocation'])->name('api.attendance.validate-location');
 });
@@ -134,24 +109,26 @@ Route::prefix('api/attendance')->group(function () {
 Route::middleware(['auth'])->group(function () {
     Route::get('/job-applications/{record}/print', function (JobApplication $record) {
         $user = auth()->user();
-        abort_unless($user->hasRole('superadmin') || $user->hasAnyPermission([
+        abort_unless(PanelContext::allows(
+            $user,
             'view_any_job_application',
             'view_job_application',
             'view_any_interview_process',
             'view_interview_process',
-        ]), 404);
+        ), 404);
 
         return view('job-applications.print-profile', compact('record'));
     })->name('job-applications.print');
 
     Route::get('/job-applications/{record}/print-interview-result', function (JobApplication $record) {
         $user = auth()->user();
-        abort_unless($user->hasRole('superadmin') || $user->hasAnyPermission([
+        abort_unless(PanelContext::allows(
+            $user,
             'view_any_job_application',
             'view_job_application',
             'view_any_interview_process',
             'view_interview_process',
-        ]), 404);
+        ), 404);
 
         $record->load(['interviewProcesses', 'archive']);
 
@@ -161,8 +138,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/employees/{record}/print', function (Employee $record) {
         $user = auth()->user();
         $ownsRecord = EmployeeResolver::for($user)?->id === $record->id;
-        $allowed = $user->hasRole('superadmin')
-            || $user->hasPermissionTo('view_employee')
+        $allowed = PanelContext::allows($user, 'view_employee')
             || $ownsRecord;
 
         abort_unless($allowed, 404);
@@ -175,31 +151,36 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/attendance-records/{record}/print', function (EmployeeAttendanceRecord $record) {
         $user = auth()->user();
         $employee = EmployeeResolver::for($user);
-        $allowed = $user->hasRole('superadmin')
-            || $user->hasAnyPermission(['view_any_employee_attendance_record', 'view_employee_attendance_record', 'view_any_employee', 'view_employee'])
-            || ($employee && (string) $employee->attendancePin() === (string) $record->pin);
-
-        abort_unless($allowed, 404);
-
-        return view('filament.print.attendance-slip', ['record' => $record]);
-    })->name('attendance.print');
-
-    Route::get('/attendance-report', function (Request $request) {
-        $user = auth()->user();
-        abort_unless($user->hasRole('superadmin') || $user->hasAnyPermission([
+        $allowed = PanelContext::allows(
+            $user,
             'view_any_employee_attendance_record',
             'view_employee_attendance_record',
             'view_any_employee',
             'view_employee',
-        ]), 404);
+        ) || ($employee && (string) $employee->attendancePin() === (string) $record->pin);
+
+        abort_unless($allowed, 404);
+
+        return view('print.attendance-slip', ['record' => $record]);
+    })->name('attendance.print');
+
+    Route::get('/attendance-report', function (Request $request) {
+        $user = auth()->user();
+        abort_unless(PanelContext::allows(
+            $user,
+            'view_any_employee_attendance_record',
+            'view_employee_attendance_record',
+            'view_any_employee',
+            'view_employee',
+        ), 404);
 
         $query = EmployeeAttendanceRecord::query()->with('officeLocation');
 
         if ($request->filled('from_date')) {
-            $query->whereDate('attendance_time', '>=', $request->from_date);
+            $query->where('attendance_time', '>=', \Illuminate\Support\Carbon::parse($request->from_date)->startOfDay());
         }
         if ($request->filled('to_date')) {
-            $query->whereDate('attendance_time', '<=', $request->to_date);
+            $query->where('attendance_time', '<=', \Illuminate\Support\Carbon::parse($request->to_date)->endOfDay());
         }
         if ($request->filled('employee_id')) {
             $ids = is_array($request->employee_id) ? $request->employee_id : [$request->employee_id];
@@ -216,6 +197,7 @@ Route::middleware(['auth'])->group(function () {
         $records = $query->orderBy('attendance_time', 'asc')->get();
 
         // Integrate Approved Permissions (Leaves)
+        $permissionDailyRows = collect();
         if ($request->filled('from_date') && $request->filled('to_date')) {
             $permissionQuery = EmployeePermission::where('approval_status', 'approved')
                 ->with(['employee', 'permission'])
@@ -244,26 +226,101 @@ Route::middleware(['auth'])->group(function () {
                 $period = CarbonPeriod::create($startDate, $endDate);
 
                 foreach ($period as $date) {
-                    $records->push((object) [
+                    $permissionDailyRows->push((object) [
                         'id' => 'perm_'.$permission->id.'_'.$date->format('Ymd'),
-                        'attendance_time' => $date->startOfDay(),
+                        'attendance_date' => $date->copy()->startOfDay(),
                         'employee_name' => $permission->employee->name ?? 'Pegawai',
                         'pin' => $permission->employee->pin ?? '-',
-                        'state' => 'permission',
-                        'attendance_status' => 'on_time',
+                        'check_in_time' => null,
+                        'check_out_time' => null,
+                        'check_in_status' => null,
+                        'check_out_status' => null,
+                        'check_in_distance' => null,
+                        'check_out_distance' => null,
+                        'location_name' => '-',
+                        'is_permission' => true,
                         'permission_name' => $permission->permission->name ?? 'Izin/Cuti',
-                        'officeLocation' => (object) ['name' => '-'],
-                        'distance_from_office' => null,
-                        'is_within_radius' => true,
                     ]);
                 }
             }
-
-            // Re-sort records by attendance_time
-            $records = $records->sortBy(function ($record) {
-                return Carbon::parse($record->attendance_time)->timestamp;
-            });
         }
+
+        // Aggregate attendance into 1 row per employee per date (Masuk + Pulang in same row)
+        $dailyRecords = collect();
+        foreach ($records as $record) {
+            $attendanceDate = Carbon::parse($record->attendance_time)->startOfDay();
+            $dateKey = $attendanceDate->toDateString();
+            $pinKey = (string) ($record->pin ?? '-');
+            $nameKey = (string) ($record->employee_name ?? '-');
+            $groupKey = $pinKey.'|'.$nameKey.'|'.$dateKey;
+
+            if (! $dailyRecords->has($groupKey)) {
+                $dailyRecords->put($groupKey, (object) [
+                    'id' => $groupKey,
+                    'attendance_date' => $attendanceDate,
+                    'employee_name' => $record->employee_name,
+                    'pin' => $record->pin,
+                    'check_in_time' => null,
+                    'check_out_time' => null,
+                    'check_in_status' => null,
+                    'check_out_status' => null,
+                    'check_in_distance' => null,
+                    'check_out_distance' => null,
+                    'location_name' => $record->officeLocation->name ?? '-',
+                    'is_permission' => false,
+                    'permission_name' => null,
+                ]);
+            }
+
+            $dailyRow = $dailyRecords->get($groupKey);
+            $attendanceTime = Carbon::parse($record->attendance_time)->format('H:i');
+
+            if (in_array($record->state, ['in', 'check_in', 'dl_in', 'ot_in'], true)) {
+                if ($dailyRow->check_in_time === null || $attendanceTime < $dailyRow->check_in_time) {
+                    $dailyRow->check_in_time = $attendanceTime;
+                    $dailyRow->check_in_status = $record->attendance_status;
+                    $dailyRow->check_in_distance = $record->distance_from_office;
+                }
+            }
+
+            if (in_array($record->state, ['out', 'check_out', 'dl_out', 'ot_out'], true)) {
+                if ($dailyRow->check_out_time === null || $attendanceTime > $dailyRow->check_out_time) {
+                    $dailyRow->check_out_time = $attendanceTime;
+                    $dailyRow->check_out_status = $record->attendance_status;
+                    $dailyRow->check_out_distance = $record->distance_from_office;
+                }
+            }
+
+            if (($dailyRow->location_name === '-' || $dailyRow->location_name === null) && isset($record->officeLocation)) {
+                $dailyRow->location_name = $record->officeLocation->name ?? '-';
+            }
+        }
+
+        foreach ($permissionDailyRows as $permissionDailyRow) {
+            $permissionDate = Carbon::parse($permissionDailyRow->attendance_date)->toDateString();
+            $permissionPin = (string) ($permissionDailyRow->pin ?? '-');
+            $permissionName = (string) ($permissionDailyRow->employee_name ?? '-');
+            $permissionKey = $permissionPin.'|'.$permissionName.'|'.$permissionDate;
+
+            if (! $dailyRecords->has($permissionKey)) {
+                $dailyRecords->put($permissionKey, $permissionDailyRow);
+
+                continue;
+            }
+
+            $existingRow = $dailyRecords->get($permissionKey);
+            if ($existingRow->permission_name === null) {
+                $existingRow->permission_name = $permissionDailyRow->permission_name;
+                $existingRow->is_permission = true;
+            }
+        }
+
+        $records = $dailyRecords
+            ->sortBy([
+                ['employee_name', 'asc'],
+                ['attendance_date', 'asc'],
+            ])
+            ->values();
 
         if ($request->filled('employee_id')) {
             $ids = is_array($request->employee_id) ? $request->employee_id : [$request->employee_id];
@@ -281,7 +338,7 @@ Route::middleware(['auth'])->group(function () {
 
         $locationName = $request->filled('office_location_id') ? MasterOfficeLocation::find($request->office_location_id)?->name : null;
 
-        return view('filament.print.attendance-report', [
+        return view('print.attendance-report', [
             'records' => $records,
             'startDate' => $request->from_date,
             'endDate' => $request->to_date,
@@ -292,12 +349,13 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('/attendance-summary-report', function (Request $request) {
         $user = auth()->user();
-        abort_unless($user->hasRole('superadmin') || $user->hasAnyPermission([
+        abort_unless(PanelContext::allows(
+            $user,
             'view_any_employee_attendance_record',
             'view_employee_attendance_record',
             'view_any_employee',
             'view_employee',
-        ]), 404);
+        ), 404);
 
         $fromDate = Carbon::parse($request->from_date)->startOfDay();
         $toDate = Carbon::parse($request->to_date)->endOfDay();
@@ -351,7 +409,9 @@ Route::middleware(['auth'])->group(function () {
         ];
 
         // 2. Fetch Employees
-        $query = Employee::with(['position', 'employmentStatus', 'department', 'subDepartment']);
+        $query = Employee::query()
+            ->select(['id', 'name', 'pin', 'employee_position_id', 'employment_status_id', 'departments_id', 'sub_department_id'])
+            ->with(['position:id,name', 'employmentStatus:id,name', 'department:id,name', 'subDepartment:id,name']);
         if (! empty($employeeIds)) {
             $query->whereIn('id', $employeeIds);
         } elseif (! empty($scopedMachineIds)) {
@@ -371,186 +431,188 @@ Route::middleware(['auth'])->group(function () {
         }
         $employees = $query->get();
 
-        $logsQuery = AttendanceMachineLog::query()
-            ->with(['machine.officeLocation', 'employee'])
-            ->whereBetween('timestamp', [$fromDate, $toDate]);
+        // 3. Pre-fetch all logs in ONE query (avoid N+1 per employee)
+        $employeePins = $employees->pluck('pin')->filter()->unique()->values()->all();
+        $logsByPinAndDate = [];
 
-        if (! empty($scopedMachineIds)) {
-            $logsQuery->whereIn('attendance_machine_id', $scopedMachineIds);
-        }
+        if (! empty($employeePins)) {
+            $logsQuery = AttendanceMachineLog::query()
+                ->select(['id', 'pin', 'timestamp', 'type', 'attendance_machine_id'])
+                ->whereBetween('timestamp', [$fromDate, $toDate])
+                ->whereIn('pin', $employeePins);
 
-        if (! empty($employeeIds)) {
-            $pins = Employee::whereIn('id', $employeeIds)->pluck('pin')->filter()->toArray();
-            if (! empty($pins)) {
-                $logsQuery->whereIn('pin', $pins);
-            } else {
-                $logsQuery->whereRaw('1 = 0');
+            if (! empty($scopedMachineIds)) {
+                $logsQuery->whereIn('attendance_machine_id', $scopedMachineIds);
+            }
+
+            foreach ($logsQuery->orderBy('timestamp', 'asc')->toBase()->get() as $log) {
+                $ts = (string) $log->timestamp;
+                $dateStr = substr($ts, 0, 10);
+                $timeStr = substr($ts, 11, 8);
+                $typeStr = (string) $log->type;
+
+                if (! isset($logsByPinAndDate[$log->pin][$dateStr])) {
+                    $logsByPinAndDate[$log->pin][$dateStr] = [
+                        'first_in' => null,
+                        'last_out' => null,
+                    ];
+                }
+
+                if (in_array($typeStr, ['0', '3', '4'], true) && $logsByPinAndDate[$log->pin][$dateStr]['first_in'] === null) {
+                    $logsByPinAndDate[$log->pin][$dateStr]['first_in'] = $timeStr;
+                } elseif ($typeStr === '1') {
+                    $logsByPinAndDate[$log->pin][$dateStr]['last_out'] = $timeStr;
+                }
             }
         }
 
-        // 3. Fetch Special Schedules for the range
-        $specialSchedules = AttendanceSpecialSchedule::whereBetween('date', [$fromDate, $toDate])
+        // 4. Pre-fetch all approved permissions in ONE query (avoid N*M queries inside loop)
+        $employeeIdsForPerm = $employees->pluck('id')->all();
+        $fromDateStr = $fromDate->toDateString();
+        $toDateStr = $toDate->toDateString();
+        $leaveDatesByEmployee = [];
+
+        if (! empty($employeeIdsForPerm)) {
+            $permissions = EmployeePermission::query()
+                ->select(['employee_id', 'start_permission_date', 'end_permission_date'])
+                ->whereIn('employee_id', $employeeIdsForPerm)
+                ->where('approval_status', 'approved')
+                ->where('start_permission_date', '<=', $toDateStr)
+                ->where('end_permission_date', '>=', $fromDateStr)
+                ->toBase()
+                ->get();
+
+            foreach ($permissions as $perm) {
+                $start = max($fromDateStr, substr((string) $perm->start_permission_date, 0, 10));
+                $end = min($toDateStr, substr((string) $perm->end_permission_date, 0, 10));
+                $cursor = Carbon::parse($start);
+                $endCarbon = Carbon::parse($end);
+                while ($cursor <= $endCarbon) {
+                    $leaveDatesByEmployee[$perm->employee_id][$cursor->toDateString()] = true;
+                    $cursor->addDay();
+                }
+            }
+        }
+
+        // 5. Fetch Special Schedules for the range
+        $specialSchedules = AttendanceSpecialSchedule::query()
+            ->select(['employee_id', 'date', 'is_working'])
+            ->whereBetween('date', [$fromDateStr, $toDateStr])
             ->get()
             ->groupBy('employee_id');
+
+        // 6. Pre-compute calendar days and schedule thresholds ONCE
+        $activeDaySet = array_flip($activeDayNames);
+        $calendarDays = [];
+        $cursorDate = $fromDate->copy();
+        while ($cursorDate <= $toDate) {
+            $dayEng = strtolower($cursorDate->format('l'));
+            $dayInd = $dayMap[$dayEng] ?? $dayEng;
+            $calendarDays[] = [
+                'date' => $cursorDate->toDateString(),
+                'day_ind' => $dayInd,
+                'is_default_work' => isset($activeDaySet[$dayInd]),
+            ];
+            $cursorDate->addDay();
+        }
+
+        $scheduleLimits = [];
+        foreach ($allSchedules as $dayKey => $schedule) {
+            $lateLimit = $schedule->late_threshold ?: $schedule->check_in_end;
+            $scheduleLimits[$dayKey] = [
+                'late_limit' => $lateLimit,
+                'check_out_start' => $schedule->check_out_start,
+            ];
+        }
 
         $summaries = collect();
 
         foreach ($employees as $employee) {
-            $empSpecialSchedules = $specialSchedules->get($employee->id, collect())->keyBy(function ($item) {
-                return $item->date->toDateString();
-            });
+            $empSpecialMap = [];
+            foreach ($specialSchedules->get($employee->id, collect()) as $sp) {
+                $empSpecialMap[$sp->date->toDateString()] = (bool) $sp->is_working;
+            }
 
-            // Calculate Working Days count for summary context
+            $empLogs = $logsByPinAndDate[$employee->pin] ?? [];
+            $empLeaves = $leaveDatesByEmployee[$employee->id] ?? [];
+
             $empTotalWorkingDays = 0;
-            $checkDate = $fromDate->copy();
-            while ($checkDate <= $toDate) {
-                $dayInd = $dayMap[strtolower($checkDate->format('l'))] ?? strtolower($checkDate->format('l'));
-                if ($empSpecialSchedules->has($checkDate->toDateString())) {
-                    if ($empSpecialSchedules->get($checkDate->toDateString())->is_working) {
-                        $empTotalWorkingDays++;
-                    }
-                } elseif (in_array($dayInd, $activeDayNames)) {
-                    $empTotalWorkingDays++;
-                }
-                $checkDate->addDay();
-            }
+            $presentCount = 0;
+            $absentCount = 0;
+            $lateCount = 0;
+            $earlyCount = 0;
+            $onTimeCount = 0;
+            $leaveCount = 0;
 
-            // --- LOGIKA BARU: DETAIL BUKTI ---
+            foreach ($calendarDays as $calDay) {
+                $dateStr = $calDay['date'];
+                $dayInd = $calDay['day_ind'];
+                $isWork = array_key_exists($dateStr, $empSpecialMap)
+                    ? $empSpecialMap[$dateStr]
+                    : $calDay['is_default_work'];
 
-            $presentDetails = collect();
-            $absentDetails = collect();
-            $lateDetails = collect();
-            $earlyDetails = collect();
-            $onTimeDetails = collect();
-            $leaveDetails = collect();
-
-            // 1. Gather all actual logs for present dates
-            $allLogs = (clone $logsQuery)
-                ->where('pin', $employee->pin)
-                ->get()
-                ->groupBy(fn ($item) => $item->timestamp->toDateString());
-
-            // 2. Iterate Calendar to find Absences & Details
-            $currentDate = $fromDate->copy();
-            while ($currentDate <= $toDate) {
-                $dateStr = $currentDate->toDateString();
-                $dayEng = strtolower($currentDate->format('l'));
-                $dayInd = $dayMap[$dayEng] ?? $dayEng;
-
-                // Identify if it's a working day
-                $isWork = false;
-                if ($empSpecialSchedules->has($dateStr)) {
-                    $isWork = $empSpecialSchedules->get($dateStr)->is_working;
-                } else {
-                    $isWork = in_array($dayInd, $activeDayNames);
+                if (! $isWork) {
+                    continue;
                 }
 
-                if ($isWork) {
-                    // Check if employee has approved leave on this day
-                    $hasLeave = EmployeePermission::where('employee_id', $employee->id)
-                        ->where('approval_status', 'approved')
-                        ->where('start_permission_date', '<=', $dateStr)
-                        ->where('end_permission_date', '>=', $dateStr)
-                        ->exists();
+                $empTotalWorkingDays++;
 
-                    if ($hasLeave) {
-                        $leaveDetails->push(['date' => $dateStr, 'day' => $dayInd]);
-                    } else {
-                        // Check presence logs
-                        if ($allLogs->has($dateStr)) {
-                            $dayLogs = $allLogs->get($dateStr);
-                            $inLog = $dayLogs->whereIn('type', ['0', '3', '4'])->sortBy('timestamp')->first(); // First In
-                            $outLog = $dayLogs->where('type', '1')->sortByDesc('timestamp')->first(); // Last Out
+                if (isset($empLeaves[$dateStr])) {
+                    $leaveCount++;
 
-                            if ($inLog && $outLog) {
-                                $presentDetails->push([
-                                    'date' => $dateStr,
-                                    'day' => $dayInd,
-                                    'time' => $inLog->timestamp->format('H:i:s'),
-                                    'machine' => $inLog->machine?->name ?? 'Mesin',
-                                ]);
+                    continue;
+                }
 
-                                // Check Lateness
-                                $schedule = $allSchedules->get($dayInd);
-                                if ($schedule) {
-                                    $limit = $schedule->late_threshold ?: $schedule->check_in_end;
+                $dayLog = $empLogs[$dateStr] ?? null;
+                if ($dayLog && $dayLog['first_in'] !== null && $dayLog['last_out'] !== null) {
+                    $presentCount++;
+                    $inTime = $dayLog['first_in'];
+                    $outTime = $dayLog['last_out'];
+                    $limits = $scheduleLimits[$dayInd] ?? null;
 
-                                    if ($limit && $inLog->timestamp->format('H:i:s') > $limit) {
-                                        $startTime = Carbon::parse($limit);
-                                        $endTime = Carbon::parse($inLog->timestamp->format('H:i:s'));
-                                        $diffInMinutes = $endTime->diffInMinutes($startTime);
-
-                                        $lateDetails->push([
-                                            'date' => $dateStr,
-                                            'day' => $dayInd,
-                                            'time' => $inLog->timestamp->format('H:i:s'),
-                                            'limit' => $limit,
-                                            'duration' => $diffInMinutes,
-                                        ]);
-                                    } else {
-                                        $onTimeDetails->push([
-                                            'date' => $dateStr,
-                                            'day' => $dayInd,
-                                            'time' => $inLog->timestamp->format('H:i:s'),
-                                        ]);
-                                    }
-
-                                    // Check Early Leave
-                                    if ($schedule->check_out_start) {
-                                        if ($outLog->timestamp->format('H:i:s') < $schedule->check_out_start) {
-                                            $earlyDetails->push([
-                                                'date' => $dateStr,
-                                                'day' => $dayInd,
-                                                'time' => $outLog->timestamp->format('H:i:s'),
-                                                'limit' => $schedule->check_out_start,
-                                            ]);
-                                        }
-                                    }
-                                } else {
-                                    $onTimeDetails->push(['date' => $dateStr, 'day' => $dayInd, 'time' => $inLog->timestamp->format('H:i:s')]);
-                                }
-                            } else {
-                                // Missing In or Out = Absent
-                                $absentDetails->push(['date' => $dateStr, 'day' => $dayInd]);
-                            }
+                    if ($limits) {
+                        $lateLimit = $limits['late_limit'];
+                        if ($lateLimit && $inTime > $lateLimit) {
+                            $lateCount++;
                         } else {
-                            $absentDetails->push(['date' => $dateStr, 'day' => $dayInd]);
+                            $onTimeCount++;
                         }
+
+                        $checkOutStart = $limits['check_out_start'];
+                        if ($checkOutStart && $outTime < $checkOutStart) {
+                            $earlyCount++;
+                        }
+                    } else {
+                        $onTimeCount++;
                     }
+                } else {
+                    $absentCount++;
                 }
-                $currentDate->addDay();
             }
 
-            $denom = max(1, $empTotalWorkingDays - $leaveDetails->count());
-            $performanceScore = $presentDetails->count() - $lateDetails->count() - $earlyDetails->count();
+            $denom = max(1, $empTotalWorkingDays - $leaveCount);
+            $performanceScore = $presentCount - $lateCount - $earlyCount;
             $presencePerformancePct = round((max(0, $performanceScore) / $denom) * 100, 1);
 
             $summaries->push((object) [
                 'employee' => $employee,
                 'total_working_days' => $empTotalWorkingDays,
-                'effective_working_days' => max(0, $empTotalWorkingDays - $leaveDetails->count()),
-                'present' => $presentDetails->count(),
-                'presence_pct' => round(($presentDetails->count() / $denom) * 100, 1),
-                'absent' => $absentDetails->count(),
-                'absent_pct' => round(($absentDetails->count() / $denom) * 100, 1),
-                'late' => $lateDetails->count(),
-                'late_pct' => round(($lateDetails->count() / $denom) * 100, 1),
-                'early' => $earlyDetails->count(),
-                'early_pct' => round(($earlyDetails->count() / $denom) * 100, 1),
-                'on_time' => $onTimeDetails->count(),
-                'accuracy_pct' => $presencePerformancePct, // This is the new Performance Pct
-                'leave' => $leaveDetails->count(),
-                // Detail Lists for Proof Tables
-                'present_list' => $presentDetails,
-                'absent_list' => $absentDetails,
-                'late_list' => $lateDetails,
-                'early_list' => $earlyDetails,
-                'on_time_list' => $onTimeDetails,
-                'leave_list' => $leaveDetails,
+                'effective_working_days' => max(0, $empTotalWorkingDays - $leaveCount),
+                'present' => $presentCount,
+                'presence_pct' => round(($presentCount / $denom) * 100, 1),
+                'absent' => $absentCount,
+                'absent_pct' => round(($absentCount / $denom) * 100, 1),
+                'late' => $lateCount,
+                'late_pct' => round(($lateCount / $denom) * 100, 1),
+                'early' => $earlyCount,
+                'early_pct' => round(($earlyCount / $denom) * 100, 1),
+                'on_time' => $onTimeCount,
+                'accuracy_pct' => $presencePerformancePct,
+                'leave' => $leaveCount,
             ]);
         }
 
-        return view('filament.print.attendance-summary', [
+        return view('print.attendance-summary', [
             'summaries' => $summaries,
             'startDate' => $request->from_date,
             'endDate' => $request->to_date,
@@ -571,15 +633,15 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('/daily-reports-report', function (Request $request) {
         $user = auth()->user();
-        abort_unless($user->hasRole('superadmin') || $user->hasAnyPermission(['view_any_employee', 'view_employee']), 404);
+        abort_unless(PanelContext::allows($user, 'view_any_employee', 'view_employee'), 404);
 
         $query = EmployeeDailyReport::query()->with('employee');
 
         if ($request->filled('from_date')) {
-            $query->whereDate('daily_report_date', '>=', $request->from_date);
+            $query->where('daily_report_date', '>=', \Illuminate\Support\Carbon::parse($request->from_date)->toDateString());
         }
         if ($request->filled('to_date')) {
-            $query->whereDate('daily_report_date', '<=', $request->to_date);
+            $query->where('daily_report_date', '<=', \Illuminate\Support\Carbon::parse($request->to_date)->toDateString());
         }
         if ($request->filled('employee_id')) {
             $query->where('employee_id', $request->employee_id);
@@ -588,7 +650,7 @@ Route::middleware(['auth'])->group(function () {
         $records = $query->orderBy('daily_report_date', 'asc')->get();
         $employeeName = $request->filled('employee_id') ? Employee::find($request->employee_id)?->name : null;
 
-        return view('filament.print.daily-report', [
+        return view('print.daily-report', [
             'records' => $records,
             'startDate' => $request->from_date,
             'endDate' => $request->to_date,
@@ -604,16 +666,23 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('/attendance-logs-report-pdf', function (Request $request) {
         $user = auth()->user();
-        abort_unless($user->hasRole('superadmin') || $user->hasAnyPermission([
+        abort_unless(PanelContext::allows(
+            $user,
             'view_any_employee_attendance_record',
             'view_employee_attendance_record',
             'view_any_employee',
             'view_employee',
-        ]), 404);
+        ), 404);
 
-        $query = AttendanceMachineLog::with(['machine.officeLocation', 'employee'])
-            ->when($request->from_date, fn ($q, $date) => $q->whereDate('timestamp', '>=', $date))
-            ->when($request->to_date, fn ($q, $date) => $q->whereDate('timestamp', '<=', $date))
+        $query = AttendanceMachineLog::query()
+            ->select(['id', 'attendance_machine_id', 'pin', 'timestamp', 'type'])
+            ->with([
+                'machine:id,name,master_office_location_id',
+                'machine.officeLocation:id,name',
+                'employee:id,pin,name',
+            ])
+            ->when($request->from_date, fn ($q, $date) => $q->where('timestamp', '>=', Carbon::parse($date)->startOfDay()))
+            ->when($request->to_date, fn ($q, $date) => $q->where('timestamp', '<=', Carbon::parse($date)->endOfDay()))
             ->when($request->employee_id, function ($q, $id) {
                 $ids = is_array($id) ? $id : [$id];
                 $pins = Employee::whereIn('id', $ids)->pluck('pin')->filter()->toArray();
@@ -621,49 +690,86 @@ Route::middleware(['auth'])->group(function () {
                     $q->whereIn('pin', $pins);
                 }
             })
-            ->when($request->attendance_machine_id, fn ($q, $id) => $q->where('attendance_machine_id', $id))
-            ->orderBy('timestamp', 'asc'); // Use ASC to process properly for duplicate detection
+            ->when($request->attendance_machine_id, function ($q, $ids) {
+                $ids = is_array($ids) ? $ids : [$ids];
+                $q->whereIn('attendance_machine_id', $ids);
+            })
+            ->orderBy('timestamp', 'asc');
 
-        $records = $query->get();
+        $logs = $query->get();
 
         $dayMap = [
             'monday' => 'SENIN', 'tuesday' => 'SELASA', 'wednesday' => 'RABU',
             'thursday' => 'KAMIS', 'friday' => 'JUMAT', 'saturday' => 'SABTU', 'sunday' => 'MINGGU',
         ];
 
-        // 1. Identify Duplicates
-        $grouped = $records->groupBy(function ($item) {
-            return $item->timestamp->toDateString().'_'.$item->pin.'_'.$item->type;
-        });
+        $inTypes = ['0', '3', '4'];
+        $outTypes = ['1', '2', '5'];
+        $records = collect();
 
-        foreach ($grouped as $group) {
-            if ($group->count() > 1) {
-                // Determine primary based on type
-                $type = $group->first()->type;
-                if (in_array((string) $type, ['0', '3', '4'])) {
-                    $primaryId = $group->sortBy('timestamp')->first()->id;
-                } elseif ((string) $type === '1') {
-                    $primaryId = $group->sortByDesc('timestamp')->first()->id;
-                } else {
-                    $primaryId = $group->sortBy('timestamp')->first()->id;
-                }
+        foreach ($logs as $log) {
+            $dateStr = $log->timestamp->toDateString();
+            $dayEng = strtolower($log->timestamp->format('l'));
+            $dayInd = $dayMap[$dayEng] ?? strtoupper($dayEng);
+            $pin = (string) $log->pin;
+            $employeeName = $log->employee->name ?? 'TIDAK TERDAFTAR';
+            $groupKey = $pin.'|'.$employeeName.'|'.$dateStr;
+            $timeValue = $log->timestamp->format('H:i:s');
+            $type = (string) $log->type;
 
-                foreach ($group as $log) {
-                    $log->is_record_duplicate = ($log->id !== $primaryId);
+            if (! $records->has($groupKey)) {
+                $records->put($groupKey, (object) [
+                    'date' => $dateStr,
+                    'hari_indonesia' => $dayInd,
+                    'pin' => $log->pin,
+                    'employee_name' => $employeeName,
+                    'check_in_time' => null,
+                    'check_out_time' => null,
+                    'check_in_source_type' => null,
+                    'check_out_source_type' => null,
+                    'machine_name' => $log->machine?->name ?? '-',
+                    'office_location_name' => $log->machine?->officeLocation?->name ?? '-',
+                ]);
+            }
+
+            $row = $records->get($groupKey);
+
+            if (in_array($type, $inTypes, true)) {
+                if ($row->check_in_time === null || $timeValue < $row->check_in_time) {
+                    $row->check_in_time = $timeValue;
+                    $row->check_in_source_type = $type;
+                    if (($row->machine_name ?? '-') === '-') {
+                        $row->machine_name = $log->machine?->name ?? '-';
+                    }
+                    if (($row->office_location_name ?? '-') === '-') {
+                        $row->office_location_name = $log->machine?->officeLocation?->name ?? '-';
+                    }
                 }
-            } else {
-                $group->first()->is_record_duplicate = false;
+            }
+
+            if (in_array($type, $outTypes, true)) {
+                if ($row->check_out_time === null || $timeValue > $row->check_out_time) {
+                    $row->check_out_time = $timeValue;
+                    $row->check_out_source_type = $type;
+                    if (($row->machine_name ?? '-') === '-') {
+                        $row->machine_name = $log->machine?->name ?? '-';
+                    }
+                    if (($row->office_location_name ?? '-') === '-') {
+                        $row->office_location_name = $log->machine?->officeLocation?->name ?? '-';
+                    }
+                }
             }
         }
 
-        // Add Indonesian Day
-        $records->each(function ($log) use ($dayMap) {
-            $dayEng = strtolower($log->timestamp->format('l'));
-            $log->hari_indonesia = $dayMap[$dayEng] ?? $dayEng;
-        });
+        $records = $records
+            ->sortBy([
+                ['employee_name', 'asc'],
+                ['date', 'asc'],
+            ])
+            ->values();
 
-        return view('filament.print.attendance-logs', [
-            'records' => $records->sortByDesc('timestamp'), // Re-sort for display
+        return view('print.attendance-logs', [
+            'records' => $records,
             'startDate' => $request->from_date,
             'endDate' => $request->to_date,
             'singleEmployee' => $request->filled('employee_id') ? (
@@ -671,15 +777,21 @@ Route::middleware(['auth'])->group(function () {
                     ? (count($request->employee_id) === 1 ? Employee::find($request->employee_id[0])?->name : 'Beberapa Pegawai ('.count($request->employee_id).' Orang)')
                     : Employee::find($request->employee_id)?->name
             ) : false,
-            'singleMachine' => $request->filled('attendance_machine_id') ? AttendanceMachine::find($request->attendance_machine_id)?->name : false,
+            'singleMachine' => $request->filled('attendance_machine_id') ? (
+                is_array($request->attendance_machine_id)
+                    ? (AttendanceMachine::whereIn('id', $request->attendance_machine_id)->pluck('name')->values()->join(', '))
+                    : AttendanceMachine::find($request->attendance_machine_id)?->name
+            ) : false,
         ]);
     })->name('attendance.logs.report.pdf');
 });
 
 // ADMS (Attendance Machine) Routes - Root Level
-Route::any('/iclock/cdata', [AdmsController::class, 'cdata']);
-Route::get('/iclock/getrequest', [AdmsController::class, 'getrequest']);
-Route::any('/iclock/devicecmd', [AdmsController::class, 'devicecmd']);
+Route::middleware('throttle:180,1')->group(function () {
+    Route::any('/iclock/cdata', [AdmsController::class, 'cdata']);
+    Route::get('/iclock/getrequest', [AdmsController::class, 'getrequest']);
+    Route::any('/iclock/devicecmd', [AdmsController::class, 'devicecmd']);
+});
 
 /*
 |--------------------------------------------------------------------------
@@ -732,16 +844,21 @@ Route::prefix('panel')->name('panel.')->group(function () {
                     Route::get('/simulasi-payroll', PanelPayrollSimulation::class)->name('payroll-simulation');
                     Route::get('/surat-staf/{type}', PanelStaffLetters::class)->name('staff-letters.index');
                     Route::get('/rekrutmen/lamaran', PanelRecruitmentApplications::class)->name('recruitment.applications.index');
+                    Route::get('/rekrutmen/lamaran/tambah', PanelRecruitmentApplicationForm::class)->name('recruitment.applications.create');
+                    Route::get('/rekrutmen/lamaran/{application}/edit', PanelRecruitmentApplicationForm::class)->name('recruitment.applications.edit');
                     Route::get('/rekrutmen/lamaran/{application}', PanelRecruitmentApplicationShow::class)->name('recruitment.applications.show');
+                    Route::get('/rekrutmen/arsip', PanelRecruitmentArchives::class)->name('recruitment.archives.index');
+                    Route::get('/rekrutmen/arsip/{archive}', PanelRecruitmentArchiveShow::class)->withTrashed()->name('recruitment.archives.show');
 
                     Route::get('/pegawai', PanelEmployeeIndex::class)->name('employees.index');
+                    Route::get('/pegawai/tambah', PanelEmployeeForm::class)->name('employees.create');
                     Route::get('/pegawai/template/{format}', function (string $format) {
                         abort_unless(in_array($format, ['csv', 'xlsx'], true), 404);
                         abort_unless(PanelContext::allows(auth()->user(), 'import_employee_data'), 403);
 
                         return $format === 'csv'
-                            ? EmployeeResource::employeeImportTemplateCsv()
-                            : EmployeeResource::employeeImportTemplateExcel();
+                            ? EmployeeImportService::employeeImportTemplateCsv()
+                            : EmployeeImportService::employeeImportTemplateExcel();
                     })->name('employees.import-template');
                     Route::get('/pegawai/keluarga/template/{format}', function (string $format) {
                         abort_unless(in_array($format, ['csv', 'xlsx'], true), 404);
@@ -754,13 +871,14 @@ Route::prefix('panel')->name('panel.')->group(function () {
                     Route::get('/pegawai/report-pdf', function (Request $request) {
                         abort_unless(PanelContext::allows(auth()->user(), 'report_employee_data'), 403);
 
-                        return EmployeeResource::generateFilteredPDFReport(
+                        return EmployeeImportService::generateFilteredPDFReport(
                             $request->filled('department') ? (int) $request->query('department') : null,
                             $request->filled('position') ? (int) $request->query('position') : null,
                             $request->filled('status') ? (int) $request->query('status') : null,
-                            null
+                            $request->filled('education') ? (int) $request->query('education') : null,
                         );
                     })->name('employees.report-pdf');
+                    Route::get('/pegawai/{employee}/edit', PanelEmployeeForm::class)->name('employees.edit');
                     Route::get('/pegawai/{employee}', PanelEmployeeShow::class)->name('employees.show');
                     Route::get('/absensi', PanelAttendanceIndex::class)->name('attendance.index');
                     Route::get('/payroll', PanelPayrollIndex::class)->name('payroll.index');

@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\EmployeeAgreement;
 use App\Models\JobApplication;
 use App\Models\JobApplicationArchive;
+use App\Models\MasterDepartment;
 use App\Models\MasterEmployeeAgreement;
 use App\Models\MasterEmployeeGrade;
 use App\Models\MasterEmployeeNonPermanentSalary;
@@ -13,6 +14,7 @@ use App\Models\MasterEmployeeStatusEmployment;
 use App\Models\User;
 use App\Support\PanelContext;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -108,7 +110,9 @@ class Show extends Component
             'proposed_start_date' => $this->decision === 'accepted' ? $this->proposed_start_date : null,
         ];
 
-        DB::transaction(function () use ($data): void {
+        $credentials = null;
+
+        DB::transaction(function () use ($data, &$credentials): void {
             $this->application->update([
                 'status' => $data['decision'],
                 'decision_at' => now(),
@@ -117,12 +121,13 @@ class Show extends Component
             $archive = JobApplicationArchive::createFromJobApplication($this->application, $data);
 
             if ($data['decision'] === 'accepted') {
-                $this->createEmployeeFromArchive($archive);
+                $credentials = $this->createEmployeeFromArchive($archive);
             }
         });
 
         session()->flash('success', $this->decision === 'accepted'
             ? 'Pelamar diterima. Arsip, kontrak, akun user, dan data pegawai berhasil dibuat.'
+                .($credentials ? " Akun login: {$credentials['username']} | Password sementara: {$credentials['password']} (catatan sekali tampil)." : '')
             : 'Lamaran ditolak dan diarsipkan.');
 
         return $this->redirectRoute(PanelContext::routeName('recruitment.applications.index'), navigate: false);
@@ -167,7 +172,10 @@ class Show extends Component
         ];
     }
 
-    private function createEmployeeFromArchive(JobApplicationArchive $archive): void
+    /**
+     * @return array{username: string, password: string}
+     */
+    private function createEmployeeFromArchive(JobApplicationArchive $archive): array
     {
         $record = $this->application;
         $data = [
@@ -179,39 +187,49 @@ class Show extends Component
             'proposed_start_date' => $this->proposed_start_date,
         ];
 
-        EmployeeAgreement::createFromJobApplication($archive);
-
-        $firstName = Str::slug(Str::before($record->name, ' '), '');
+        $firstName = Str::slug(Str::before($record->name, ' '), '') ?: 'pegawai';
         $username = $firstName;
         $officeEmail = $firstName.'@pdampurbalingga.co.id';
         $counter = 1;
 
         while (User::where('username', $username)->orWhere('email', $officeEmail)->exists()
-            || Employee::where('username', $username)->orWhere('office_email', $officeEmail)->exists()) {
+            || Employee::withTrashed()->where('username', $username)->orWhere('office_email', $officeEmail)->exists()) {
             $username = $firstName.$counter;
             $officeEmail = $firstName.$counter.'@pdampurbalingga.co.id';
             $counter++;
         }
 
+        $tempPassword = Str::password(12, letters: true, numbers: true, symbols: false);
+
         $user = User::create([
             'name' => $record->name,
             'email' => $officeEmail,
             'username' => $username,
-            'password' => Hash::make('pdam891706'),
+            'password' => Hash::make($tempPassword),
             'is_verified' => true,
             'is_active' => true,
         ]);
         $user->assignRole('user');
 
-        Employee::updateOrCreate(
+        $startDate = Carbon::parse($data['proposed_start_date']);
+        $endDate = $startDate->copy()->addYears(2);
+
+        $department = $record->applied_department_id
+            ? MasterDepartment::query()->find($record->applied_department_id)
+            : null;
+        $departmentType = strtolower(trim((string) $department?->type));
+
+        $employee = Employee::updateOrCreate(
             ['email' => $record->email],
             [
                 'name' => $record->name,
                 'phone_number' => $record->phone_number,
                 'id_number' => $record->id_number,
                 'image' => $record->photo,
+                'username' => $username,
                 'office_email' => $officeEmail,
                 'users_id' => $user->id,
+                'account_user_id' => $user->id,
                 'place_birth' => $record->place_birth,
                 'date_birth' => $record->date_birth,
                 'marital_status' => $record->marital_status,
@@ -220,14 +238,29 @@ class Show extends Component
                 'employee_education_id' => $record->education_level_id,
                 'employee_position_id' => $record->applied_position_id,
                 'departments_id' => $record->applied_department_id,
+                'bagian_id' => $departmentType === 'bagian' ? $record->applied_department_id : null,
+                'cabang_id' => $departmentType === 'cabang' ? $record->applied_department_id : null,
+                'unit_id' => $departmentType === 'unit' ? $record->applied_department_id : null,
                 'sub_department_id' => $record->applied_sub_department_id,
-                'entry_date' => $data['proposed_start_date'],
+                'entry_date' => $startDate,
+                'agreement_date_start' => $startDate,
+                'agreement_date_end' => $endDate,
+                'grade_date_start' => $startDate,
+                'grade_date_end' => $endDate,
+                'leave_balance' => 12,
                 'employment_status_id' => $data['proposed_employment_status_id'],
                 'master_employee_agreement_id' => $data['proposed_agreement_type_id'],
                 'basic_salary_id' => $data['proposed_grade_id'],
                 'non_permanent_salary_id' => $data['proposed_non_permanent_salary_id'],
             ]
         );
+
+        EmployeeAgreement::createFromJobApplication($archive, $employee->id);
+
+        return [
+            'username' => $username,
+            'password' => $tempPassword,
+        ];
     }
 
     public function render(): View
@@ -264,6 +297,9 @@ class Show extends Component
                 ? MasterEmployeeGrade::orderBy('name')->get(['id', 'name', 'basic_salary'])
                 : collect(),
             'canDecide' => $this->canDecide(),
+            'canEdit' => PanelContext::allows(Auth::user(), 'update_job_application')
+                && ! in_array($this->application->status, ['accepted', 'rejected', 'archived'], true),
+            'hasCompletedInterview' => $this->application->interviewProcesses->where('status', 'completed')->isNotEmpty(),
         ]);
     }
 }

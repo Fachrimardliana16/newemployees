@@ -48,8 +48,7 @@
     "scripts": {
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
-            "@php artisan package:discover --ansi",
-            "@php artisan filament:upgrade"
+            "@php artisan package:discover --ansi"
         ],
         "post-update-cmd": [
             "@php artisan vendor:publish --tag=laravel-assets --ansi --force"
@@ -73,7 +72,18 @@
     },
     "extra": {
         "laravel": {
-            "dont-discover": []
+            "dont-discover": [
+                "dotswan/filament-map-picker",
+                "filament/actions",
+                "filament/filament",
+                "filament/forms",
+                "filament/infolists",
+                "filament/notifications",
+                "filament/support",
+                "filament/tables",
+                "filament/widgets",
+                "rmsramos/activitylog"
+            ]
         }
     },
     "config": {

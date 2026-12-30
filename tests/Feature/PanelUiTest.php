@@ -144,7 +144,7 @@ class PanelUiTest extends TestCase
             ->assertSee('/panel/user/surat/tugas')
             ->assertSee('/panel/user/profil')
             ->assertSee('Buka menu')
-            ->assertSee('Tirta Periwra 2026');
+            ->assertSee('Perumda Air Minum Tirta Perwira · 2026');
     }
 
     public function test_employee_panel_has_no_mobile_bottom_navigation(): void

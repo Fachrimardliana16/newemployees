@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\AppCache;
 use App\Traits\HasUserTracking;
 use App\Traits\LogsActivityTrait;
 use Illuminate\Database\Eloquent\Model;
@@ -25,6 +26,12 @@ class MasterEmployeeBasicSalary extends Model
         'amount' => 'float',
         'is_active' => 'boolean',
     ];
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => AppCache::forgetSalaryLookup());
+        static::deleted(fn () => AppCache::forgetSalaryLookup());
+    }
 
     public function serviceGrade(): BelongsTo
     {

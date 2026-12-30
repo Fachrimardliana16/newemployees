@@ -8,15 +8,51 @@
         <div class="panel-card p-5">
             <p class="font-bold text-slate-900">Backup database</p>
             <p class="mt-1 text-sm text-slate-500">Dump seluruh database menggunakan library backup terpasang. File disimpan sebagai ZIP.</p>
-            <button type="button" wire:click="runDatabase" wire:confirm="Jalankan backup database sekarang?" class="panel-btn-secondary mt-4" wire:loading.attr="disabled">Jalankan</button>
+            <div class="mt-4 flex flex-wrap gap-2">
+                <button type="button" wire:click="runDatabase" wire:confirm="Jalankan backup database sekarang?" class="panel-btn-primary" wire:loading.attr="disabled">Jalankan</button>
+                <button type="button" wire:click="queueDatabase" wire:confirm="Antrekan backup database di background?" class="panel-btn-secondary" wire:loading.attr="disabled">Antrekan (Background)</button>
+            </div>
         </div>
 
         <div class="panel-card p-5">
             <p class="font-bold text-slate-900">Backup lengkap</p>
             <p class="mt-1 text-sm text-slate-500">Database + file aplikasi. File sensitif seperti .env, log, dan arsip backup lama dikecualikan.</p>
-            <button type="button" wire:click="runFull" wire:confirm="Jalankan backup lengkap sekarang?" class="panel-btn-secondary mt-4" wire:loading.attr="disabled">Jalankan</button>
+            <div class="mt-4 flex flex-wrap gap-2">
+                <button type="button" wire:click="runFull" wire:confirm="Jalankan backup lengkap sekarang?" class="panel-btn-primary" wire:loading.attr="disabled">Jalankan</button>
+                <button type="button" wire:click="queueFull" wire:confirm="Antrekan backup lengkap di background?" class="panel-btn-secondary" wire:loading.attr="disabled">Antrekan (Background)</button>
+            </div>
         </div>
     </div>
+
+    @if (! empty($jobStatus))
+        @php($isBusy = in_array($jobStatus['status'] ?? '', ['queued', 'processing'], true))
+        @php($isOk = ($jobStatus['status'] ?? '') === 'completed')
+        <div @class([
+            'rounded-2xl border px-4 py-3 text-sm',
+            'border-brand-200 bg-brand-50 text-brand-800' => $isBusy,
+            'border-emerald-200 bg-emerald-50 text-emerald-800' => $isOk,
+            'border-rose-200 bg-rose-50 text-rose-800' => ! $isBusy && ! $isOk,
+        ]) @if ($isBusy) wire:poll.5s @endif>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="font-semibold">
+                    Status Job Backup ({{ ($jobStatus['type'] ?? 'database') === 'full' ? 'Lengkap' : 'Database' }}):
+                    {{ match ($jobStatus['status'] ?? '') {
+                        'queued' => 'Dalam Antrean',
+                        'processing' => 'Sedang Berjalan…',
+                        'completed' => 'Selesai',
+                        'failed' => 'Gagal',
+                        default => $jobStatus['status'] ?? '—',
+                    } }}
+                </p>
+                @if (! empty($jobStatus['finished_at']))
+                    <span class="text-xs opacity-80">{{ \Illuminate\Support\Carbon::parse($jobStatus['finished_at'])->setTimezone('Asia/Jakarta')->format('d/m/Y H:i:s') }} WIB</span>
+                @endif
+            </div>
+            @if (! empty($jobStatus['log']))
+                <pre class="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-slate-900 p-3 font-mono text-xs text-slate-100">{{ $jobStatus['log'] }}</pre>
+            @endif
+        </div>
+    @endif
 
     <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" wire:loading wire:target="runDatabase,runFull">
         Proses backup berjalan. Jangan tutup halaman sampai selesai.
@@ -52,8 +88,8 @@
                             <td class="px-5 py-3 text-slate-600">{{ $backup['created_at'] }}</td>
                             <td class="px-5 py-3 text-right">
                                 <div class="inline-flex gap-1">
-                                    <button type="button" wire:click="download('{{ $backup['path'] }}')" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">Unduh</button>
-                                    <button type="button" wire:click="confirmDelete('{{ $backup['path'] }}')" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                                    <button type="button" wire:click="download('{{ $backup['path'] }}')" class="panel-action panel-action-primary">Unduh</button>
+                                    <button type="button" wire:click="confirmDelete('{{ $backup['path'] }}')" class="panel-action panel-action-danger">Hapus</button>
                                 </div>
                             </td>
                         </tr>
@@ -68,13 +104,13 @@
     </div>
 
     @if ($deletingPath)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-md">
                 <h3 class="text-lg font-bold text-slate-900">Hapus file backup?</h3>
                 <p class="mt-1 break-all font-mono text-sm text-slate-600">{{ $deletingPath }}</p>
                 <div class="mt-6 flex justify-end gap-2">
                     <button type="button" wire:click="cancelDelete" class="panel-btn-secondary">Batal</button>
-                    <button type="button" wire:click="delete" class="panel-btn-primary bg-rose-600 hover:bg-rose-700">Ya, hapus</button>
+                    <button type="button" wire:click="delete" class="panel-btn-danger">Ya, hapus</button>
                 </div>
             </div>
         </div>

@@ -115,7 +115,7 @@ class Documents extends Component
         $path = null;
 
         if ($this->file) {
-            $path = $this->file->store('employee-documents', 'local');
+            $path = PanelFiles::storeOptimized($this->file, 'employee-documents', 'local', 1600, 80);
         }
 
         $values = [

@@ -53,20 +53,41 @@ class PayrollFormula extends Model
 
     public function scopeForEmployee($query, Employee $employee)
     {
-        return $query->where(function ($q) use ($employee) {
-            $q->where('applies_to', 'all')
-                ->orWhere(function ($q2) use ($employee) {
+        $statusName = $employee->employmentStatus?->name;
+
+        $gradeValues = array_values(array_filter([
+            $employee->grade?->name,
+            $employee->basic_salary_id ? (string) $employee->basic_salary_id : null,
+        ], fn ($value) => $value !== null && $value !== ''));
+
+        $positionValues = array_values(array_filter([
+            $employee->position?->name,
+            $employee->employee_position_id ? (string) $employee->employee_position_id : null,
+        ], fn ($value) => $value !== null && $value !== ''));
+
+        return $query->where(function ($q) use ($statusName, $gradeValues, $positionValues) {
+            $q->where('applies_to', 'all');
+
+            if ($statusName) {
+                $q->orWhere(function ($q2) use ($statusName) {
                     $q2->where('applies_to', 'status')
-                        ->where('applies_to_value', $employee->employmentStatus?->name);
-                })
-                ->orWhere(function ($q3) use ($employee) {
-                    $q3->where('applies_to', 'grade')
-                        ->where('applies_to_value', $employee->master_employee_grade_id);
-                })
-                ->orWhere(function ($q4) use ($employee) {
-                    $q4->where('applies_to', 'position')
-                        ->where('applies_to_value', $employee->jabatan);
+                        ->where('applies_to_value', $statusName);
                 });
+            }
+
+            if ($gradeValues !== []) {
+                $q->orWhere(function ($q3) use ($gradeValues) {
+                    $q3->where('applies_to', 'grade')
+                        ->whereIn('applies_to_value', $gradeValues);
+                });
+            }
+
+            if ($positionValues !== []) {
+                $q->orWhere(function ($q4) use ($positionValues) {
+                    $q4->where('applies_to', 'position')
+                        ->whereIn('applies_to_value', $positionValues);
+                });
+            }
         });
     }
 }

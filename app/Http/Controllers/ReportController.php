@@ -10,6 +10,7 @@ use App\Models\EmployeeMutation;
 use App\Models\EmployeePeriodicSalaryIncrease;
 use App\Models\EmployeePromotion;
 use App\Models\EmployeeRetirement;
+use App\Support\PanelContext;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -20,7 +21,7 @@ class ReportController extends Controller
     {
         $user = auth()->user();
 
-        abort_unless($user && ($user->hasRole('superadmin') || $user->hasAnyPermission(['view_any_employee', 'view_employee'])), 404);
+        abort_unless(PanelContext::allows($user, 'view_any_employee', 'view_employee'), 404);
     }
 
     public function careerMovement(Request $request)
@@ -39,9 +40,18 @@ class ReportController extends Controller
 
         // Apply Common Filters
         $dateColumn = $this->getDateColumnForType($type);
+        $isDateTimeColumn = $dateColumn === 'created_at';
 
-        $query->when($startDate, fn ($q) => $q->whereDate($dateColumn, '>=', $startDate))
-            ->when($endDate, fn ($q) => $q->whereDate($dateColumn, '<=', $endDate))
+        $query->when($startDate, fn ($q) => $q->where(
+                $dateColumn,
+                '>=',
+                $isDateTimeColumn ? Carbon::parse($startDate)->startOfDay() : Carbon::parse($startDate)->toDateString()
+            ))
+            ->when($endDate, fn ($q) => $q->where(
+                $dateColumn,
+                '<=',
+                $isDateTimeColumn ? Carbon::parse($endDate)->endOfDay() : Carbon::parse($endDate)->toDateString()
+            ))
             ->when($employeeId, fn ($q) => $q->where('employee_id', $employeeId))
             ->when($request->has('is_applied') && $request->is_applied !== null, fn ($q) => $q->where('is_applied', $request->is_applied));
 

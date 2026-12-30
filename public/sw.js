@@ -1,170 +1,198 @@
 /**
- * Service Worker — Portal Pegawai Tirta Perwira
- * Strategy:
- *   - Static assets: Cache First
- *   - Navigation/HTML: Network First with offline fallback
- *   - API calls: Network Only
+ * Service Worker — SIMPEG Perumda Air Minum Tirta Perwira
+ *
+ * Aman untuk Laravel + Livewire 3:
+ *  - Non-GET, cross-origin, /livewire/*, /api/*, /iclock/*: Network Only
+ *  - Auth & rute PII (dokumen, foto pegawai, storage, backup): Network Only
+ *  - Navigasi HTML: Network First (tanpa menyimpan HTML ke cache) -> /offline.html
+ *  - Aset hashed Vite & ikon statis: Cache First (runtime versioned cache)
  */
 
-const CACHE_NAME = 'portal-pegawai-v6';
+const SHELL_CACHE = 'simpeg-tp-shell-v1';
+const ASSET_CACHE = 'simpeg-tp-assets-v1';
 const OFFLINE_URL = '/offline.html';
-const AUTH_PATHS = ['/login', '/mobile/login', '/user/login', '/admin/login', '/employee/login'];
 
 const PRECACHE_URLS = [
   '/offline.html',
-  '/css/mobile-app.css',
-  '/js/mobile-app.js',
+  '/manifest.json',
   '/images/icons/icon-192x192.png',
   '/images/icons/icon-512x512.png',
-  '/manifest.json',
+  '/assets/images/logo-pdam.png',
 ];
 
-// ─── Install ──────────────────────────────────────────────
+const NETWORK_ONLY_PREFIXES = [
+  '/livewire/',
+  '/api/',
+  '/iclock/',
+  '/image-view/',
+  '/storage/',
+];
+
+const AUTH_PATHS = [
+  '/login',
+  '/panel/login',
+  '/panel/logout',
+  '/mobile/login',
+  '/admin/login',
+  '/employee/login',
+  '/user/login',
+];
+
+const SENSITIVE_PATTERNS = [
+  /^\/panel\/[^/]+\/dokumen\/.*\/unduh/,
+  /^\/panel\/[^/]+\/pegawai\/.*\/foto/,
+  /^\/panel\/[^/]+\/backup/,
+];
+
+function isNetworkOnlyPath(pathname) {
+  if (NETWORK_ONLY_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+    return true;
+  }
+
+  if (AUTH_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))) {
+    return true;
+  }
+
+  return SENSITIVE_PATTERNS.some((pattern) => pattern.test(pathname));
+}
+
+function isCacheableStaticAsset(pathname) {
+  return (
+    pathname.startsWith('/build/assets/') ||
+    pathname.startsWith('/images/icons/') ||
+    pathname.startsWith('/assets/images/') ||
+    pathname === '/manifest.json'
+  );
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(PRECACHE_URLS.map(url => new Request(url, { cache: 'reload' })));
-    }).then(() => self.skipWaiting())
+    caches.open(SHELL_CACHE)
+      .then((cache) => cache.addAll(PRECACHE_URLS.map((url) => new Request(url, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
   );
 });
 
-// ─── Activate ─────────────────────────────────────────────
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames
-          .filter((name) => name !== CACHE_NAME)
-          .map((name) => caches.delete(name))
-      );
-    }).then(() => self.clients.claim())
+    caches.keys()
+      .then((cacheNames) =>
+        Promise.all(
+          cacheNames
+            .filter((name) => name !== SHELL_CACHE && name !== ASSET_CACHE)
+            .map((name) => caches.delete(name))
+        )
+      )
+      .then(() => self.clients.claim())
   );
 });
 
-// ─── Fetch ────────────────────────────────────────────────
+self.addEventListener('message', (event) => {
+  const type = event.data?.type;
+
+  if (type === 'SKIP_WAITING') {
+    self.skipWaiting();
+    return;
+  }
+
+  if (type === 'CLEAR_RUNTIME_CACHE') {
+    event.waitUntil(
+      caches.keys().then((cacheNames) =>
+        Promise.all(
+          cacheNames
+            .filter((name) => name !== SHELL_CACHE)
+            .map((name) => caches.delete(name))
+        )
+      )
+    );
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
+
+  if (request.method !== 'GET') {
+    return;
+  }
+
   const url = new URL(request.url);
-  const isAuthPath = AUTH_PATHS.some((path) => url.pathname === path || url.pathname.startsWith(`${path}/`));
 
-  // Skip non-GET requests & browser-extensions
-  if (request.method !== 'GET') return;
-  if (!url.protocol.startsWith('http')) return;
-
-  // API calls → Network Only (never cache)
-  if (url.pathname.startsWith('/api/')) {
-    event.respondWith(fetch(request));
+  if (url.origin !== self.location.origin || !url.protocol.startsWith('http')) {
     return;
   }
 
-  // Auth pages should never be served from cache to avoid stale CSRF/session pages.
-  if (request.mode === 'navigate' && isAuthPath) {
-    event.respondWith(fetch(request));
+  if (isNetworkOnlyPath(url.pathname)) {
     return;
   }
 
-  // Navigation (HTML pages) → Network First, fallback to offline
+  // Navigasi HTML selalu Network First tanpa menyimpan HTML ke cache.
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
-        .then((response) => response)
-        .catch(() => {
-          if (url.pathname.startsWith('/mobile')) {
-            return caches.match(OFFLINE_URL);
-          }
-
-          return Response.error();
-        })
+      fetch(request).catch(() => caches.match(OFFLINE_URL))
     );
     return;
   }
 
-  // Static assets (CSS, JS, images) → Cache First, fallback to network
-  if (
-    url.pathname.match(/\.(css|js|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf)$/)
-  ) {
+  // Cache First hanya untuk aset Vite ber-hash dan ikon statis.
+  if (isCacheableStaticAsset(url.pathname)) {
     event.respondWith(
       caches.match(request).then((cached) => {
-        return cached || fetch(request).then((response) => {
-          if (response.ok) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+        if (cached) {
+          return cached;
+        }
+
+        return fetch(request).then((response) => {
+          if (response && response.ok && response.type === 'basic') {
+            const copy = response.clone();
+            caches.open(ASSET_CACHE).then((cache) => cache.put(request, copy));
           }
+
           return response;
         });
       })
     );
-    return;
-  }
-
-  // Default → Network with cache fallback
-  event.respondWith(
-    fetch(request).catch(() => caches.match(request))
-  );
-});
-
-// ─── Background Sync ──────────────────────────────────────
-self.addEventListener('sync', (event) => {
-  if (event.tag === 'sync-attendance') {
-    event.waitUntil(syncPendingAttendance());
   }
 });
 
-async function syncPendingAttendance() {
-  // Sync pending attendance records when online
-  const db = await openIndexedDB();
-  const pending = await db.getAll('pendingAttendance');
-  for (const record of pending) {
-    try {
-      await fetch('/mobile/attendance', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': record.csrf },
-        body: JSON.stringify(record.data),
-      });
-      await db.delete('pendingAttendance', record.id);
-    } catch (e) {
-      console.error('Sync failed for record', record.id);
-    }
-  }
-}
-
-function openIndexedDB() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open('PortalPegawaiDB', 1);
-    req.onupgradeneeded = (e) => {
-      e.target.result.createObjectStore('pendingAttendance', { keyPath: 'id', autoIncrement: true });
-    };
-    req.onsuccess = (e) => {
-      const db = e.target.result;
-      resolve({
-        getAll: (store) => new Promise((res, rej) => {
-          db.transaction(store).objectStore(store).getAll().onsuccess = (ev) => res(ev.target.result);
-        }),
-        delete: (store, key) => new Promise((res) => {
-          db.transaction(store, 'readwrite').objectStore(store).delete(key).onsuccess = () => res();
-        }),
-      });
-    };
-    req.onerror = reject;
-  });
-}
-
-// ─── Push Notifications ───────────────────────────────────
 self.addEventListener('push', (event) => {
-  const data = event.data ? event.data.json() : {};
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = {};
+  }
+
   const options = {
-    body: data.body || 'Ada notifikasi baru dari Portal Pegawai',
+    body: data.body || 'Ada notifikasi baru dari SIMPEG PDAM Purbalingga.',
     icon: '/images/icons/icon-192x192.png',
     badge: '/images/icons/icon-72x72.png',
-    vibrate: [200, 100, 200],
-    data: { url: data.url || '/mobile' },
+    vibrate: [150, 80, 150],
+    data: { url: data.url || '/panel' },
   };
+
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Portal Pegawai', options)
+    self.registration.showNotification(data.title || 'SIMPEG PDAM Purbalingga', options)
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  event.waitUntil(clients.openWindow(event.notification.data.url));
+  const targetUrl = event.notification.data?.url || '/panel';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+          client.navigate(targetUrl);
+          return client.focus();
+        }
+      }
+
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+
+      return undefined;
+    })
+  );
 });

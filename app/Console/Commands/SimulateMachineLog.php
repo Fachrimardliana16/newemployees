@@ -52,7 +52,7 @@ class SimulateMachineLog extends Command
         // Since we are running in the same app, we can either use Http call to ourselves 
         // (if artisan serve is running) or call the controller directly.
         // Let's use Http to test the routes.
-        $baseUrl = "http://127.0.0.1:8000/api/iclock/cdata";
+        $baseUrl = rtrim((string) config('app.url', 'http://127.0.0.1:8000'), '/').'/iclock/cdata';
 
         $this->comment("Step 1: Handshake (GET)");
         try {

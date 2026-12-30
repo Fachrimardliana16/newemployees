@@ -4,6 +4,7 @@ namespace App\Livewire\Panel;
 
 use App\Models\EmployeeAttendanceRecord;
 use App\Support\EmployeeResolver;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -68,11 +69,13 @@ class MyAttendance extends Component
         $user = Auth::user();
         $employee = EmployeeResolver::for($user);
 
+        $startBound = Carbon::parse($this->startDate)->startOfDay();
+        $endBound = Carbon::parse($this->endDate)->endOfDay();
+
         $query = $employee
             ? EmployeeAttendanceRecord::query()
                 ->where('pin', $employee->attendancePin())
-                ->whereDate('attendance_time', '>=', $this->startDate)
-                ->whereDate('attendance_time', '<=', $this->endDate)
+                ->whereBetween('attendance_time', [$startBound, $endBound])
                 ->when($this->state !== '', fn ($query) => $query->where('state', $this->state))
                 ->when($this->status !== '', fn ($query) => $query->where('attendance_status', $this->status))
             : null;
@@ -85,8 +88,7 @@ class MyAttendance extends Component
                 ->selectRaw("SUM(CASE WHEN state IN ('check_out', 'ot_out', 'dl_out') THEN 1 ELSE 0 END) as total_out")
                 ->selectRaw("SUM(CASE WHEN attendance_status = 'late' THEN 1 ELSE 0 END) as total_late")
                 ->where('pin', $employee->attendancePin())
-                ->whereDate('attendance_time', '>=', $this->startDate)
-                ->whereDate('attendance_time', '<=', $this->endDate)
+                ->whereBetween('attendance_time', [$startBound, $endBound])
                 ->first()
             : null;
 

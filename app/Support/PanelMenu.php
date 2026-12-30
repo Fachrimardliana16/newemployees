@@ -75,7 +75,7 @@ class PanelMenu
             self::group('Rekrutmen & Seleksi', [
                 self::internalParams($panel, 'Lamaran Kerja', 'recruitment.applications.index', 'users', [], 'recruitment.*', $badges['applications'] ?? null),
                 self::internalParams($panel, 'Proses Interview', 'staff.index', 'chat-bubble-left-right', ['module' => 'interview'], 'staff.*', $badges['interview'] ?? null),
-                self::internalParams($panel, 'Arsip Lamaran', 'recruitment.applications.index', 'folder-open', ['archived' => 1], 'recruitment.*'),
+                self::internalParams($panel, 'Arsip Lamaran', 'recruitment.archives.index', 'folder-open', [], 'recruitment.archives.*'),
             ]),
             self::group('Manajemen Pegawai', [
                 self::internal($panel, 'Pegawai', 'employees.index', 'user-group', 'employees.*'),
@@ -260,6 +260,7 @@ class PanelMenu
         return match ($route) {
             'panel.employee.employees.index' => 'view_any_employee',
             'panel.employee.recruitment.applications.index' => 'view_any_job_application',
+            'panel.employee.recruitment.archives.index' => 'view_any_job_application_archive',
             'panel.employee.payroll.index',
             'panel.employee.payroll-simulation' => 'view_any_employee_payroll',
             'panel.employee.attendance.index' => 'view_any_employee_attendance_record',

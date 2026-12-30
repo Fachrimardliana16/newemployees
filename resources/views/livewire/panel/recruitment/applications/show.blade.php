@@ -9,9 +9,25 @@
                 <p class="text-sm text-slate-500">{{ $application->application_number ?: 'Tanpa nomor lamaran' }}</p>
             </div>
         </div>
-        <span class="panel-badge bg-slate-100 text-slate-700 ring-1 ring-slate-200">
-            {{ ucfirst(str_replace('_', ' ', $application->status)) }}
-        </span>
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ route('job-applications.print', $application->id) }}" target="_blank" rel="noopener" class="panel-btn-soft text-xs">
+                <x-panel.icon name="printer" class="h-4 w-4" />
+                Cetak Profil
+            </a>
+            @if ($hasCompletedInterview)
+                <a href="{{ route('job-applications.print-interview-result', $application->id) }}" target="_blank" rel="noopener" class="panel-btn-soft text-xs">
+                    Cetak Hasil Interview
+                </a>
+            @endif
+            @if ($canEdit)
+                <a href="{{ \App\Support\PanelContext::route('recruitment.applications.edit', $application->id) }}" class="panel-btn-primary text-xs">
+                    Edit
+                </a>
+            @endif
+            <span class="panel-badge bg-slate-100 text-slate-700 ring-1 ring-slate-200">
+                {{ ucfirst(str_replace('_', ' ', $application->status)) }}
+            </span>
+        </div>
     </div>
 
     @if (session('success'))
@@ -21,28 +37,62 @@
     <div class="grid gap-6 lg:grid-cols-3">
         <div class="space-y-6 lg:col-span-2">
             <div class="panel-card p-5">
-                <h2 class="text-sm font-bold text-slate-900">Data Pelamar</h2>
-                <dl class="mt-4 grid gap-4 sm:grid-cols-2">
-                    @foreach ([
-                        'Email' => $application->email,
-                        'Telepon' => $application->phone_number,
-                        'NIK' => $application->id_number,
-                        'Tempat lahir' => $application->place_birth,
-                        'Tanggal lahir' => $application->date_birth?->translatedFormat('d M Y'),
-                        'Jenis kelamin' => $application->gender === 'male' ? 'Laki-laki' : ($application->gender === 'female' ? 'Perempuan' : $application->gender),
-                        'Status perkawinan' => $application->marital_status,
-                        'Alamat' => $application->address,
-                        'Posisi dilamar' => $application->appliedPosition?->name,
-                        'Bagian dilamar' => $application->appliedDepartment?->name,
-                        'Sub bagian' => $application->appliedSubDepartment?->name,
-                        'Pendidikan' => $application->educationLevel?->name,
-                    ] as $label => $value)
-                        <div>
-                            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">{{ $label }}</dt>
-                            <dd class="mt-1 text-sm font-medium text-slate-900">{{ filled($value) ? $value : '—' }}</dd>
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
+                    @if ($application->photo)
+                        <div class="h-24 w-20 shrink-0 overflow-hidden rounded-2xl border border-brand-200 bg-slate-50">
+                            <img src="{{ \App\Support\PanelFiles::url($application->photo) }}" alt="{{ $application->name }}" class="h-full w-full object-cover">
                         </div>
-                    @endforeach
-                </dl>
+                    @endif
+                    <div class="min-w-0 flex-1">
+                        <h2 class="text-sm font-bold text-slate-900">Data Pelamar</h2>
+                        <dl class="mt-4 grid gap-4 sm:grid-cols-2">
+                            @foreach ([
+                                'Email' => $application->email,
+                                'Telepon' => $application->phone_number,
+                                'NIK' => $application->id_number,
+                                'Tempat lahir' => $application->place_birth,
+                                'Tanggal lahir' => $application->date_birth?->translatedFormat('d M Y'),
+                                'Jenis kelamin' => $application->gender === 'male' ? 'Laki-laki' : ($application->gender === 'female' ? 'Perempuan' : $application->gender),
+                                'Status perkawinan' => $application->marital_status,
+                                'Alamat' => $application->address,
+                                'Posisi dilamar' => $application->appliedPosition?->name,
+                                'Bagian dilamar' => $application->appliedDepartment?->name,
+                                'Sub bagian' => $application->appliedSubDepartment?->name,
+                                'Pendidikan' => trim(($application->educationLevel?->name ?? '').($application->education_institution ? ' — '.$application->education_institution : '')),
+                                'Jurusan / Tahun' => trim(($application->education_major ?? '').($application->education_graduation_year ? ' ('.$application->education_graduation_year.')' : '')),
+                                'IPK / Nilai' => $application->education_gpa,
+                                'Perusahaan terakhir' => trim(($application->last_company_name ?? '').($application->last_position ? ' — '.$application->last_position : '')),
+                                'Ekspektasi gaji' => $application->expected_salary ? 'Rp '.number_format((float) $application->expected_salary, 0, ',', '.') : null,
+                                'Bisa mulai kerja' => $application->available_start_date?->translatedFormat('d M Y'),
+                                'Referensi' => trim(($application->reference_name ?? '').($application->reference_relation ? ' ('.$application->reference_relation.')' : '').($application->reference_phone ? ' · '.$application->reference_phone : '')),
+                            ] as $label => $value)
+                                <div>
+                                    <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">{{ $label }}</dt>
+                                    <dd class="mt-1 text-sm font-medium text-slate-900">{{ filled($value) ? $value : '—' }}</dd>
+                                </div>
+                            @endforeach
+                        </dl>
+                    </div>
+                </div>
+
+                @php
+                    $attachedDocs = is_array($application->documents)
+                        ? array_values(array_filter($application->documents, fn ($p) => is_string($p) && $p !== ''))
+                        : [];
+                @endphp
+                @if ($attachedDocs !== [])
+                    <div class="mt-5 border-t border-slate-100 pt-4">
+                        <h3 class="text-xs font-bold uppercase tracking-wide text-slate-500">Dokumen Pendukung</h3>
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            @foreach ($attachedDocs as $docPath)
+                                <a href="{{ \App\Support\PanelFiles::url($docPath) }}" target="_blank" rel="noopener" class="panel-btn-soft panel-btn-sm">
+                                    <x-panel.icon name="document" class="h-4 w-4" />
+                                    {{ basename($docPath) }}
+                                </a>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
             </div>
 
             <div class="panel-card p-5">

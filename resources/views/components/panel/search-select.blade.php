@@ -35,6 +35,7 @@
 @endphp
 
 <div
+    x-ref="triggerWrap"
     x-data="{
         open: false,
         query: '',
@@ -44,29 +45,64 @@
         options: @js($normalized),
         searchable: @js((bool) $searchable),
         panelStyle: '',
+        openAbove: false,
         get filtered() {
             const search = this.query.toLowerCase().trim();
             if (! search) { return this.options; }
             return this.options.filter((option) => option.label.toLowerCase().includes(search));
         },
+        positionPanel() {
+            if (! this.$refs.button) { return; }
+            const rect = this.$refs.button.getBoundingClientRect();
+            const vh = window.innerHeight;
+            const vw = window.innerWidth;
+            const maxPanelHeight = Math.min(310, vh - 24);
+            const spaceBelow = vh - rect.bottom - 10;
+            const spaceAbove = rect.top - 10;
+            const showAbove = spaceBelow < Math.min(240, maxPanelHeight) && spaceAbove > spaceBelow;
+            this.openAbove = showAbove;
+
+            const width = Math.min(Math.max(rect.width, 220), vw - 16);
+            const left = Math.max(8, Math.min(rect.left, vw - width - 8));
+
+            if (showAbove) {
+                const maxH = Math.max(140, Math.min(maxPanelHeight, spaceAbove));
+                this.panelStyle = `bottom:${Math.round(vh - rect.top + 6)}px; left:${Math.round(left)}px; width:${Math.round(width)}px; max-height:${Math.round(maxH)}px;`;
+            } else {
+                const maxH = Math.max(140, Math.min(maxPanelHeight, spaceBelow));
+                this.panelStyle = `top:${Math.round(rect.bottom + 6)}px; left:${Math.round(left)}px; width:${Math.round(width)}px; max-height:${Math.round(maxH)}px;`;
+            }
+        },
+        handleOutsideClick(event) {
+            if (! this.open) { return; }
+            const target = event.target;
+            if (this.$refs.triggerWrap?.contains(target)) { return; }
+            if (this.$refs.panel?.contains(target)) { return; }
+            this.open = false;
+        },
+        handleScroll(event) {
+            if (! this.open) { return; }
+            if (this.$refs.panel && this.$refs.panel.contains(event.target)) { return; }
+            if (! this.$refs.button) { this.open = false; return; }
+            const rect = this.$refs.button.getBoundingClientRect();
+            if (rect.bottom < 0 || rect.top > window.innerHeight) {
+                this.open = false;
+                return;
+            }
+            this.positionPanel();
+        },
         toggle() {
             this.open = ! this.open;
             if (this.open) {
-                const rect = this.$refs.button.getBoundingClientRect();
-                const panelHeight = 280;
-                const spaceBelow = window.innerHeight - rect.bottom;
-                const spaceAbove = rect.top;
-                const top = spaceBelow < panelHeight && spaceAbove > spaceBelow
-                    ? Math.max(8, rect.top - panelHeight - 4)
-                    : Math.min(rect.bottom + 4, window.innerHeight - panelHeight - 8);
-                const width = Math.min(rect.width, window.innerWidth - 16);
-                const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-                this.panelStyle = 'top:' + Math.max(8, top) + 'px; left:' + left + 'px; width:' + width + 'px;';
                 this.query = '';
                 this.activeIndex = -1;
-                if (this.searchable) {
-                    this.$nextTick(() => this.$refs.search?.focus());
-                }
+                this.positionPanel();
+                this.$nextTick(() => {
+                    this.positionPanel();
+                    if (this.searchable) {
+                        this.$refs.search?.focus({ preventScroll: true });
+                    }
+                });
             }
         },
         move(delta) {
@@ -78,6 +114,10 @@
             const count = this.filtered.length;
             if (count === 0) { this.activeIndex = -1; return; }
             this.activeIndex = (this.activeIndex + delta + count) % count;
+            this.$nextTick(() => {
+                const item = this.$refs.list?.querySelector(`[data-option-index='${this.activeIndex}']`);
+                item?.scrollIntoView({ block: 'nearest' });
+            });
         },
         chooseActive() {
             if (! this.open) { this.toggle(); return; }
@@ -96,10 +136,10 @@
             this.choose('', @js($emptyText));
         }
     }"
-    x-on:click.outside="open = false"
+    x-on:click.window="handleOutsideClick($event)"
     x-on:keydown.escape.window="open = false"
-    x-on:scroll.window="open = false"
-    x-on:resize.window="open = false"
+    x-on:scroll.window.capture="handleScroll($event)"
+    x-on:resize.window="if (open) positionPanel()"
     wire:key="{{ $componentKey }}"
     {{ $attributes->merge(['class' => 'relative']) }}
 >
@@ -122,69 +162,94 @@
         x-on:click="toggle()"
         x-on:keydown.down.prevent="move(1)"
         x-on:keydown.up.prevent="move(-1)"
+        x-bind:class="open ? 'border-[var(--color-brand-accent)] bg-[var(--color-surface-input-focus)] ring-4 ring-[var(--color-focus-ring)]' : ''"
         class="panel-input flex w-full items-center justify-between gap-2 text-left"
         aria-haspopup="listbox"
         x-bind:aria-expanded="open"
     >
-        <span class="truncate" x-text="label || @js($placeholder)"></span>
-        <x-panel.icon name="chevron-down" class="h-4 w-4 shrink-0 text-slate-400 transition-transform" x-bind:class="open ? 'rotate-180' : ''" />
+        <span
+            class="truncate"
+            x-bind:class="selected ? 'font-medium text-[var(--color-text-primary)]' : 'text-[var(--color-text-muted)]'"
+            x-text="label || @js($placeholder)"
+        ></span>
+        <x-panel.icon
+            name="chevron-down"
+            class="h-4 w-4 shrink-0 transition-transform duration-150"
+            x-bind:class="open ? 'rotate-180 text-[var(--color-brand-accent)]' : 'text-[var(--color-text-muted)]'"
+        />
     </button>
 
-    <div
-        x-show="open"
-        x-cloak
-        x-bind:style="panelStyle"
-        class="fixed z-[100] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
-    >
-        @if ($searchable)
-            <div class="border-b border-slate-100 p-2">
-                <input
-                    x-ref="search"
-                    type="search"
-                    x-model="query"
-                    x-on:input="activeIndex = -1"
-                    x-on:keydown.down.prevent="move(1)"
-                    x-on:keydown.up.prevent="move(-1)"
-                    x-on:keydown.enter.prevent="chooseActive()"
-                    placeholder="{{ $searchPlaceholder }}"
-                    class="panel-input h-9 text-sm"
-                >
-            </div>
-        @endif
-
-        <ul class="max-h-56 overflow-y-auto p-1" role="listbox">
-            @if ($allowEmpty)
-                <li>
-                    <button
-                        type="button"
-                        x-on:click="chooseEmpty()"
-                        class="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-50"
+    <template x-teleport="body">
+        <div
+            x-ref="panel"
+            x-show="open"
+            x-cloak
+            x-transition:enter="transition ease-out duration-150"
+            x-transition:enter-start="opacity-0 scale-95"
+            x-transition:enter-end="opacity-100 scale-100"
+            x-transition:leave="transition ease-in duration-100"
+            x-transition:leave-start="opacity-100 scale-100"
+            x-transition:leave-end="opacity-0 scale-95"
+            x-bind:style="panelStyle"
+            x-bind:class="openAbove ? 'origin-bottom' : 'origin-top'"
+            class="panel-dropdown fixed z-[100] flex flex-col"
+        >
+            @if ($searchable)
+                <div class="panel-dropdown-search-wrap shrink-0">
+                    <input
+                        x-ref="search"
+                        type="search"
+                        x-model="query"
+                        x-on:input="activeIndex = -1"
+                        x-on:keydown.down.prevent="move(1)"
+                        x-on:keydown.up.prevent="move(-1)"
+                        x-on:keydown.enter.prevent="chooseActive()"
+                        placeholder="{{ $searchPlaceholder }}"
+                        class="panel-input py-2"
                     >
-                        <span class="truncate">{{ $emptyText }}</span>
-                        <x-panel.icon name="check" class="h-4 w-4 shrink-0 text-brand-600" x-show="selected === ''" />
-                    </button>
-                </li>
+                </div>
             @endif
 
-            <template x-for="(option, index) in filtered" :key="option.value">
-                <li>
-                    <button
-                        type="button"
-                        x-on:click="choose(option.value, option.label)"
-                        x-bind:class="activeIndex === index ? 'bg-brand-50 text-brand-800' : 'text-slate-700 hover:bg-slate-50'"
-                        class="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm"
-                        role="option"
-                        x-bind:aria-selected="selected === option.value"
-                    >
-                        <span class="truncate" x-text="option.label"></span>
-                        <x-panel.icon name="check" class="h-4 w-4 shrink-0 text-brand-600" x-show="selected === option.value" />
-                    </button>
-                </li>
-            </template>
+            <ul x-ref="list" class="min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain p-1.5" role="listbox">
+                @if ($allowEmpty)
+                    <li>
+                        <button
+                            type="button"
+                            x-on:click="chooseEmpty()"
+                            x-bind:class="selected === '' ? 'panel-dropdown-item-selected' : ''"
+                            class="panel-dropdown-item justify-between"
+                        >
+                            <span class="truncate">{{ $emptyText }}</span>
+                            <x-panel.icon name="check" class="h-4 w-4 shrink-0 text-white" x-show="selected === ''" />
+                        </button>
+                    </li>
+                @endif
 
-            <li x-show="filtered.length === 0" class="px-3 py-4 text-center text-sm text-slate-400">
-                Tidak ada hasil.
-            </li>
-        </ul>
-    </div>
+                <template x-for="(option, index) in filtered" :key="option.value">
+                    <li>
+                        <button
+                            type="button"
+                            x-bind:data-option-index="index"
+                            x-on:click="choose(option.value, option.label)"
+                            x-on:mouseenter="activeIndex = index"
+                            x-bind:class="{
+                                'panel-dropdown-item-selected': selected === option.value,
+                                'panel-dropdown-item-active': selected !== option.value && activeIndex === index,
+                            }"
+                            class="panel-dropdown-item justify-between"
+                            role="option"
+                            x-bind:aria-selected="selected === option.value"
+                        >
+                            <span class="truncate" x-text="option.label"></span>
+                            <x-panel.icon name="check" class="h-4 w-4 shrink-0 text-white" x-show="selected === option.value" />
+                        </button>
+                    </li>
+                </template>
+
+                <li x-show="filtered.length === 0" class="px-3 py-5 text-center text-sm text-[var(--color-text-muted)]">
+                    Tidak ada hasil.
+                </li>
+            </ul>
+        </div>
+    </template>
 </div>

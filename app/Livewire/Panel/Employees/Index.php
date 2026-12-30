@@ -2,12 +2,16 @@
 
 namespace App\Livewire\Panel\Employees;
 
-use App\Filament\Employee\Resources\EmployeeResource;
+use App\Jobs\ProcessEmployeeAccountProvisionJob;
+use App\Services\EmployeeImportService;
 use App\Models\Employee;
+use App\Models\EmployeeAgreement;
 use App\Models\MasterDepartment;
+use App\Models\MasterEmployeeEducation;
 use App\Models\MasterEmployeePosition;
 use App\Models\MasterEmployeeStatusEmployment;
 use App\Models\User;
+use App\Support\AppCache;
 use App\Support\PanelContext;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -57,6 +61,28 @@ class Index extends Component
 
     public string $actionMessage = '';
 
+    public string $actionError = '';
+
+    public bool $showReportModal = false;
+
+    public string $reportDepartment = '';
+
+    public string $reportPosition = '';
+
+    public string $reportStatus = '';
+
+    public string $reportEducation = '';
+
+    public bool $showScheduleModal = false;
+
+    public int $scheduleYear = 0;
+
+    public int $pendingAccountProvisionCount = 0;
+
+    public ?string $accountProvisionStatus = null;
+
+    public string $accountProvisionMessage = '';
+
     public ?int $deletingEmployeeId = null;
 
     public string $deletingEmployeeName = '';
@@ -101,9 +127,14 @@ class Index extends Component
         $user = Auth::user();
         abort_unless(PanelContext::allows($user, 'view_any_employee'), 403);
 
-        $execution = EmployeeResource::getEmployeeImportExecutionPayload((int) $user->id);
+        $this->scheduleYear = (int) now()->year;
 
-        if (in_array($execution['status'] ?? null, ['queued', 'processing'], true)) {
+        $execution = EmployeeImportService::getEmployeeImportExecutionPayload((int) $user->id);
+        $this->pendingAccountProvisionCount = (int) ($execution['pending_account_provision_count'] ?? 0);
+        $this->accountProvisionStatus = $execution['account_provision_status'] ?? null;
+
+        if (in_array($execution['status'] ?? null, ['queued', 'processing'], true)
+            || in_array($this->accountProvisionStatus, ['queued', 'processing'], true)) {
             $this->showImportProgress = true;
             $this->refreshImportStatus();
         }
@@ -183,7 +214,7 @@ class Index extends Component
 
         $this->selectionMessage = '';
 
-        return EmployeeResource::employeeExportCsvResponse($ids);
+        return EmployeeImportService::employeeExportCsvResponse($ids);
     }
 
     public function confirmDelete(int $employeeId): void
@@ -215,33 +246,95 @@ class Index extends Component
         $this->showDeleteModal = true;
     }
 
+    public function openReportModal(): void
+    {
+        abort_unless(PanelContext::allows(Auth::user(), 'report_employee_data'), 403);
+
+        $this->reportDepartment = $this->department;
+        $this->reportPosition = $this->position;
+        $this->reportStatus = $this->status;
+        $this->reportEducation = '';
+        $this->showReportModal = true;
+    }
+
+    public function closeReportModal(): void
+    {
+        $this->showReportModal = false;
+    }
+
+    public function openScheduleModal(): void
+    {
+        abort_unless(PanelContext::allows(Auth::user(), 'report_employee_data'), 403);
+
+        $this->scheduleYear = (int) now()->year;
+        $this->showScheduleModal = true;
+    }
+
+    public function closeScheduleModal(): void
+    {
+        $this->showScheduleModal = false;
+    }
+
     public function deleteEmployee(): void
     {
+        $this->actionError = '';
+        $this->actionMessage = '';
+
         if ($this->deleteSelection) {
             $ids = array_values(array_filter(array_map('intval', $this->selectedEmployeeIds)));
             $deleted = 0;
+            $skipped = 0;
 
             foreach (Employee::query()->whereIn('id', $ids)->get() as $employee) {
                 abort_unless(Auth::user()->can('delete', $employee), 403);
+
+                if ($this->hasActiveContract($employee)) {
+                    $skipped++;
+                    continue;
+                }
+
                 $this->deleteEmployeeRecord($employee);
                 $deleted++;
             }
 
             $this->selectedEmployeeIds = [];
-            $this->actionMessage = "{$deleted} pegawai berhasil dihapus.";
+            $this->actionMessage = $deleted > 0 ? "{$deleted} pegawai berhasil dihapus." : '';
+            if ($skipped > 0) {
+                $this->actionError = "{$skipped} pegawai dilewati karena masih memiliki kontrak aktif.";
+            }
         } else {
             $employee = Employee::query()->findOrFail($this->deletingEmployeeId);
             abort_unless(Auth::user()->can('delete', $employee), 403);
+
+            if ($this->hasActiveContract($employee)) {
+                $this->actionError = "{$employee->name} tidak dapat dihapus karena masih memiliki kontrak aktif.";
+                $this->cancelDelete();
+
+                return;
+            }
 
             $this->deleteEmployeeRecord($employee);
             $this->actionMessage = "{$employee->name} berhasil dihapus.";
         }
 
         $this->cancelDelete();
-        Cache::forget('employee_stats_overview');
+        AppCache::forgetEmployeeStats();
         Cache::forget('employee_tabs_data');
-        Cache::forget('employee_status_tab_counts');
         $this->resetPage();
+    }
+
+    private function hasActiveContract(Employee $employee): bool
+    {
+        $today = now()->toDateString();
+
+        return EmployeeAgreement::query()
+            ->where('employees_id', $employee->id)
+            ->where('is_active', true)
+            ->where(function (Builder $query) use ($today): void {
+                $query->whereNull('agreement_date_end')
+                    ->orWhereDate('agreement_date_end', '>=', $today);
+            })
+            ->exists();
     }
 
     private function deleteEmployeeRecord(Employee $employee): void
@@ -279,9 +372,8 @@ class Index extends Component
             }
         });
 
-        Cache::forget('employee_stats_overview');
+        AppCache::forgetEmployeeStats();
         Cache::forget('employee_tabs_data');
-        Cache::forget('employee_status_tab_counts');
         $this->actionMessage = "{$employee->name} berhasil dipulihkan.";
         $this->resetPage();
     }
@@ -344,7 +436,7 @@ class Index extends Component
         }
 
         try {
-            $result = EmployeeResource::prepareEmployeeImportPreview(
+            $result = EmployeeImportService::prepareEmployeeImportPreview(
                 Storage::disk('local')->path($storedPath),
                 (int) Auth::id()
             );
@@ -374,7 +466,7 @@ class Index extends Component
         $this->authorizeImport();
 
         $userId = (int) Auth::id();
-        $previewPayload = EmployeeResource::getEmployeeImportPreviewPayload($userId);
+        $previewPayload = EmployeeImportService::getEmployeeImportPreviewPayload($userId);
         $processedData = $previewPayload['processed_data'] ?? [];
 
         if ($processedData === []) {
@@ -383,7 +475,7 @@ class Index extends Component
             return;
         }
 
-        $execution = EmployeeResource::getEmployeeImportExecutionPayload($userId);
+        $execution = EmployeeImportService::getEmployeeImportExecutionPayload($userId);
         if (in_array($execution['status'] ?? null, ['queued', 'processing'], true)) {
             $this->importMessage = 'Import sebelumnya masih diproses. Mohon tunggu hingga selesai.';
 
@@ -392,7 +484,7 @@ class Index extends Component
 
         $totalRows = count($processedData);
 
-        EmployeeResource::setEmployeeImportExecutionPayload([
+        EmployeeImportService::setEmployeeImportExecutionPayload([
             'status' => 'processing',
             'driver' => 'livewire',
             'queued_at' => now()->toIso8601String(),
@@ -415,7 +507,7 @@ class Index extends Component
 
     public function pollImportProgress(): void
     {
-        $execution = EmployeeResource::getEmployeeImportExecutionPayload((int) Auth::id());
+        $execution = EmployeeImportService::getEmployeeImportExecutionPayload((int) Auth::id());
 
         if (($execution['driver'] ?? null) === 'livewire' && in_array($execution['status'] ?? null, ['queued', 'processing'], true)) {
             $this->processImportChunk();
@@ -429,7 +521,7 @@ class Index extends Component
     public function processImportChunk(): void
     {
         $userId = (int) Auth::id();
-        $execution = EmployeeResource::getEmployeeImportExecutionPayload($userId);
+        $execution = EmployeeImportService::getEmployeeImportExecutionPayload($userId);
 
         if (($execution['driver'] ?? null) !== 'livewire' || ($execution['status'] ?? null) !== 'processing') {
             $this->refreshImportStatus();
@@ -437,7 +529,7 @@ class Index extends Component
             return;
         }
 
-        $previewPayload = EmployeeResource::getEmployeeImportPreviewPayload($userId);
+        $previewPayload = EmployeeImportService::getEmployeeImportPreviewPayload($userId);
         $processedData = $previewPayload['processed_data'] ?? [];
 
         if ($processedData === []) {
@@ -451,7 +543,7 @@ class Index extends Component
         $chunk = array_slice($processedData, $offset, 25);
 
         if ($chunk === []) {
-            EmployeeResource::setEmployeeImportExecutionPayload([
+            EmployeeImportService::setEmployeeImportExecutionPayload([
                 'status' => 'completed',
                 'driver' => 'livewire',
                 'queued_at' => $execution['queued_at'] ?? null,
@@ -465,7 +557,7 @@ class Index extends Component
                 'warning_count' => count($previewPayload['warnings'] ?? []),
             ], $userId);
 
-            Cache::forget(EmployeeResource::getEmployeeImportPreviewCacheKey($userId));
+            Cache::forget(EmployeeImportService::getEmployeeImportPreviewCacheKey($userId));
             $this->refreshImportStatus();
 
             return;
@@ -474,7 +566,7 @@ class Index extends Component
         @set_time_limit(120);
 
         $meta = [];
-        $ok = EmployeeResource::runEmployeeImportCommit(
+        $ok = EmployeeImportService::runEmployeeImportCommit(
             $chunk,
             [],
             ['suppress_notifications' => true, 'user_id' => $userId],
@@ -489,8 +581,11 @@ class Index extends Component
 
         $processedRows = min($totalRows, $offset + count($chunk));
         $isDone = $processedRows >= $totalRows;
+        $existingCreatedIds = array_map('intval', (array) ($execution['created_employee_ids'] ?? []));
+        $newCreatedIds = array_map('intval', (array) ($meta['stats']['created_employee_ids'] ?? []));
+        $allCreatedIds = array_values(array_unique(array_filter(array_merge($existingCreatedIds, $newCreatedIds), fn (int $id): bool => $id > 0)));
 
-        EmployeeResource::setEmployeeImportExecutionPayload([
+        EmployeeImportService::setEmployeeImportExecutionPayload([
             'status' => $isDone ? 'completed' : 'processing',
             'driver' => 'livewire',
             'queued_at' => $execution['queued_at'] ?? null,
@@ -502,21 +597,68 @@ class Index extends Component
             'updated' => (int) ($execution['updated'] ?? 0) + (int) ($meta['stats']['updated'] ?? 0),
             'offset' => $processedRows,
             'warning_count' => count($previewPayload['warnings'] ?? []),
+            'created_employee_ids' => $allCreatedIds,
+            'pending_account_provision_count' => count($allCreatedIds),
+            'account_provision_status' => $execution['account_provision_status'] ?? null,
         ], $userId);
 
         if ($isDone) {
-            Cache::forget(EmployeeResource::getEmployeeImportPreviewCacheKey($userId));
+            Cache::forget(EmployeeImportService::getEmployeeImportPreviewCacheKey($userId));
         }
 
         $this->refreshImportStatus();
     }
 
+    public function provisionImportedAccounts(): void
+    {
+        $this->authorizeImport();
+
+        $userId = (int) Auth::id();
+        $execution = EmployeeImportService::getEmployeeImportExecutionPayload($userId);
+        $employeeIds = array_values(array_unique(array_filter(
+            array_map('intval', (array) ($execution['created_employee_ids'] ?? [])),
+            fn (int $id): bool => $id > 0
+        )));
+
+        if ($employeeIds === []) {
+            $this->accountProvisionMessage = 'Tidak ada pegawai baru yang menunggu pembuatan akun.';
+
+            return;
+        }
+
+        if (in_array($execution['account_provision_status'] ?? null, ['queued', 'processing'], true)) {
+            $this->accountProvisionMessage = 'Pembuatan akun sedang diproses.';
+
+            return;
+        }
+
+        EmployeeImportService::setEmployeeImportExecutionPayload(array_merge($execution, [
+            'account_provision_status' => 'queued',
+            'account_provision_queued_at' => now()->toIso8601String(),
+            'account_provision_total' => count($employeeIds),
+            'account_provision_processed' => 0,
+            'account_provision_created' => 0,
+            'account_provision_skipped' => 0,
+            'account_provision_failed' => 0,
+            'account_provision_error_message' => null,
+            'pending_account_provision_count' => count($employeeIds),
+        ]), $userId);
+
+        ProcessEmployeeAccountProvisionJob::dispatch($userId, $employeeIds, 0, 25);
+
+        $this->refreshImportStatus();
+        $this->showImportProgress = true;
+        $this->accountProvisionMessage = $this->accountProvisionStatus === 'completed'
+            ? 'Pembuatan akun pegawai berhasil diproses.'
+            : 'Pembuatan akun pegawai berhasil dijadwalkan di background.';
+    }
+
     private function failImport(string $message): void
     {
         $userId = (int) Auth::id();
-        $execution = EmployeeResource::getEmployeeImportExecutionPayload($userId);
+        $execution = EmployeeImportService::getEmployeeImportExecutionPayload($userId);
 
-        EmployeeResource::setEmployeeImportExecutionPayload(array_merge($execution, [
+        EmployeeImportService::setEmployeeImportExecutionPayload(array_merge($execution, [
             'status' => 'failed',
             'driver' => 'livewire',
             'finished_at' => now()->toIso8601String(),
@@ -528,7 +670,7 @@ class Index extends Component
 
     public function refreshImportStatus(): void
     {
-        $execution = EmployeeResource::getEmployeeImportExecutionPayload((int) Auth::id());
+        $execution = EmployeeImportService::getEmployeeImportExecutionPayload((int) Auth::id());
 
         $this->importStatus = $execution['status'] ?? null;
         $this->importTotal = (int) ($execution['total_rows'] ?? 0);
@@ -536,6 +678,17 @@ class Index extends Component
         $this->importCreated = (int) ($execution['created'] ?? 0);
         $this->importUpdated = (int) ($execution['updated'] ?? 0);
         $this->importExecutionMessage = (string) ($execution['error'] ?? '');
+        $this->pendingAccountProvisionCount = (int) ($execution['pending_account_provision_count'] ?? 0);
+        $this->accountProvisionStatus = $execution['account_provision_status'] ?? null;
+
+        if ($this->accountProvisionStatus === 'completed') {
+            $created = (int) ($execution['account_provision_created'] ?? 0);
+            $skipped = (int) ($execution['account_provision_skipped'] ?? 0);
+            $failed = (int) ($execution['account_provision_failed'] ?? 0);
+            $this->accountProvisionMessage = "Pembuatan akun selesai: {$created} dibuat, {$skipped} dilewati, {$failed} gagal.";
+        } elseif ($this->accountProvisionStatus === 'failed') {
+            $this->accountProvisionMessage = (string) ($execution['account_provision_error_message'] ?? 'Pembuatan akun gagal diproses.');
+        }
 
         if (in_array($this->importStatus, ['queued', 'processing'], true)) {
             $this->showImportProgress = true;
@@ -543,9 +696,8 @@ class Index extends Component
 
         if ($this->importStatus === 'completed') {
             $this->importMessage = 'Import pegawai selesai diproses.';
-            Cache::forget('employee_stats_overview');
+            AppCache::forgetEmployeeStats();
             Cache::forget('employee_tabs_data');
-            Cache::forget('employee_status_tab_counts');
             $this->resetPage();
         } elseif ($this->importStatus === 'failed') {
             $this->importMessage = $this->importExecutionMessage !== ''
@@ -592,7 +744,16 @@ class Index extends Component
     {
         return Employee::query()
             ->when($this->showArchived, fn (Builder $query) => $query->onlyTrashed())
-            ->select(['id', 'name', 'nippam', 'pin', 'email', 'departments_id', 'employee_position_id', 'employment_status_id', 'image'])
+            ->select([
+                'id', 'name', 'nippam', 'pin', 'email',
+                'departments_id', 'employee_position_id', 'employment_status_id', 'image',
+                'id_number', 'familycard_number', 'bank_account_number',
+                'bpjs_kes_number', 'bpjs_kes_status', 'bpjs_kes_class',
+                'bpjs_tk_number', 'bpjs_tk_status',
+                'rek_dplk_pribadi', 'rek_dplk_bersama',
+                'dapenma_number', 'dapenma_phdp', 'dapenma_status',
+                'employee_education_id', 'probation_appointment_date',
+            ])
             ->with([
                 'department:id,name',
                 'position:id,name',
@@ -648,14 +809,13 @@ class Index extends Component
             : max(1, (int) $this->perPage);
 
         $importPreview = $this->showImportPreview
-            ? EmployeeResource::getEmployeeImportPreviewViewData((int) Auth::id())
+            ? EmployeeImportService::getEmployeeImportPreviewViewData((int) Auth::id())
             : null;
 
-        $stats = Cache::remember('employee_stats_overview', now()->addMinutes(30), function (): array {
+        $stats = Cache::remember(AppCache::EMPLOYEE_STATS_OVERVIEW, now()->addMinutes(30), function (): array {
             $totalEmployees = Employee::count();
             $newEmployeesThisMonth = Employee::query()
-                ->whereMonth('created_at', now()->month)
-                ->whereYear('created_at', now()->year)
+                ->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()])
                 ->count();
 
             $permanentEmployees = Employee::query()
@@ -702,7 +862,7 @@ class Index extends Component
             ];
         });
 
-        $statusCounts = Cache::remember('employee_status_tab_counts', now()->addMinutes(10), function (): array {
+        $statusCounts = Cache::remember(AppCache::EMPLOYEE_STATUS_TAB_COUNTS, now()->addMinutes(10), function (): array {
             return Employee::query()
                 ->selectRaw('employment_status_id, count(*) as total')
                 ->groupBy('employment_status_id')
@@ -715,12 +875,14 @@ class Index extends Component
             'departments' => MasterDepartment::query()->orderBy('name')->get(['id', 'name']),
             'positions' => MasterEmployeePosition::query()->orderBy('name')->get(['id', 'name']),
             'statuses' => MasterEmployeeStatusEmployment::query()->orderBy('name')->get(['id', 'name']),
+            'educations' => MasterEmployeeEducation::query()->orderBy('name')->get(['id', 'name']),
             'statusCounts' => $statusCounts,
             'totalEmployees' => Employee::count(),
             'stats' => $stats,
             'importPreview' => $importPreview,
-            'canDeleteEmployees' => Auth::user()->hasRole('superadmin')
-                || Auth::user()->hasPermissionTo('delete_employee'),
+            'canCreateEmployees' => PanelContext::allows(Auth::user(), 'create_employee'),
+            'canUpdateEmployees' => PanelContext::allows(Auth::user(), 'update_employee'),
+            'canDeleteEmployees' => PanelContext::allows(Auth::user(), 'delete_employee'),
             'canViewEmployees' => PanelContext::allows(Auth::user(), 'view_employee'),
             'canImportEmployees' => PanelContext::allows(Auth::user(), 'import_employee_data'),
             'canExportEmployees' => PanelContext::allows(Auth::user(), 'export_employee_data'),

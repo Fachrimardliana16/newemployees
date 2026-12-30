@@ -9,16 +9,43 @@
         @endif
     </div>
 
+    @php
+        $activeUserFilters = (filled($search) ? 1 : 0)
+            + (filled($roleFilter) ? 1 : 0)
+            + (filled($verifiedFilter) ? 1 : 0)
+            + (filled($activeFilter) ? 1 : 0);
+        $roleOptions = $roles->toArray();
+    @endphp
+
     <x-panel.filter
-        :active="filled($search) ? 1 : 0"
+        :active="$activeUserFilters"
         :summary="'Menampilkan '.$users->count().' dari '.$users->total().' pengguna'"
     >
-        <label class="panel-label" for="user-search">Cari</label>
-        <div class="relative">
-            <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
-                <x-panel.icon name="search" class="h-5 w-5" />
-            </span>
-            <input id="user-search" type="search" wire:model.live.debounce.400ms="search" class="panel-input pl-10" placeholder="Nama, email, atau username…">
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="sm:col-span-2 lg:col-span-1">
+                <label class="panel-label" for="user-search">Cari</label>
+                <div class="relative">
+                    <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
+                        <x-panel.icon name="search" class="h-5 w-5" />
+                    </span>
+                    <input id="user-search" type="search" wire:model.live.debounce.400ms="search" class="panel-input pl-10" placeholder="Nama, email, atau username…">
+                </div>
+            </div>
+            <div>
+                <label class="panel-label">Role</label>
+                <x-panel.search-select model="roleFilter" :options="$roleOptions" :selected="$roleFilter" placeholder="Semua role" empty-label="Semua role" allow-empty live />
+            </div>
+            <div>
+                <label class="panel-label">Verifikasi</label>
+                <x-panel.search-select model="verifiedFilter" :options="['1' => 'Terverifikasi', '0' => 'Belum verifikasi']" :selected="$verifiedFilter" placeholder="Semua" empty-label="Semua" :searchable="false" allow-empty live />
+            </div>
+            <div>
+                <label class="panel-label">Status Aktif</label>
+                <x-panel.search-select model="activeFilter" :options="['1' => 'Aktif', '0' => 'Nonaktif']" :selected="$activeFilter" placeholder="Semua" empty-label="Semua" :searchable="false" allow-empty live />
+            </div>
+        </div>
+        <div class="mt-3">
+            <button type="button" wire:click="resetFilters" class="panel-action panel-action-primary px-2 py-1">Reset filter</button>
         </div>
     </x-panel.filter>
 
@@ -26,17 +53,17 @@
         <div class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm sm:flex-row sm:items-center sm:justify-between">
             <div class="flex flex-wrap items-center gap-2 text-slate-600">
                 <span class="font-semibold text-slate-900">{{ count($selectedUserIds) }}</span> dipilih
-                <button type="button" wire:click="selectAllVisible" class="rounded-lg px-2 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50">Pilih semua di halaman ini</button>
+                <button type="button" wire:click="selectAllVisible" class="panel-action panel-action-primary">Pilih semua di halaman ini</button>
                 @if (count($selectedUserIds) > 0)
-                    <button type="button" wire:click="clearSelection" class="rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100">Bersihkan</button>
+                    <button type="button" wire:click="clearSelection" class="panel-action panel-action-neutral">Bersihkan</button>
                 @endif
             </div>
             <div class="flex flex-wrap gap-2">
                 @if ($canUpdate)
-                    <button type="button" wire:click="verifySelected" wire:loading.attr="disabled" class="panel-btn-secondary text-xs" @disabled(count($selectedUserIds) === 0)>Verifikasi terpilih</button>
+                    <button type="button" wire:click="verifySelected" wire:loading.attr="disabled" class="panel-btn-secondary panel-btn-sm" @disabled(count($selectedUserIds) === 0)>Verifikasi terpilih</button>
                 @endif
                 @if ($canDelete)
-                    <button type="button" wire:click="deleteSelected" wire:confirm="Hapus pengguna terpilih? Akun yang dilindungi akan dilewati." wire:loading.attr="disabled" class="panel-btn-secondary border-rose-200 text-xs text-rose-700 hover:bg-rose-50" @disabled(count($selectedUserIds) === 0)>Hapus terpilih</button>
+                    <button type="button" wire:click="deleteSelected" wire:confirm="Hapus pengguna terpilih? Akun yang dilindungi akan dilewati." wire:loading.attr="disabled" class="panel-btn-danger-soft panel-btn-sm" @disabled(count($selectedUserIds) === 0)>Hapus terpilih</button>
                 @endif
             </div>
         </div>
@@ -75,16 +102,15 @@
                     <p class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">Akun belum terverifikasi.</p>
                 @endif
 
-                @if ($canUpdate || $canDelete)
-                    <div class="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
-                        @if ($canUpdate)
-                            <button type="button" wire:click="openEdit({{ $user->id }})" class="panel-btn-secondary w-full text-xs">Edit</button>
-                        @endif
-                        @if ($canDelete)
-                            <button type="button" wire:click="confirmDelete({{ $user->id }})" class="panel-btn-secondary w-full border-rose-200 text-xs text-rose-700 hover:bg-rose-50">Hapus</button>
-                        @endif
-                    </div>
-                @endif
+                <div class="mt-4 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
+                    <button type="button" wire:click="openView({{ $user->id }})" class="panel-btn-secondary w-full text-xs">Lihat</button>
+                    @if ($canUpdate)
+                        <button type="button" wire:click="openEdit({{ $user->id }})" class="panel-btn-secondary w-full text-xs">Edit</button>
+                    @endif
+                    @if ($canDelete)
+                        <button type="button" wire:click="confirmDelete({{ $user->id }})" class="panel-btn-secondary w-full border-rose-200 text-xs text-rose-700 hover:bg-rose-50">Hapus</button>
+                    @endif
+                </div>
             </div>
         @empty
             <div class="panel-card px-6 py-10 text-center text-sm text-slate-400">Tidak ada pengguna yang cocok.</div>
@@ -140,11 +166,12 @@
                             </td>
                             <td class="px-5 py-3 text-right">
                                 <div class="inline-flex gap-1">
+                                    <button type="button" wire:click="openView({{ $user->id }})" class="panel-action panel-action-neutral">Lihat</button>
                                     @if ($canUpdate)
-                                        <button type="button" wire:click="openEdit({{ $user->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">Edit</button>
+                                        <button type="button" wire:click="openEdit({{ $user->id }})" class="panel-action panel-action-primary">Edit</button>
                                     @endif
                                     @if ($canDelete)
-                                        <button type="button" wire:click="confirmDelete({{ $user->id }})" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
+                                        <button type="button" wire:click="confirmDelete({{ $user->id }})" class="panel-action panel-action-danger">Hapus</button>
                                     @endif
                                 </div>
                             </td>
@@ -164,11 +191,20 @@
     </div>
 
     @if ($showForm)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
-                <h3 class="text-lg font-bold text-slate-900">{{ $editingId ? 'Ubah' : 'Tambah' }} Pengguna</h3>
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-lg">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
+                <div class="panel-modal-header">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">{{ $editingId ? 'Ubah' : 'Tambah' }} Pengguna</h3>
+                        <p class="mt-0.5 text-xs text-slate-500">Atur identitas akun, peran, dan status akses.</p>
+                    </div>
+                    <button type="button" wire:click="closeForm" class="rounded-xl p-1.5 text-slate-400 transition hover:bg-brand-50 hover:text-brand-700" aria-label="Tutup">
+                        <x-panel.icon name="x" class="h-5 w-5" />
+                    </button>
+                </div>
 
-                <form wire:submit="save" class="mt-4 grid gap-4 sm:grid-cols-2">
+                <form wire:submit="save" class="mt-5 grid gap-4 sm:grid-cols-2">
                     <div class="sm:col-span-2">
                         <label class="panel-label">Nama</label>
                         <input type="text" wire:model="form.name" class="panel-input">
@@ -195,10 +231,10 @@
 
                     <div class="sm:col-span-2">
                         <label class="panel-label">Role</label>
-                        <div class="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
+                        <div class="grid gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/40 p-3 sm:grid-cols-2">
                             @foreach ($roles as $roleName)
-                                <label class="flex items-center gap-2 text-sm text-slate-700">
-                                    <input type="checkbox" wire:model="form.roles" value="{{ $roleName }}" class="h-4 w-4 rounded border-slate-300 text-brand-700 focus:ring-brand-500">
+                                <label class="panel-check-tile bg-white">
+                                    <input type="checkbox" wire:model="form.roles" value="{{ $roleName }}" class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
                                     {{ $roleName }}
                                 </label>
                             @endforeach
@@ -207,19 +243,19 @@
                     </div>
 
                     <div class="sm:col-span-2">
-                        <div class="flex flex-wrap gap-5">
-                            <label class="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                                <input type="checkbox" wire:model="form.is_verified" class="h-4 w-4 rounded border-slate-300 text-brand-700">
+                        <div class="flex flex-wrap gap-3">
+                            <label class="panel-check-tile">
+                                <input type="checkbox" wire:model="form.is_verified" class="h-4 w-4 rounded border-slate-300 text-brand-600">
                                 Terverifikasi
                             </label>
-                            <label class="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                                <input type="checkbox" wire:model="form.is_active" class="h-4 w-4 rounded border-slate-300 text-brand-700">
+                            <label class="panel-check-tile">
+                                <input type="checkbox" wire:model="form.is_active" class="h-4 w-4 rounded border-slate-300 text-brand-600">
                                 Aktif
                             </label>
                         </div>
                     </div>
 
-                    <div class="flex justify-end gap-2 pt-2 sm:col-span-2">
+                    <div class="panel-modal-footer sm:col-span-2">
                         <button type="button" wire:click="closeForm" class="panel-btn-secondary">Batal</button>
                         <button type="submit" class="panel-btn-primary" wire:loading.attr="disabled">Simpan</button>
                     </div>
@@ -228,14 +264,42 @@
         </div>
     @endif
 
+    @if ($viewing)
+        <div class="panel-modal-backdrop" wire:click.self="closeView">
+            <div class="panel-modal-sheet max-w-lg">
+                <div class="panel-modal-header">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">Detail Pengguna</h3>
+                        <p class="mt-0.5 text-xs text-slate-500">{{ $viewing->email }}</p>
+                    </div>
+                    <button type="button" wire:click="closeView" class="panel-btn-icon h-9 w-9" aria-label="Tutup">
+                        <x-panel.icon name="x" class="h-4 w-4" />
+                    </button>
+                </div>
+                <dl class="mt-4 space-y-2.5 text-sm">
+                    <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Nama</dt><dd class="font-semibold text-slate-800">{{ $viewing->name }}</dd></div>
+                    <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Username</dt><dd class="font-medium text-slate-800">{{ $viewing->username ?: '—' }}</dd></div>
+                    <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Role</dt><dd class="font-medium text-slate-800">{{ $viewing->roles->pluck('name')->implode(', ') ?: '—' }}</dd></div>
+                    <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Status</dt><dd class="font-medium text-slate-800">{{ $viewing->is_active ? 'Aktif' : 'Nonaktif' }} · {{ $viewing->is_verified ? 'Terverifikasi' : 'Belum verifikasi' }}</dd></div>
+                    <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Pegawai Terhubung</dt><dd class="font-medium text-slate-800">{{ $viewingEmployee ? $viewingEmployee->name.' ('.$viewingEmployee->nippam.')' : 'Tidak terhubung' }}</dd></div>
+                    <div class="flex justify-between gap-4 border-b border-slate-100 pb-2"><dt class="text-slate-400">Dibuat</dt><dd class="font-medium text-slate-800">{{ $viewing->created_at?->translatedFormat('d M Y H:i') ?? '—' }}</dd></div>
+                </dl>
+                <div class="panel-modal-footer">
+                    <button type="button" wire:click="closeView" class="panel-btn-secondary">Tutup</button>
+                </div>
+            </div>
+        </div>
+    @endif
+
     @if ($deletingId && $deleting)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-            <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="panel-modal-backdrop">
+            <div class="panel-modal-sheet max-w-md">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true"></div>
                 <h3 class="text-lg font-bold text-slate-900">Hapus pengguna?</h3>
-                <p class="mt-1 text-sm text-slate-500">Akun <span class="font-semibold text-slate-700">{{ $deleting->name }}</span> akan dihapus.</p>
-                <div class="mt-6 flex justify-end gap-2">
+                <p class="mt-1.5 text-sm text-slate-500">Akun <span class="font-semibold text-slate-700">{{ $deleting->name }}</span> akan dihapus.</p>
+                <div class="panel-modal-footer">
                     <button type="button" wire:click="cancelDelete" class="panel-btn-secondary">Batal</button>
-                    <button type="button" wire:click="delete" class="panel-btn-primary bg-rose-600 hover:bg-rose-700" wire:loading.attr="disabled">Ya, hapus</button>
+                    <button type="button" wire:click="delete" class="panel-btn-danger" wire:loading.attr="disabled">Ya, hapus</button>
                 </div>
             </div>
         </div>

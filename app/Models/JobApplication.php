@@ -145,11 +145,11 @@ class JobApplication extends Model
 
     public static function generateApplicationNumber(): string
     {
-        $year = date('Y');
-        $month = date('m');
+        $now = now();
+        $year = $now->format('Y');
+        $month = $now->format('m');
         $lastNumber = static::withTrashed()
-            ->whereYear('created_at', $year)
-            ->whereMonth('created_at', $month)
+            ->whereBetween('created_at', [$now->copy()->startOfMonth(), $now->copy()->endOfMonth()])
             ->count() + 1;
 
         return sprintf('APP-%s%s-%04d', $year, $month, $lastNumber);

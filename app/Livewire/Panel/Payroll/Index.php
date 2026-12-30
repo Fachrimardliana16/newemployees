@@ -2,10 +2,13 @@
 
 namespace App\Livewire\Panel\Payroll;
 
+use App\Models\Employee;
 use App\Models\EmployeePayroll;
+use App\Services\PayrollService;
 use App\Support\PanelContext;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -24,11 +27,18 @@ class Index extends Component
 
     public string $search = '';
 
+    public bool $showMassPayrollModal = false;
+
+    public string $massPayrollPeriod = '';
+
+    public ?int $viewingId = null;
+
     public function mount(): void
     {
         abort_unless(PanelContext::allows(Auth::user(), 'view_any_employee_payroll'), 403);
 
         $this->period = now()->format('Y-m');
+        $this->massPayrollPeriod = now()->format('Y-m');
     }
 
     public function updated(string $property): void
@@ -36,6 +46,101 @@ class Index extends Component
         if (in_array($property, ['period', 'status', 'search'], true)) {
             $this->resetPage();
         }
+    }
+
+    public function openMassPayrollModal(): void
+    {
+        abort_unless(PanelContext::allows(Auth::user(), 'create_employee_payroll'), 403);
+        $this->massPayrollPeriod = $this->period ?: now()->format('Y-m');
+        $this->resetValidation();
+        $this->showMassPayrollModal = true;
+    }
+
+    public function closeMassPayrollModal(): void
+    {
+        $this->showMassPayrollModal = false;
+        $this->resetValidation();
+    }
+
+    public function generateMassPayroll(): void
+    {
+        abort_unless(PanelContext::allows(Auth::user(), 'create_employee_payroll'), 403);
+
+        $this->validate([
+            'massPayrollPeriod' => ['required', 'date_format:Y-m'],
+        ], [
+            'massPayrollPeriod.required' => 'Periode payroll wajib dipilih.',
+            'massPayrollPeriod.date_format' => 'Format periode harus YYYY-MM.',
+        ]);
+
+        $periodDate = Carbon::parse($this->massPayrollPeriod.'-01')->startOfMonth();
+        $employees = Employee::query()
+            ->where(function (Builder $q): void {
+                $q->whereNull('employment_status_id')
+                    ->orWhere('employment_status_id', '!=', 6);
+            })
+            ->get();
+
+        $service = app(PayrollService::class);
+        $userId = (int) (Auth::id() ?? 1);
+        $success = 0;
+        $failed = 0;
+
+        foreach ($employees as $employee) {
+            try {
+                $service->calculatePayroll($employee, $periodDate, $userId);
+                $success++;
+            } catch (\Throwable $e) {
+                report($e);
+                $failed++;
+            }
+        }
+
+        $this->period = $this->massPayrollPeriod;
+        $this->closeMassPayrollModal();
+        $this->resetPage();
+        session()->flash('success', "Proses payroll selesai. Berhasil: {$success}, Gagal: {$failed}.");
+    }
+
+    public function openView(int $id): void
+    {
+        abort_unless(PanelContext::allows(Auth::user(), 'view_any_employee_payroll'), 403);
+        EmployeePayroll::query()->findOrFail($id);
+        $this->viewingId = $id;
+    }
+
+    public function closeView(): void
+    {
+        $this->viewingId = null;
+    }
+
+    public function approvePayroll(int $id): void
+    {
+        abort_unless(PanelContext::allows(Auth::user(), 'update_employee_payroll'), 403);
+
+        $record = EmployeePayroll::query()->findOrFail($id);
+        $record->update([
+            'payment_status' => 'approved',
+            'approved_by' => Auth::id(),
+            'approved_at' => now(),
+        ]);
+
+        session()->flash('success', 'Payroll berhasil disetujui.');
+    }
+
+    public function markPayrollPaid(int $id): void
+    {
+        abort_unless(PanelContext::allows(Auth::user(), 'update_employee_payroll'), 403);
+
+        $record = EmployeePayroll::query()->findOrFail($id);
+        $record->update([
+            'payment_status' => 'paid',
+            'payment_date' => now()->toDateString(),
+            'approved_by' => $record->approved_by ?: Auth::id(),
+            'approved_at' => $record->approved_at ?: now(),
+        ]);
+
+        session()->flash('success', 'Payroll ditandai sudah dibayar.');
     }
 
     public function render(): View
@@ -56,10 +161,17 @@ class Index extends Component
             })
             ->latest('payroll_period');
 
+        $viewing = $this->viewingId !== null
+            ? EmployeePayroll::query()->with(['employee:id,name,nippam', 'details', 'approver:id,name'])->find($this->viewingId)
+            : null;
+
         return view('livewire.panel.payroll.index', [
             'payrolls' => $query->paginate(20),
             'totalNet' => (clone $query)->sum('net_salary'),
             'statuses' => EmployeePayroll::getStatusOptions(),
+            'viewing' => $viewing,
+            'canCreate' => PanelContext::allows(Auth::user(), 'create_employee_payroll'),
+            'canUpdate' => PanelContext::allows(Auth::user(), 'update_employee_payroll'),
         ]);
     }
 }

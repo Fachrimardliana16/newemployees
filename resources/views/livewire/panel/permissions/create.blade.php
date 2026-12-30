@@ -65,7 +65,7 @@
 
         <div>
             <label class="panel-label" for="perm-doc">Dokumen pendukung (opsional)</label>
-            <input id="perm-doc" type="file" wire:model="scan_doc" accept=".pdf,.jpg,.jpeg,.png" class="block w-full rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-600 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-700">
+            <input id="perm-doc" type="file" wire:model="scan_doc" accept=".pdf,.jpg,.jpeg,.png" class="block w-full rounded-xl border border-dashed border-brand-200 bg-brand-50/40 px-3 py-3 text-sm text-slate-600 transition hover:bg-brand-50/70 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-600 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-700">
             <p class="mt-1.5 text-xs text-slate-400">PDF/JPG/PNG, maksimal 5 MB.</p>
             @error('scan_doc') <p class="mt-1.5 text-sm text-rose-600">{{ $message }}</p> @enderror
             <div wire:loading wire:target="scan_doc" class="mt-1 text-xs text-brand-700">Mengunggah…</div>

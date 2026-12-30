@@ -1,4 +1,9 @@
 {
+  "_leaflet-src-CjPBq9Bq.js": {
+    "file": "assets/leaflet-src-CjPBq9Bq.js",
+    "name": "leaflet-src",
+    "isDynamicEntry": true
+  },
   "node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-cyrillic-ext-wght-normal.woff2": {
     "file": "assets/plus-jakarta-sans-cyrillic-ext-wght-normal-lLTsRRxN.woff2",
     "src": "node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-cyrillic-ext-wght-normal.woff2"
@@ -27,8 +32,12 @@
     "file": "assets/marker-icon-hN30_KVU.png",
     "src": "node_modules/leaflet/dist/images/marker-icon.png"
   },
+  "node_modules/leaflet/dist/leaflet.css": {
+    "file": "assets/leaflet-CLLlcC51.css",
+    "src": "node_modules/leaflet/dist/leaflet.css"
+  },
   "resources/css/app.css": {
-    "file": "assets/app-DYHCpl8J.css",
+    "file": "assets/app-DkhkU9Fs.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
@@ -37,17 +46,12 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-DfV5i3tO.js",
+    "file": "assets/app-DsbopH9h.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
-    "css": [
-      "assets/app-CLLlcC51.css"
-    ],
-    "assets": [
-      "assets/layers-BWBAp2CZ.png",
-      "assets/layers-2x-Bpkbi35X.png",
-      "assets/marker-icon-hN30_KVU.png"
+    "dynamicImports": [
+      "_leaflet-src-CjPBq9Bq.js"
     ]
   }
 }

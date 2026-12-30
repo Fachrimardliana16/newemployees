@@ -43,7 +43,7 @@
                     <div class="mt-3 space-y-2 text-sm">
                         <div class="flex justify-between gap-3">
                             <span class="text-slate-600">Gaji Pokok</span>
-                            <span class="font-semibold text-slate-900">Rp {{ number_format((float) $result['base_salary'], 0, ',', '.') }}</span>
+                            <span class="font-semibold text-slate-900 tabular-nums">Rp {{ number_format((float) $result['base_salary'], 0, ',', '.') }}</span>
                         </div>
                         @foreach ($result['allowances'] as $item)
                             <div class="flex justify-between gap-3">
@@ -53,13 +53,13 @@
                                         <p class="text-xs text-slate-400">{{ $item['note'] }}</p>
                                     @endif
                                 </div>
-                                <span class="font-semibold text-slate-900">Rp {{ number_format((float) $item['amount'], 0, ',', '.') }}</span>
+                                <span class="font-semibold text-slate-900 tabular-nums">Rp {{ number_format((float) $item['amount'], 0, ',', '.') }}</span>
                             </div>
                         @endforeach
                     </div>
                     <div class="mt-4 flex justify-between border-t border-dashed border-slate-200 pt-3 font-bold text-slate-900">
                         <span>Total Bruto</span>
-                        <span>Rp {{ number_format((float) $result['gross_salary'], 0, ',', '.') }}</span>
+                        <span class="tabular-nums">Rp {{ number_format((float) $result['gross_salary'], 0, ',', '.') }}</span>
                     </div>
                 </div>
 
@@ -74,7 +74,7 @@
                                         <p class="text-xs text-slate-400">{{ $item['note'] }}</p>
                                     @endif
                                 </div>
-                                <span class="font-semibold text-rose-700">- Rp {{ number_format((float) $item['amount'], 0, ',', '.') }}</span>
+                                <span class="font-semibold text-rose-700 tabular-nums">- Rp {{ number_format((float) $item['amount'], 0, ',', '.') }}</span>
                             </div>
                         @empty
                             <p class="text-sm text-slate-400">Tidak ada potongan.</p>
@@ -82,19 +82,29 @@
                     </div>
                     <div class="mt-4 flex justify-between border-t border-dashed border-slate-200 pt-3 font-bold text-slate-900">
                         <span>Total Potongan</span>
-                        <span class="text-rose-700">Rp {{ number_format((float) $result['total_deduction'], 0, ',', '.') }}</span>
+                        <span class="text-rose-700 tabular-nums">Rp {{ number_format((float) $result['total_deduction'], 0, ',', '.') }}</span>
                     </div>
                 </div>
             </div>
 
-            <div class="mt-6 flex flex-col gap-4 rounded-2xl border border-brand-200 bg-brand-50 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div class="mt-6 flex flex-col gap-4 rounded-2xl bg-gradient-to-r from-brand-900 to-brand-800 p-5 text-white shadow-lg shadow-brand-900/20 sm:flex-row sm:items-center sm:justify-between sm:p-6">
                 <div>
-                    <p class="text-xs font-bold uppercase tracking-wider text-brand-700">Estimasi Gaji Bersih</p>
-                    <p class="mt-1 text-3xl font-extrabold text-brand-900">Rp {{ number_format((float) $result['net_salary'], 0, ',', '.') }}</p>
+                    <p class="text-xs font-bold uppercase tracking-wider text-blue-200">Estimasi Gaji Bersih (Take Home Pay)</p>
+                    <p class="mt-1 text-3xl font-extrabold tabular-nums text-white">Rp {{ number_format((float) $result['net_salary'], 0, ',', '.') }}</p>
                 </div>
-                <div class="text-sm text-slate-600">
-                    <p>Hadir: {{ $result['attendance_data']['present_days'] }} / {{ $result['attendance_data']['work_days'] }} hari</p>
-                    <p>Terlambat: {{ $result['attendance_data']['late_count'] }} kali</p>
+                <div class="grid grid-cols-3 gap-3 text-center text-xs sm:text-sm">
+                    <div class="rounded-xl bg-white/10 px-3 py-2 ring-1 ring-white/15">
+                        <p class="font-bold tabular-nums text-white">{{ $result['attendance_data']['present_days'] }}/{{ $result['attendance_data']['work_days'] }}</p>
+                        <p class="text-[11px] text-blue-200">Hadir</p>
+                    </div>
+                    <div class="rounded-xl bg-white/10 px-3 py-2 ring-1 ring-white/15">
+                        <p class="font-bold tabular-nums text-amber-200">{{ $result['attendance_data']['late_count'] }}</p>
+                        <p class="text-[11px] text-blue-200">Terlambat</p>
+                    </div>
+                    <div class="rounded-xl bg-white/10 px-3 py-2 ring-1 ring-white/15">
+                        <p class="font-bold tabular-nums text-rose-200">{{ $result['attendance_data']['absent_count'] ?? 0 }}</p>
+                        <p class="text-[11px] text-blue-200">Alpa</p>
+                    </div>
                 </div>
             </div>
         </div>
