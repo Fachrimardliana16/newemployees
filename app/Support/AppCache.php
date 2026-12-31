@@ -18,10 +18,23 @@ class AppCache
 
     public const NOTIFICATION_STAFF_RECIPIENTS = 'notification_staff_recipients';
 
+    public const DASHBOARD_CACHE_VERSION = 'dashboard_cache_version';
+
+    public static function dashboardVersion(): int
+    {
+        return (int) Cache::get(self::DASHBOARD_CACHE_VERSION, 1);
+    }
+
+    public static function forgetDashboard(): void
+    {
+        Cache::forever(self::DASHBOARD_CACHE_VERSION, self::dashboardVersion() + 1);
+    }
+
     public static function forgetEmployeeStats(): void
     {
         Cache::forget(self::EMPLOYEE_STATS_OVERVIEW);
         Cache::forget(self::EMPLOYEE_STATUS_TAB_COUNTS);
+        self::forgetDashboard();
     }
 
     public static function forgetSalaryLookup(): void
@@ -50,5 +63,6 @@ class AppCache
         self::forgetSalaryLookup();
         self::forgetImportLookups();
         self::forgetNotificationRecipients();
+        self::forgetDashboard();
     }
 }

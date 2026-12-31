@@ -139,14 +139,17 @@ class Employee extends Model
 
         static::saved(function (): void {
             \App\Support\AppCache::forgetEmployeeStats();
+            \App\Support\EmployeeResolver::forgetCache();
         });
 
         static::deleted(function (): void {
             \App\Support\AppCache::forgetEmployeeStats();
+            \App\Support\EmployeeResolver::forgetCache();
         });
 
         static::restored(function (): void {
             \App\Support\AppCache::forgetEmployeeStats();
+            \App\Support\EmployeeResolver::forgetCache();
         });
     }
 

@@ -8,8 +8,8 @@
  *  - Aset hashed Vite & ikon statis: Cache First (runtime versioned cache)
  */
 
-const SHELL_CACHE = 'simpeg-tp-shell-v1';
-const ASSET_CACHE = 'simpeg-tp-assets-v1';
+const SHELL_CACHE = 'simpeg-tp-shell-v2';
+const ASSET_CACHE = 'simpeg-tp-assets-v2';
 const OFFLINE_URL = '/offline.html';
 
 const PRECACHE_URLS = [
@@ -18,6 +18,7 @@ const PRECACHE_URLS = [
   '/images/icons/icon-192x192.png',
   '/images/icons/icon-512x512.png',
   '/assets/images/logo-pdam.png',
+  '/assets/images/logo-pdam.webp',
 ];
 
 const NETWORK_ONLY_PREFIXES = [
@@ -59,6 +60,7 @@ function isNetworkOnlyPath(pathname) {
 function isCacheableStaticAsset(pathname) {
   return (
     pathname.startsWith('/build/assets/') ||
+    pathname.startsWith('/vendor/livewire/') ||
     pathname.startsWith('/images/icons/') ||
     pathname.startsWith('/assets/images/') ||
     pathname === '/manifest.json'

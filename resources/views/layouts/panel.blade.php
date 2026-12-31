@@ -95,6 +95,7 @@
             },
         }"
         @keydown.escape.window="sidebar = false"
+        x-on:livewire:navigated.window="sidebar = false"
     >
         <div x-cloak x-show="sidebar" class="fixed inset-0 z-[45] bg-slate-900/50 backdrop-blur-sm lg:hidden" @click="sidebar = false"></div>
 
@@ -177,31 +178,31 @@
                                 </div>
 
                                 <div class="p-2">
-                                    <a href="{{ \App\Support\PanelContext::route('profile') }}" class="panel-dropdown-item">
+                                    <a href="{{ \App\Support\PanelContext::route('profile') }}" wire:navigate class="panel-dropdown-item">
                                         <x-panel.icon name="user-circle" class="h-4 w-4 text-[var(--color-brand-soft-text)]" />
                                         Profil Saya
                                     </a>
-                                    <a href="{{ \App\Support\PanelContext::route('notification-settings') }}" class="panel-dropdown-item">
+                                    <a href="{{ \App\Support\PanelContext::route('notification-settings') }}" wire:navigate class="panel-dropdown-item">
                                         <x-panel.icon name="bell" class="h-4 w-4 text-[var(--color-brand-soft-text)]" />
                                         Pengaturan Notifikasi
                                     </a>
-                                    <a href="{{ \App\Support\PanelContext::route('manual-book') }}" class="panel-dropdown-item">
+                                    <a href="{{ \App\Support\PanelContext::route('manual-book') }}" wire:navigate class="panel-dropdown-item">
                                         <x-panel.icon name="book" class="h-4 w-4 text-[var(--color-brand-soft-text)]" />
                                         Manual Book
                                     </a>
                                     @if ($panel['key'] === 'employee')
-                                        <a href="{{ \App\Support\PanelContext::route('my-activity.index') }}" class="panel-dropdown-item">
+                                        <a href="{{ \App\Support\PanelContext::route('my-activity.index') }}" wire:navigate class="panel-dropdown-item">
                                             <x-panel.icon name="clipboard" class="h-4 w-4 text-[var(--color-brand-soft-text)]" />
                                             Log Aktivitas Saya
                                         </a>
                                     @endif
 
                                     @if ($isUserPanel)
-                                        <a href="{{ \App\Support\PanelContext::route('permissions.index') }}" class="panel-dropdown-item">
+                                        <a href="{{ \App\Support\PanelContext::route('permissions.index') }}" wire:navigate class="panel-dropdown-item">
                                             <x-panel.icon name="calendar" class="h-4 w-4 text-[var(--color-brand-soft-text)]" />
                                             Izin & Cuti
                                         </a>
-                                        <a href="{{ \App\Support\PanelContext::route('my-attendance') }}" class="panel-dropdown-item">
+                                        <a href="{{ \App\Support\PanelContext::route('my-attendance') }}" wire:navigate class="panel-dropdown-item">
                                             <x-panel.icon name="clock" class="h-4 w-4 text-[var(--color-brand-soft-text)]" />
                                             Absensi Saya
                                         </a>
@@ -326,6 +327,7 @@
                     @foreach ($bottomNav as $item)
                         <a
                             href="{{ $item['url'] }}"
+                            wire:navigate
                             @class([
                                 'relative flex flex-col items-center justify-end gap-1 px-1 pb-2 text-[10px] transition',
                                 'font-bold text-brand-700' => ! empty($item['highlight']),

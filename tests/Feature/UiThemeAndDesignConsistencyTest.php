@@ -94,4 +94,30 @@ class UiThemeAndDesignConsistencyTest extends TestCase
         $this->assertStringContainsString('panel-dropdown-item-selected', $blade);
         $this->assertStringContainsString('panel-dropdown-item-active', $blade);
     }
+
+    public function test_sidebar_renders_immediately_without_x_cloak_and_uses_css_collapsed_rules(): void
+    {
+        $superadmin = User::query()->whereHas('roles', fn ($q) => $q->where('name', 'superadmin'))->first();
+        if (! $superadmin) {
+            $this->markTestSkipped('Seeded superadmin is not available.');
+        }
+
+        $html = $this->actingAs($superadmin)
+            ->get('/panel/employee')
+            ->assertOk()
+            ->getContent();
+
+        $this->assertMatchesRegularExpression('/<aside[^>]*id="panel-sidebar"[^>]*>/s', $html);
+        preg_match('/<aside[^>]*id="panel-sidebar"[^>]*>/s', $html, $matches);
+        $asideTag = $matches[0] ?? '';
+
+        $this->assertStringNotContainsString('x-cloak', $asideTag);
+        $this->assertStringContainsString('-translate-x-full', $asideTag);
+        $this->assertStringContainsString('lg:translate-x-0', $asideTag);
+
+        $cssFiles = glob(public_path('build/assets/*.css')) ?: [];
+        $css = implode("\n", array_map(fn (string $path): string => File::get($path), $cssFiles));
+        $this->assertStringContainsString('.panel-sidebar-label', $css);
+        $this->assertStringContainsString('.panel-sidebar-collapsed-only', $css);
+    }
 }
