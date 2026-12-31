@@ -12,6 +12,7 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use App\Livewire\Concerns\HasPerPage;
+use App\Livewire\Concerns\HasTableSort;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Spatie\Activitylog\Facades\Activity as ActivityLogger;
@@ -22,6 +23,7 @@ use Spatie\Activitylog\Models\Activity;
 class Index extends Component
 {
     use HasPerPage;
+    use HasTableSort;
     use WithPagination;
 
     public string $type = 'activity';
@@ -114,6 +116,16 @@ class Index extends Component
         session()->flash('success', 'File log berhasil dibersihkan.');
     }
 
+    protected function sortableColumns(): array
+    {
+        return ['created_at', 'log_name', 'description', 'event'];
+    }
+
+    protected function defaultSortDirection(string $field): string
+    {
+        return $field === 'created_at' ? 'desc' : 'asc';
+    }
+
     public function render(): View
     {
         $this->authorizeLogAccess();
@@ -170,7 +182,11 @@ class Index extends Component
                 ))
                 ->when($this->dateFrom !== '', fn ($query) => $query->where('created_at', '>=', Carbon::parse($this->dateFrom)->startOfDay()))
                 ->when($this->dateTo !== '', fn ($query) => $query->where('created_at', '<=', Carbon::parse($this->dateTo)->endOfDay()))
-                ->latest()
+                ->when(
+                    $this->resolveSortField(),
+                    fn ($query, string $field) => $query->orderBy($field, $this->normalizedSortDirection($this->defaultSortDirection($field))),
+                    fn ($query) => $query->latest()
+                )
                 ->paginate($this->perPageCount()),
         ]);
     }

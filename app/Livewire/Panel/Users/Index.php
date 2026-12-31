@@ -16,6 +16,7 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use App\Livewire\Concerns\HasPerPage;
+use App\Livewire\Concerns\HasTableSort;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Spatie\Permission\Models\Role;
@@ -25,6 +26,7 @@ use Spatie\Permission\Models\Role;
 class Index extends Component
 {
     use HasPerPage;
+    use HasTableSort;
     use WithPagination;
 
     #[Url(as: 'q', except: '')]
@@ -349,13 +351,30 @@ class Index extends Component
         $this->resetPage();
     }
 
+    protected function sortableColumns(): array
+    {
+        return ['name', 'username', 'is_active', 'created_at'];
+    }
+
+    protected function defaultSortDirection(string $field): string
+    {
+        return $field === 'created_at' ? 'desc' : 'asc';
+    }
+
     public function render(): View
     {
         $viewing = $this->viewingId !== null ? User::query()->with('roles:id,name')->find($this->viewingId) : null;
         $viewingEmployee = $viewing ? EmployeeResolver::for($viewing) : null;
 
+        $query = $this->userQuery();
+        if ($field = $this->resolveSortField()) {
+            $query->orderBy($field, $this->normalizedSortDirection($this->defaultSortDirection($field)));
+        } else {
+            $query->latest();
+        }
+
         return view('livewire.panel.users.index', [
-            'users' => $this->userQuery()->latest()->paginate($this->perPageCount()),
+            'users' => $query->paginate($this->perPageCount()),
             'roles' => Role::query()->orderBy('name')->pluck('name', 'name'),
             'viewing' => $viewing,
             'viewingEmployee' => $viewingEmployee,

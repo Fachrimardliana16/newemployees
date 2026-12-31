@@ -230,7 +230,6 @@
         :summary="'Menampilkan '.$employees->count().' dari '.$employees->total().' hasil'"
     >
         <x-slot:actions>
-            <button type="button" wire:click="selectAllVisible" class="text-xs font-semibold text-brand-700 hover:text-brand-800">Pilih semua hasil</button>
             <span class="flex items-center gap-2 text-slate-500">
                 Baris
                 <x-panel.search-select
@@ -525,29 +524,75 @@
         </div>
     @endif
 
-    @if (count($selectedEmployeeIds) > 0)
-        <div class="flex flex-wrap items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm">
-            <span class="font-semibold text-brand-800">{{ number_format(count($selectedEmployeeIds), 0, ',', '.') }} pegawai dipilih</span>
-            @if ($selectionMessage !== '')
-                <span class="text-xs font-semibold text-rose-700">{{ $selectionMessage }}</span>
+    {{-- Always-visible Bulk Action Bar --}}
+    <div class="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm sm:flex-row sm:items-center sm:justify-between dark:border-slate-700 dark:bg-slate-900">
+        <div class="flex flex-wrap items-center gap-2 text-slate-600 dark:text-slate-300">
+            <span class="font-semibold text-slate-900 tabular-nums dark:text-slate-100">{{ number_format(count($selectedEmployeeIds), 0, ',', '.') }}</span>
+            <span>dipilih</span>
+            <button type="button" wire:click="selectAllVisible" class="panel-action panel-action-primary">Pilih semua di halaman ini</button>
+            @if (count($selectedEmployeeIds) > 0)
+                <button type="button" wire:click="clearSelection" class="panel-action panel-action-neutral">Bersihkan</button>
             @endif
-            <div class="ml-auto flex flex-wrap gap-2">
-                @if ($canExportEmployees && ! $showArchived)
-                    <button type="button" wire:click="exportSelected" class="panel-btn-primary px-3 py-2 text-xs">
-                        <x-panel.icon name="upload" class="h-4 w-4" />
-                        Export Terpilih
+            @if ($selectionMessage !== '')
+                <span class="text-xs font-semibold text-rose-700 dark:text-rose-300">{{ $selectionMessage }}</span>
+            @endif
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            @if ($showArchived)
+                @if ($canRestoreEmployees)
+                    <button
+                        type="button"
+                        wire:click="restoreSelected"
+                        wire:confirm="Pulihkan semua pegawai terpilih dari arsip?"
+                        wire:loading.attr="disabled"
+                        class="panel-btn-primary panel-btn-sm"
+                        @disabled(count($selectedEmployeeIds) === 0)
+                    >
+                        <x-panel.icon name="arrow-path" class="h-4 w-4" />
+                        Pulihkan Terpilih
                     </button>
                 @endif
-                @if ($canDeleteEmployees && ! $showArchived)
-                    <button type="button" wire:click="confirmDeleteSelected" class="panel-btn-secondary border-rose-200 px-3 py-2 text-xs text-rose-700 hover:bg-rose-50">
+            @else
+                @if ($canExportAttendanceLogs)
+                    <button
+                        type="button"
+                        wire:click="openAttendanceExportModal"
+                        wire:loading.attr="disabled"
+                        class="panel-btn-soft panel-btn-sm"
+                        @disabled(count($selectedEmployeeIds) === 0)
+                    >
+                        <x-panel.icon name="clock" class="h-4 w-4" />
+                        Export Absensi
+                    </button>
+                @endif
+                @if ($canExportEmployees)
+                    <button
+                        type="button"
+                        wire:click="exportSelected"
+                        wire:loading.attr="disabled"
+                        class="panel-btn-secondary panel-btn-sm"
+                        @disabled(count($selectedEmployeeIds) === 0)
+                    >
+                        <x-panel.icon name="upload" class="h-4 w-4" />
+                        Export Pegawai
+                    </button>
+                @endif
+                @if ($canDeleteEmployees)
+                    <button
+                        type="button"
+                        wire:click="confirmDeleteSelected"
+                        wire:loading.attr="disabled"
+                        class="panel-btn-danger-soft panel-btn-sm"
+                        @disabled(count($selectedEmployeeIds) === 0)
+                    >
                         <x-panel.icon name="trash" class="h-4 w-4" />
                         Hapus Terpilih
                     </button>
                 @endif
-                <button type="button" wire:click="clearSelection" class="panel-btn-secondary px-3 py-2 text-xs">Batal pilih</button>
-            </div>
+            @endif
         </div>
-    @endif
+    </div>
 
     @if ($perPage === 'all' && $employees->total() > $perPageCap)
         <div role="status" class="flex items-center gap-2.5 rounded-2xl border border-brand-200 bg-brand-50/70 px-4 py-2.5 text-xs text-brand-800 dark:border-brand-800/60 dark:bg-brand-950/30 dark:text-brand-200">
@@ -559,12 +604,12 @@
     <x-panel.table-skeleton
         rows="8"
         cols="6"
-        targets="perPage,search,department,position,status,completeness,showArchived,resetFilters,setStatusTab,gotoPage,nextPage,previousPage"
+        targets="perPage,search,department,position,status,completeness,showArchived,resetFilters,setStatusTab,sortBy,gotoPage,nextPage,previousPage"
     />
 
     <div
         wire:loading.delay.short.class="hidden"
-        wire:target="perPage,search,department,position,status,completeness,showArchived,resetFilters,setStatusTab,gotoPage,nextPage,previousPage"
+        wire:target="perPage,search,department,position,status,completeness,showArchived,resetFilters,setStatusTab,sortBy,gotoPage,nextPage,previousPage"
     >
     <div class="space-y-3 lg:hidden">
         @forelse ($employees as $employee)
@@ -582,7 +627,7 @@
                         <p class="mt-1 text-xs font-medium text-slate-600">{{ $employee->employmentStatus?->name ?? 'Status belum diisi' }}</p>
                     </div>
                     <div class="flex shrink-0 flex-col items-end gap-2">
-                        @if (! $showArchived)
+                        @if (! $showArchived || $canRestoreEmployees)
                             <label class="flex items-center gap-1 text-[10px] font-semibold text-slate-500">
                                 <input
                                     type="checkbox"
@@ -654,21 +699,38 @@
             <table class="panel-table w-full min-w-[720px] text-left text-sm">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                     <tr>
-                        @if (! $showArchived)
-                            <th class="w-10 px-3 py-3"><span class="sr-only">Pilih</span></th>
+                        @if (! $showArchived || $canRestoreEmployees)
+                            <th class="w-10 px-3 py-3">
+                                <input
+                                    type="checkbox"
+                                    wire:click="selectAllVisible"
+                                    class="h-4 w-4 rounded border-slate-300 text-brand-700 focus:ring-brand-500"
+                                    aria-label="Pilih semua pegawai di halaman ini"
+                                >
+                            </th>
                         @endif
-                        <th class="px-5 py-3 font-semibold">Pegawai</th>
-                        <th class="px-5 py-3 font-semibold">NIPPAM</th>
-                        <th class="px-5 py-3 font-semibold">Departemen</th>
-                        <th class="px-5 py-3 font-semibold">Jabatan</th>
-                        <th class="px-5 py-3 font-semibold">Status</th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="name" label="Pegawai" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="nippam" label="NIPPAM" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="department" label="Departemen" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="position" label="Jabatan" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="status" label="Status" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
                         <th class="px-5 py-3 text-right font-semibold">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($employees as $employee)
                         <tr wire:key="employee-row-{{ $employee->id }}" class="hover:bg-slate-50/70">
-                            @if (! $showArchived)
+                            @if (! $showArchived || $canRestoreEmployees)
                                 <td class="px-3 py-3">
                                     <input
                                         type="checkbox"
@@ -1032,6 +1094,85 @@
                     >
                         Buka Laporan
                     </a>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($showAttendanceExportModal)
+        @php
+            $attReportParams = array_filter([
+                'from_date' => $attendanceExportFrom ?: null,
+                'to_date' => $attendanceExportTo ?: null,
+                'employee_id' => $selectedEmployeeIdsInt,
+                'attendance_machine_id' => $attendanceExportMachineId ?: null,
+            ]);
+            $selectedWithPin = $selectedAttendanceEmployees->filter(fn ($e) => filled($e->pin))->count();
+        @endphp
+        <div class="panel-modal-backdrop" wire:click.self="closeAttendanceExportModal">
+            <div class="panel-modal-sheet max-w-lg">
+                <div class="panel-modal-header">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">Cetak &amp; Export Data Absensi</h3>
+                        <p class="mt-0.5 text-xs text-slate-500">Export log mesin &amp; analisa kehadiran untuk pegawai yang dipilih.</p>
+                    </div>
+                    <button type="button" wire:click="closeAttendanceExportModal" class="panel-btn-icon h-9 w-9" aria-label="Tutup">
+                        <x-panel.icon name="x" class="h-4 w-4" />
+                    </button>
+                </div>
+
+                <div class="mt-4 rounded-xl border border-brand-200/80 bg-brand-50/60 p-3 text-xs text-brand-900 dark:border-brand-800/60 dark:bg-brand-950/40 dark:text-brand-100">
+                    <p class="font-semibold">
+                        {{ number_format($selectedAttendanceEmployees->count(), 0, ',', '.') }} pegawai dipilih
+                        · {{ number_format($selectedWithPin, 0, ',', '.') }} memiliki PIN absensi
+                    </p>
+                    @if ($selectedAttendanceEmployees->isNotEmpty())
+                        <div class="mt-2 flex flex-wrap gap-1.5">
+                            @foreach ($selectedAttendanceEmployees->take(8) as $emp)
+                                <span class="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-brand-200/80 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700">
+                                    {{ $emp->name }}@if ($emp->pin) ({{ $emp->pin }})@endif
+                                </span>
+                            @endforeach
+                            @if ($selectedAttendanceEmployees->count() > 8)
+                                <span class="rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-semibold text-brand-800 dark:bg-brand-900/60 dark:text-brand-200">
+                                    +{{ $selectedAttendanceEmployees->count() - 8 }} lainnya
+                                </span>
+                            @endif
+                        </div>
+                    @endif
+                </div>
+
+                <div class="mt-4 space-y-4">
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <label class="panel-label" for="emp-att-from">Dari Tanggal</label>
+                            <input id="emp-att-from" type="date" wire:model.live="attendanceExportFrom" class="panel-input">
+                        </div>
+                        <div>
+                            <label class="panel-label" for="emp-att-to">Sampai Tanggal</label>
+                            <input id="emp-att-to" type="date" wire:model.live="attendanceExportTo" class="panel-input">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="panel-label">Mesin Absensi (Opsional)</label>
+                        <x-panel.search-select
+                            model="attendanceExportMachineId"
+                            :options="$attendanceMachines"
+                            :selected="$attendanceExportMachineId"
+                            placeholder="Semua mesin"
+                            empty-label="Semua mesin"
+                            allow-empty
+                            live
+                        />
+                    </div>
+                </div>
+
+                <div class="mt-5 flex flex-wrap items-center justify-end gap-2">
+                    <button type="button" wire:click="closeAttendanceExportModal" class="panel-btn-secondary text-xs">Batal</button>
+                    <a href="{{ route('attendance.summary.report', $attReportParams) }}" target="_blank" rel="noopener" class="panel-btn-secondary text-xs">Analisa (PDF)</a>
+                    <a href="{{ route('attendance.logs.report.pdf', $attReportParams) }}" target="_blank" rel="noopener" class="panel-btn-soft text-xs">Rekap Log (PDF)</a>
+                    <button type="button" wire:click="exportSelectedAttendanceExcel" class="panel-btn-primary text-xs">Export Excel</button>
                 </div>
             </div>
         </div>

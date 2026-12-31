@@ -15,11 +15,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use App\Livewire\Concerns\HasPerPage;
+use App\Livewire\Concerns\HasTableSort;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -33,6 +36,7 @@ use Livewire\WithPagination;
 class Index extends Component
 {
     use HasPerPage;
+    use HasTableSort;
     use WithPagination;
 
     public string $module = '';
@@ -557,6 +561,27 @@ class Index extends Component
         ];
     }
 
+    /**
+     * @return array<int, string>
+     */
+    protected function sortableColumns(): array
+    {
+        $meta = MasterDataRegistry::get($this->module);
+        if (! $meta) {
+            return [];
+        }
+
+        $modelClass = $meta['model'];
+        $table = (new $modelClass)->getTable();
+        $dbColumns = Cache::remember("schema_columns:{$table}", now()->addHour(), static fn (): array => Schema::getColumnListing($table));
+
+        return collect($meta['columns'] ?? [])
+            ->pluck('field')
+            ->filter(static fn ($field): bool => is_string($field) && ! str_contains($field, '.') && in_array($field, $dbColumns, true))
+            ->values()
+            ->all();
+    }
+
     public function render(): View
     {
         $this->authorizeModule('view_any');
@@ -597,8 +622,13 @@ class Index extends Component
             'benefitOptions' => $benefitOptions,
             'cutOptions' => $cutOptions,
             'items' => $this->listQuery()
-                ->orderBy($meta['order'] ?? 'name')
+                ->when(
+                    $this->resolveSortField(),
+                    fn (Builder $q, string $field) => $q->orderBy($field, $this->normalizedSortDirection()),
+                    fn (Builder $q) => $q->orderBy($meta['order'] ?? 'name')
+                )
                 ->paginate($this->perPageCount()),
+            'sortableColumns' => $this->sortableColumns(),
             'deleting' => $this->deletingId !== null ? $this->findRecord($this->deletingId) : null,
             'viewing' => $this->viewingId !== null ? $this->findRecord($this->viewingId, withTrashed: true) : null,
             'canCreate' => $this->hasModulePermission('create'),

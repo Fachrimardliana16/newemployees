@@ -278,8 +278,8 @@ class PrintReportController extends Controller
             'view_employee',
         ), 404);
 
-        $fromDate = Carbon::parse($request->from_date)->startOfDay();
-        $toDate = Carbon::parse($request->to_date)->endOfDay();
+        $fromDate = $request->filled('from_date') ? Carbon::parse($request->from_date)->startOfDay() : now()->startOfMonth()->startOfDay();
+        $toDate = $request->filled('to_date') ? Carbon::parse($request->to_date)->endOfDay() : now()->endOfDay();
         $employeeIds = $request->filled('employee_id')
             ? (is_array($request->employee_id) ? $request->employee_id : [$request->employee_id])
             : [];
@@ -649,6 +649,8 @@ class PrintReportController extends Controller
                 $pins = Employee::whereIn('id', $ids)->pluck('pin')->filter()->toArray();
                 if (! empty($pins)) {
                     $q->whereIn('pin', $pins);
+                } else {
+                    $q->whereRaw('1 = 0');
                 }
             })
             ->when($request->attendance_machine_id, function ($q, $ids) {

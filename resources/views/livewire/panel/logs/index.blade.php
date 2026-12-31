@@ -99,12 +99,12 @@
     <x-panel.table-skeleton
         rows="7"
         cols="5"
-        targets="perPage,search,event,dateFrom,dateTo,causerId,level,resetFilters,gotoPage,nextPage,previousPage"
+        targets="perPage,search,event,dateFrom,dateTo,causerId,level,resetFilters,sortBy,gotoPage,nextPage,previousPage"
     />
 
     <div
         wire:loading.delay.short.class="hidden"
-        wire:target="perPage,search,event,dateFrom,dateTo,causerId,level,resetFilters,gotoPage,nextPage,previousPage"
+        wire:target="perPage,search,event,dateFrom,dateTo,causerId,level,resetFilters,sortBy,gotoPage,nextPage,previousPage"
         class="panel-card overflow-hidden"
     >
         <div class="overflow-x-auto">
@@ -146,12 +146,20 @@
                 <table class="panel-table w-full min-w-[820px] text-left text-sm">
                     <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                         <tr>
-                            <th class="px-5 py-3 font-semibold">Waktu</th>
-                            <th class="px-5 py-3 font-semibold">Log</th>
-                            <th class="px-5 py-3 font-semibold">Deskripsi</th>
+                            <th class="px-5 py-3">
+                                <x-panel.sort-header field="created_at" label="Waktu" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                            </th>
+                            <th class="px-5 py-3">
+                                <x-panel.sort-header field="log_name" label="Log" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                            </th>
+                            <th class="px-5 py-3">
+                                <x-panel.sort-header field="description" label="Deskripsi" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                            </th>
                             <th class="px-5 py-3 font-semibold">Pelaku</th>
                             <th class="px-5 py-3 font-semibold">Subjek</th>
-                            <th class="px-5 py-3 font-semibold">Event</th>
+                            <th class="px-5 py-3">
+                                <x-panel.sort-header field="event" label="Event" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                            </th>
                             <th class="px-5 py-3 font-semibold">Detail</th>
                         </tr>
                     </thead>

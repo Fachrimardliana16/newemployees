@@ -54,25 +54,35 @@
     <x-panel.table-skeleton
         rows="7"
         cols="6"
-        targets="perPage,search,period,department,status,resetFilters,gotoPage,nextPage,previousPage"
+        targets="perPage,search,period,department,status,resetFilters,sortBy,gotoPage,nextPage,previousPage"
     />
 
     <div
         wire:loading.delay.short.class="hidden"
-        wire:target="perPage,search,period,department,status,resetFilters,gotoPage,nextPage,previousPage"
+        wire:target="perPage,search,period,department,status,resetFilters,sortBy,gotoPage,nextPage,previousPage"
         class="panel-card overflow-hidden"
     >
         <div class="overflow-x-auto">
             <table class="panel-table w-full min-w-[920px] text-left text-sm">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                     <tr>
-                        <th class="px-5 py-3 font-semibold">Pegawai</th>
-                        <th class="px-5 py-3 font-semibold">Periode</th>
-                        <th class="px-5 py-3 font-semibold">Gaji pokok</th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="employee" label="Pegawai" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="payroll_period" label="Periode" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="base_salary" label="Gaji pokok" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
                         <th class="px-5 py-3 font-semibold">Tunjangan</th>
                         <th class="px-5 py-3 font-semibold">Potongan</th>
-                        <th class="px-5 py-3 font-semibold">Bersih</th>
-                        <th class="px-5 py-3 font-semibold">Status</th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="net_salary" label="Bersih" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="payment_status" label="Status" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
                         <th class="px-5 py-3 text-right font-semibold">Aksi</th>
                     </tr>
                 </thead>

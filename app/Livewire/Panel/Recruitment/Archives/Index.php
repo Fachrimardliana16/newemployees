@@ -12,6 +12,7 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use App\Livewire\Concerns\HasPerPage;
+use App\Livewire\Concerns\HasTableSort;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -20,6 +21,7 @@ use Livewire\WithPagination;
 class Index extends Component
 {
     use HasPerPage;
+    use HasTableSort;
     use WithPagination;
 
     #[Url(as: 'q', except: '')]
@@ -155,14 +157,30 @@ class Index extends Component
             ->when($this->decisionUntil !== '', fn (Builder $q) => $q->whereDate('decision_date', '<=', Carbon::parse($this->decisionUntil)->toDateString()));
     }
 
+    protected function sortableColumns(): array
+    {
+        return ['decision', 'decision_date', 'created_at'];
+    }
+
+    protected function defaultSortDirection(string $field): string
+    {
+        return in_array($field, ['decision_date', 'created_at'], true) ? 'desc' : 'asc';
+    }
+
     public function render(): View
     {
         abort_unless(PanelContext::allows(Auth::user(), 'view_any_job_application_archive'), 403);
 
         $user = Auth::user();
+        $query = $this->listQuery();
+        if ($field = $this->resolveSortField()) {
+            $query->orderBy($field, $this->normalizedSortDirection($this->defaultSortDirection($field)));
+        } else {
+            $query->latest('decision_date');
+        }
 
         return view('livewire.panel.recruitment.archives.index', [
-            'archives' => $this->listQuery()->latest('decision_date')->paginate($this->perPageCount()),
+            'archives' => $query->paginate($this->perPageCount()),
             'decisions' => [
                 'accepted' => 'Diterima',
                 'rejected' => 'Ditolak',

@@ -66,12 +66,12 @@
     <x-panel.table-skeleton
         rows="6"
         cols="5"
-        targets="perPage,search,decision,trashed,resetFilters,gotoPage,nextPage,previousPage"
+        targets="perPage,search,decision,trashed,resetFilters,sortBy,gotoPage,nextPage,previousPage"
     />
 
     <div
         wire:loading.delay.short.class="hidden"
-        wire:target="perPage,search,decision,trashed,resetFilters,gotoPage,nextPage,previousPage"
+        wire:target="perPage,search,decision,trashed,resetFilters,sortBy,gotoPage,nextPage,previousPage"
         class="panel-card overflow-hidden"
     >
         <div class="overflow-x-auto">
@@ -83,9 +83,13 @@
                         @endif
                         <th class="px-5 py-3 font-semibold">Pelamar</th>
                         <th class="px-5 py-3 font-semibold">Posisi</th>
-                        <th class="px-5 py-3 font-semibold">Keputusan</th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="decision" label="Keputusan" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
                         <th class="px-5 py-3 font-semibold">Diputuskan Oleh</th>
-                        <th class="px-5 py-3 font-semibold">Kontrak</th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="decision_date" label="Kontrak" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
                         <th class="px-5 py-3 text-right font-semibold">Aksi</th>
                     </tr>
                 </thead>

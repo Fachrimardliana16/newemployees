@@ -6,20 +6,19 @@ use App\Models\AttendanceMachine;
 use App\Models\AttendanceMachineLog;
 use App\Models\Employee;
 use App\Models\EmployeeAttendanceRecord;
+use App\Services\AttendanceLogExportService;
 use App\Services\AttendanceService;
 use App\Support\PanelContext;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use App\Livewire\Concerns\HasPerPage;
+use App\Livewire\Concerns\HasTableSort;
 use Livewire\Component;
 use Livewire\WithPagination;
-use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 #[Layout('layouts.panel')]
@@ -27,6 +26,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class MachineLogs extends Component
 {
     use HasPerPage;
+    use HasTableSort;
     use WithPagination;
 
     #[Url(as: 'q', except: '')]
@@ -182,73 +182,26 @@ class MachineLogs extends Component
         $this->showReportModal = false;
     }
 
+    protected function sortableColumns(): array
+    {
+        return ['timestamp', 'machine', 'employee', 'pin', 'type'];
+    }
+
+    protected function defaultSortDirection(string $field): string
+    {
+        return $field === 'timestamp' ? 'desc' : 'asc';
+    }
+
     public function exportLogsExcel(): StreamedResponse
     {
         abort_unless(PanelContext::allows(Auth::user(), 'view_any_attendance_machine_log'), 403);
 
-        $records = AttendanceMachineLog::query()
-            ->select(['id', 'attendance_machine_id', 'pin', 'timestamp', 'type'])
-            ->with([
-                'machine:id,name,master_office_location_id',
-                'machine.officeLocation:id,name',
-                'employee:id,pin,name',
-            ])
-            ->when($this->reportFrom !== '', fn (Builder $q) => $q->where('timestamp', '>=', Carbon::parse($this->reportFrom)->startOfDay()))
-            ->when($this->reportTo !== '', fn (Builder $q) => $q->where('timestamp', '<=', Carbon::parse($this->reportTo)->endOfDay()))
-            ->when($this->reportEmployeeId !== '', function (Builder $q): void {
-                $pin = Employee::query()->whereKey((int) $this->reportEmployeeId)->value('pin');
-                if ($pin) {
-                    $q->where('pin', $pin);
-                } else {
-                    $q->whereRaw('1 = 0');
-                }
-            })
-            ->when($this->reportMachineId !== '', fn (Builder $q) => $q->where('attendance_machine_id', (int) $this->reportMachineId))
-            ->orderBy('timestamp', 'desc')
-            ->get();
-
-        $processed = AttendanceService::markDuplicates($records)->sortByDesc('timestamp');
-
-        $spreadsheet = new Spreadsheet;
-        $sheet = $spreadsheet->getActiveSheet();
-
-        $headers = ['Hari', 'Waktu', 'Mesin', 'Lokasi', 'PIN', 'Nama Pegawai', 'Tipe', 'Keterangan'];
-        foreach ($headers as $idx => $title) {
-            $sheet->setCellValue(chr(65 + $idx).'1', $title);
-        }
-        $sheet->getStyle('A1:H1')->getFont()->setBold(true);
-
-        $dayMap = [
-            'monday' => 'SENIN', 'tuesday' => 'SELASA', 'wednesday' => 'RABU',
-            'thursday' => 'KAMIS', 'friday' => 'JUMAT', 'saturday' => 'SABTU', 'sunday' => 'MINGGU',
-        ];
-
-        $row = 2;
-        foreach ($processed as $record) {
-            $dayEng = strtolower($record->timestamp->format('l'));
-            $sheet->setCellValue('A'.$row, $dayMap[$dayEng] ?? strtoupper($dayEng));
-            $sheet->setCellValue('B'.$row, $record->timestamp->format('d/m/Y H:i:s'));
-            $sheet->setCellValue('C'.$row, $record->machine?->name);
-            $sheet->setCellValue('D'.$row, $record->machine?->officeLocation?->name);
-            $sheet->setCellValue('E'.$row, $record->pin);
-            $sheet->setCellValue('F'.$row, $record->employee?->name ?? 'Tidak Terdaftar');
-            $sheet->setCellValue('G'.$row, self::typeLabel((string) $record->type));
-            $sheet->setCellValue('H'.$row, ($record->is_record_duplicate ?? false) ? 'DUPLIKAT' : '-');
-            $row++;
-        }
-
-        foreach (range('A', 'H') as $col) {
-            $sheet->getColumnDimension($col)->setAutoSize(true);
-        }
-
-        $writer = new Xlsx($spreadsheet);
-        $filename = 'Log_Absensi_'.now()->format('Ymd_His').'.xlsx';
-
-        return response()->streamDownload(function () use ($writer): void {
-            $writer->save('php://output');
-        }, $filename, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        ]);
+        return AttendanceLogExportService::exportExcel([
+            'from_date' => $this->reportFrom,
+            'to_date' => $this->reportTo,
+            'employee_ids' => $this->reportEmployeeId !== '' ? [(int) $this->reportEmployeeId] : [],
+            'attendance_machine_id' => $this->reportMachineId,
+        ], 'Log_Absensi');
     }
 
     public function deleteLog(int $id): void
@@ -360,7 +313,29 @@ class MachineLogs extends Component
                         ->orWhereHas('machine', fn (Builder $q) => $q->where('name', 'like', $term));
                 });
             })
-            ->latest('timestamp')
+            ->when($this->resolveSortField(), function (Builder $query, string $field): void {
+                $direction = $this->normalizedSortDirection($this->defaultSortDirection($field));
+
+                match ($field) {
+                    'machine' => $query->orderBy(
+                        AttendanceMachine::query()
+                            ->select('name')
+                            ->whereColumn('attendance_machines.id', 'attendance_machine_logs.attendance_machine_id')
+                            ->limit(1),
+                        $direction
+                    )->orderByDesc('timestamp'),
+                    'employee' => $query->orderBy(
+                        Employee::query()
+                            ->select('name')
+                            ->whereColumn('employees.pin', 'attendance_machine_logs.pin')
+                            ->limit(1),
+                        $direction
+                    )->orderByDesc('timestamp'),
+                    'pin' => $query->orderBy('pin', $direction)->orderByDesc('timestamp'),
+                    'type' => $query->orderBy('type', $direction)->orderByDesc('timestamp'),
+                    default => $query->orderBy('timestamp', $direction),
+                };
+            }, fn (Builder $query) => $query->latest('timestamp'))
             ->paginate($this->perPageCount());
 
         $viewing = $this->viewingId !== null

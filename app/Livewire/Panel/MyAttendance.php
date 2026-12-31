@@ -10,6 +10,7 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use App\Livewire\Concerns\HasPerPage;
+use App\Livewire\Concerns\HasTableSort;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -18,6 +19,7 @@ use Livewire\WithPagination;
 class MyAttendance extends Component
 {
     use HasPerPage;
+    use HasTableSort;
     use WithPagination;
 
     #[Url(as: 'from', except: '')]
@@ -66,6 +68,16 @@ class MyAttendance extends Component
         $this->selectedId = null;
     }
 
+    protected function sortableColumns(): array
+    {
+        return ['attendance_time', 'state', 'attendance_status'];
+    }
+
+    protected function defaultSortDirection(string $field): string
+    {
+        return $field === 'attendance_time' ? 'desc' : 'asc';
+    }
+
     public function render()
     {
         $user = Auth::user();
@@ -82,7 +94,15 @@ class MyAttendance extends Component
                 ->when($this->status !== '', fn ($query) => $query->where('attendance_status', $this->status))
             : null;
 
-        $records = $query ? (clone $query)->latest('attendance_time')->paginate($this->perPageCount()) : null;
+        $records = $query
+            ? (clone $query)
+                ->when(
+                    $this->resolveSortField(),
+                    fn ($q, string $field) => $q->orderBy($field, $this->normalizedSortDirection($this->defaultSortDirection($field))),
+                    fn ($q) => $q->latest('attendance_time')
+                )
+                ->paginate($this->perPageCount())
+            : null;
 
         $summary = $employee
             ? EmployeeAttendanceRecord::query()
