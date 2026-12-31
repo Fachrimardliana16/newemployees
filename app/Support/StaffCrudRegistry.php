@@ -47,6 +47,9 @@ use Illuminate\Support\Facades\Schema;
  */
 class StaffCrudRegistry
 {
+    /** @var array<string, bool> */
+    private static array $hasIsActiveColumn = [];
+
     /**
      * @return array<string, array<string, mixed>>
      */
@@ -1084,7 +1087,10 @@ class StaffCrudRegistry
             'type' => 'select',
             'label' => $label,
             'options' => fn (): array => $model::query()
-                ->when(Schema::hasColumn($table, 'is_active'), fn ($query) => $query->where('is_active', true))
+                ->when(
+                    self::$hasIsActiveColumn[$table] ??= Schema::hasColumn($table, 'is_active'),
+                    fn ($query) => $query->where('is_active', true),
+                )
                 ->orderBy($labelColumn)
                 ->pluck($labelColumn, 'id')
                 ->all(),

@@ -2,7 +2,7 @@
     class="relative"
     x-data
     @click.outside="$wire.set('open', false)"
-    wire:poll.30s
+    wire:poll.visible.60s
 >
     <button
         type="button"

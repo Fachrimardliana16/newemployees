@@ -12,10 +12,12 @@ use App\Models\InterviewProcess;
 use App\Models\JobApplication;
 use App\Models\User;
 use App\Services\AttendanceService;
+use App\Support\AppCache;
 use App\Support\EmployeeResolver;
 use App\Support\PanelContext;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -59,6 +61,8 @@ class Dashboard extends Component
 
         $startOfDay = Carbon::today();
         $endOfDay = Carbon::tomorrow();
+        $dashVersion = AppCache::dashboardVersion();
+        $todayKey = $startOfDay->toDateString();
 
         $primaryStats = [];
         $cards = [];
@@ -71,57 +75,117 @@ class Dashboard extends Component
         $pendingPermissionCount = 0;
         $currentLeaveCount = 0;
         $contractRenewalCount = 0;
+        $statusChart = null;
+        $attendanceChart = null;
+        $attendanceTrend = null;
 
         if ($isEmployeePanel) {
-            $totalEmployees = Employee::count();
-            $activeEmployees = $canSeeEmployees ? Employee::query()
-                ->whereNotNull('employment_status_id')
-                ->whereHas('employmentStatus', fn ($query) => $query->where('name', '!=', 'Pensiun'))
-                ->count() : 0;
+            $kpiSig = md5(json_encode([
+                $canSeeEmployees,
+                $canSeeAgreements,
+                $canSeeAttendance,
+                $canSeeJobApplications,
+                $canSeeInterviews,
+                $canSeePermissions,
+                $canSeePermissions ? null : $employee?->id,
+            ]));
 
-            // Contract dates live on employees for the current dataset; the
-            // employee_agreement table only holds agreement-type references.
-            $expiringContracts = $canSeeAgreements ? Employee::query()
-                ->whereNotNull('agreement_date_end')
-                ->whereBetween('agreement_date_end', [$startOfDay->copy(), $startOfDay->copy()->endOfDay()->addDays(30)])
-                ->count() : 0;
+            $kpiData = Cache::remember(
+                "dash:emp:kpis:v{$dashVersion}:{$todayKey}:{$kpiSig}",
+                now()->addSeconds(90),
+                function () use (
+                    $canSeeEmployees,
+                    $canSeeAgreements,
+                    $canSeeAttendance,
+                    $canSeeJobApplications,
+                    $canSeeInterviews,
+                    $canSeePermissions,
+                    $employee,
+                    $startOfDay,
+                    $endOfDay,
+                ): array {
+                    $totalEmployees = Employee::count();
+                    $activeEmployees = $canSeeEmployees ? Employee::query()
+                        ->whereNotNull('employment_status_id')
+                        ->whereHas('employmentStatus', fn ($query) => $query->where('name', '!=', 'Pensiun'))
+                        ->count() : 0;
 
-            $presentToday = $canSeeAttendance ? EmployeeAttendanceRecord::query()
-                ->where('attendance_time', '>=', $startOfDay)
-                ->where('attendance_time', '<', $endOfDay)
-                ->where('state', 'check_in')
-                ->distinct('pin')
-                ->count('pin') : 0;
+                    $expiringContracts = $canSeeAgreements ? Employee::query()
+                        ->whereNotNull('agreement_date_end')
+                        ->whereBetween('agreement_date_end', [$startOfDay->copy(), $startOfDay->copy()->endOfDay()->addDays(30)])
+                        ->count() : 0;
 
-            $newApplications = $canSeeJobApplications
-                ? JobApplication::where('created_at', '>=', now()->startOfMonth())->count()
-                : 0;
+                    $presentToday = $canSeeAttendance ? EmployeeAttendanceRecord::query()
+                        ->where('attendance_time', '>=', $startOfDay)
+                        ->where('attendance_time', '<', $endOfDay)
+                        ->where('state', 'check_in')
+                        ->distinct('pin')
+                        ->count('pin') : 0;
 
-            $monthStart = now()->startOfMonth()->toDateString();
-            $monthEnd = now()->endOfMonth()->toDateString();
-            $todayStr = today()->toDateString();
-            $yearStart = now()->startOfYear()->toDateString();
-            $yearEnd = now()->endOfYear()->toDateString();
+                    $newApplications = $canSeeJobApplications
+                        ? JobApplication::where('created_at', '>=', now()->startOfMonth())->count()
+                        : 0;
 
-            $scheduledInterviews = $canSeeInterviews
-                ? InterviewProcess::whereBetween('interview_date', [$monthStart, $monthEnd])
-                    ->count()
-                : 0;
+                    $monthStart = now()->startOfMonth()->toDateString();
+                    $monthEnd = now()->endOfMonth()->toDateString();
+                    $todayStr = today()->toDateString();
+                    $yearStart = now()->startOfYear()->toDateString();
+                    $yearEnd = now()->endOfYear()->toDateString();
 
-            $pendingPermissionCount = $canSeePermissions
-                ? EmployeePermission::where('approval_status', 'pending')->count()
-                : ($employee ? EmployeePermission::where('employee_id', $employee->id)->where('approval_status', 'pending')->count() : 0);
+                    $scheduledInterviews = $canSeeInterviews
+                        ? InterviewProcess::whereBetween('interview_date', [$monthStart, $monthEnd])->count()
+                        : 0;
 
-            $currentLeaveCount = $canSeePermissions ? EmployeePermission::query()
-                ->where('approval_status', 'approved')
-                ->where('start_permission_date', '<=', $todayStr)
-                ->where('end_permission_date', '>=', $todayStr)
-                ->count() : 0;
+                    $pendingPermissionCount = $canSeePermissions
+                        ? EmployeePermission::where('approval_status', 'pending')->count()
+                        : ($employee ? EmployeePermission::where('employee_id', $employee->id)->where('approval_status', 'pending')->count() : 0);
 
-            $contractRenewalCount = $canSeeAgreements ? Employee::query()
-                ->whereNotNull('agreement_date_end')
-                ->whereBetween('agreement_date_end', [$yearStart, $yearEnd])
-                ->count() : 0;
+                    $currentLeaveCount = $canSeePermissions ? EmployeePermission::query()
+                        ->where('approval_status', 'approved')
+                        ->where('start_permission_date', '<=', $todayStr)
+                        ->where('end_permission_date', '>=', $todayStr)
+                        ->count() : 0;
+
+                    $contractRenewalCount = $canSeeAgreements ? Employee::query()
+                        ->whereNotNull('agreement_date_end')
+                        ->whereBetween('agreement_date_end', [$yearStart, $yearEnd])
+                        ->count() : 0;
+
+                    $statusRows = $canSeeEmployees
+                        ? Employee::query()
+                            ->leftJoin('master_employee_status_employments as statuses', 'employees.employment_status_id', '=', 'statuses.id')
+                            ->select('statuses.name', DB::raw('count(*) as total'))
+                            ->groupBy('statuses.name')
+                            ->orderByDesc('total')
+                            ->pluck('total', 'name')
+                            ->all()
+                        : [];
+
+                    return compact(
+                        'totalEmployees',
+                        'activeEmployees',
+                        'expiringContracts',
+                        'presentToday',
+                        'newApplications',
+                        'scheduledInterviews',
+                        'pendingPermissionCount',
+                        'currentLeaveCount',
+                        'contractRenewalCount',
+                        'statusRows',
+                    );
+                },
+            );
+
+            $totalEmployees = $kpiData['totalEmployees'];
+            $activeEmployees = $kpiData['activeEmployees'];
+            $expiringContracts = $kpiData['expiringContracts'];
+            $presentToday = $kpiData['presentToday'];
+            $newApplications = $kpiData['newApplications'];
+            $scheduledInterviews = $kpiData['scheduledInterviews'];
+            $pendingPermissionCount = $kpiData['pendingPermissionCount'];
+            $currentLeaveCount = $kpiData['currentLeaveCount'];
+            $contractRenewalCount = $kpiData['contractRenewalCount'];
+            $statusRows = $kpiData['statusRows'];
 
             if ($canSeeEmployees) {
                 $hints = [number_format($activeEmployees, 0, ',', '.').' pegawai aktif'];
@@ -178,11 +242,15 @@ class Dashboard extends Component
             }
         } else {
             if ($isAdminPanel && $isSuperadmin) {
-                $cards = [
-                    ['label' => 'Total pengguna', 'value' => number_format(User::count(), 0, ',', '.'), 'hint' => User::where('is_verified', true)->count().' terverifikasi', 'icon' => 'users'],
-                    ['label' => 'Total peran', 'value' => number_format(Role::count(), 0, ',', '.'), 'hint' => 'Role dan hak akses panel', 'icon' => 'shield-check'],
-                    ['label' => 'Aktivitas hari ini', 'value' => number_format(Activity::where('created_at', '>=', $startOfDay)->where('created_at', '<', $endOfDay)->count(), 0, ',', '.'), 'hint' => 'Perubahan data tercatat', 'icon' => 'clipboard'],
-                ];
+                $cards = Cache::remember(
+                    "dash:admin:cards:v{$dashVersion}:{$todayKey}",
+                    now()->addSeconds(60),
+                    fn (): array => [
+                        ['label' => 'Total pengguna', 'value' => number_format(User::count(), 0, ',', '.'), 'hint' => User::where('is_verified', true)->count().' terverifikasi', 'icon' => 'users'],
+                        ['label' => 'Total peran', 'value' => number_format(Role::count(), 0, ',', '.'), 'hint' => 'Role dan hak akses panel', 'icon' => 'shield-check'],
+                        ['label' => 'Aktivitas hari ini', 'value' => number_format(Activity::where('created_at', '>=', $startOfDay)->where('created_at', '<', $endOfDay)->count(), 0, ',', '.'), 'hint' => 'Perubahan data tercatat', 'icon' => 'clipboard'],
+                    ],
+                );
             } elseif ($canSeeEmployees) {
                 $cards[] = [
                     'label' => 'Total pegawai',
@@ -218,20 +286,8 @@ class Dashboard extends Component
             }
         }
 
-        $statusChart = null;
-        $attendanceChart = null;
-        $attendanceTrend = null;
-
         if ($isEmployeePanel) {
             if ($canSeeEmployees) {
-                $statusRows = Employee::query()
-                    ->leftJoin('master_employee_status_employments as statuses', 'employees.employment_status_id', '=', 'statuses.id')
-                    ->select('statuses.name', DB::raw('count(*) as total'))
-                    ->groupBy('statuses.name')
-                    ->orderByDesc('total')
-                    ->pluck('total', 'name')
-                    ->all();
-
                 $colors = ['#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16', '#f97316'];
                 $segments = [];
                 $index = 0;
@@ -254,13 +310,32 @@ class Dashboard extends Component
                     ['label' => 'Belum check-in', 'value' => max(0, $totalEmployees - $presentToday), 'color' => '#f43f5e'],
                 ]);
 
-                $attendanceTrend = $this->buildAttendanceTrend($this->attendanceTrendFilter);
+                $attendanceTrend = Cache::remember(
+                    "dash:emp:trend:v{$dashVersion}:{$todayKey}:{$this->attendanceTrendFilter}",
+                    now()->addSeconds(90),
+                    fn (): array => $this->buildAttendanceTrend($this->attendanceTrendFilter),
+                );
             }
         }
 
-        $dashboardLists = $isEmployeePanel
-            ? $this->buildDashboardLists($user, (int) now()->year)
-            : [];
+        $dashboardLists = [];
+        if ($isEmployeePanel) {
+            $listPermSig = md5(json_encode([
+                PanelContext::allows($user, 'view_any_employee'),
+                PanelContext::allows($user, 'view_any_employee_periodic_salary_increase'),
+                PanelContext::allows($user, 'view_any_employee_promotion'),
+                PanelContext::allows($user, 'view_any_employee_attendance_record'),
+                PanelContext::allows($user, 'view_any_employee_payroll'),
+                PanelContext::allows($user, 'view_any_employee_agreement'),
+                PanelContext::allows($user, 'view_any_employee_permission'),
+            ]));
+            $year = (int) now()->year;
+            $dashboardLists = Cache::remember(
+                "dash:emp:lists:v{$dashVersion}:{$todayKey}:{$year}:{$listPermSig}",
+                now()->addSeconds(120),
+                fn (): array => $this->buildDashboardLists($user, $year),
+            );
+        }
 
         $ownAttendanceToday = $employee
             ? EmployeeAttendanceRecord::where('pin', $employee->attendancePin())
@@ -283,27 +358,35 @@ class Dashboard extends Component
             ->get();
 
         $pendingPermissionItems = $canSeePermissions
-            ? EmployeePermission::query()
-                ->with(['employee:id,name', 'permission:id,name'])
-                ->where('approval_status', 'pending')
-                ->latest()
-                ->limit(4)
-                ->get()
-                ->map(fn (EmployeePermission $permission): array => [
-                    'title' => $permission->employee?->name ?? '—',
-                    'meta' => $permission->permission?->name ?? 'Izin',
-                    'value' => $permission->created_at?->translatedFormat('d M') ?? '—',
-                ])
-                ->all()
+            ? Cache::remember(
+                "dash:pending_perms:v{$dashVersion}:{$todayKey}",
+                now()->addSeconds(60),
+                fn (): array => EmployeePermission::query()
+                    ->with(['employee:id,name', 'permission:id,name'])
+                    ->where('approval_status', 'pending')
+                    ->latest()
+                    ->limit(4)
+                    ->get()
+                    ->map(fn (EmployeePermission $permission): array => [
+                        'title' => $permission->employee?->name ?? '—',
+                        'meta' => $permission->permission?->name ?? 'Izin',
+                        'value' => $permission->created_at?->translatedFormat('d M') ?? '—',
+                    ])
+                    ->all(),
+            )
             : [];
 
         $todayAttendance = ! $isAdminPanel && $canSeeAttendance
-            ? EmployeeAttendanceRecord::query()
-                ->where('attendance_time', '>=', $startOfDay)
-                ->where('attendance_time', '<', $endOfDay)
-                ->latest('attendance_time')
-                ->limit(5)
-                ->get()
+            ? Cache::remember(
+                "dash:today_att:v{$dashVersion}:{$todayKey}",
+                now()->addSeconds(60),
+                fn () => EmployeeAttendanceRecord::query()
+                    ->where('attendance_time', '>=', $startOfDay)
+                    ->where('attendance_time', '<', $endOfDay)
+                    ->latest('attendance_time')
+                    ->limit(5)
+                    ->get(),
+            )
             : collect();
 
         $monthlyStats = null;

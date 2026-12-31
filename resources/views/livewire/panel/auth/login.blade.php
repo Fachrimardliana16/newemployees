@@ -4,7 +4,7 @@
         <div class="rounded-b-3xl bg-gradient-to-br from-brand-900 via-brand-800 to-brand-700 px-6 pb-12 pt-8 text-white shadow-lg lg:hidden">
             <div class="flex items-center gap-3.5">
                 <div class="preserve-light flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm">
-                    <img src="{{ asset('assets/images/logo-pdam.png') }}" alt="Logo Perumda Air Minum Tirta Perwira" class="h-full w-full object-contain">
+                    <img src="{{ asset('assets/images/logo-pdam.webp') }}" alt="Logo Perumda Air Minum Tirta Perwira" class="h-full w-full object-contain">
                 </div>
                 <div>
                     <p class="text-lg font-extrabold leading-tight tracking-tight text-white">SIMPEG</p>
@@ -22,7 +22,7 @@
             <div class="relative">
                 <div class="flex items-center gap-3.5">
                     <div class="preserve-light flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white p-2 shadow-md">
-                        <img src="{{ asset('assets/images/logo-pdam.png') }}" alt="Logo Perumda Air Minum Tirta Perwira" class="h-full w-full object-contain">
+                        <img src="{{ asset('assets/images/logo-pdam.webp') }}" alt="Logo Perumda Air Minum Tirta Perwira" class="h-full w-full object-contain">
                     </div>
                     <div>
                         <p class="text-xl font-extrabold leading-tight tracking-tight text-white">SIMPEG</p>

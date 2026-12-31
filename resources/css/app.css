@@ -1657,6 +1657,32 @@ html[data-resolved-theme="dark"] .panel-app .hover\:text-emerald-800:hover:not(#
     html[data-panel-sidebar="collapsed"] .panel-shell {
         padding-left: 5rem;
     }
+
+    html[data-panel-sidebar="collapsed"] .panel-sidebar-label {
+        display: none !important;
+    }
+
+    html[data-panel-sidebar="collapsed"] .panel-sidebar-collapsed-only {
+        display: block !important;
+    }
+
+    html[data-panel-sidebar="collapsed"] .panel-sidebar-brand {
+        justify-content: center;
+        gap: 0;
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    html[data-panel-sidebar="collapsed"] .panel-sidebar-nav > :not(:first-child) {
+        margin-top: 0.75rem;
+    }
+
+    html[data-panel-sidebar="collapsed"] .panel-sidebar-link {
+        justify-content: center;
+        gap: 0;
+        padding-left: 0;
+        padding-right: 0;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

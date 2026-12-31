@@ -43,7 +43,9 @@ class NotificationBell extends Component
         $user = Auth::user();
 
         return view('livewire.panel.notification-bell', [
-            'notifications' => $user->notifications()->latest()->limit(8)->get(),
+            'notifications' => $this->open
+                ? $user->notifications()->latest()->limit(8)->get()
+                : collect(),
             'unreadCount' => $user->unreadNotifications()->count(),
         ]);
     }

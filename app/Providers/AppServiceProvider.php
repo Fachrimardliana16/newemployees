@@ -26,6 +26,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if ($this->app->isProduction() && str_starts_with((string) config('app.url'), 'https://')) {
+            \Illuminate\Support\Facades\URL::forceScheme('https');
+        }
+
         // Overlay Debugbar menutupi bottom navigator dan footer sidebar di halaman panel.
         if (class_exists(\Barryvdh\Debugbar\Middleware\InjectDebugbar::class)) {
             config([

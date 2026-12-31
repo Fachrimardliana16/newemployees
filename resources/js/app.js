@@ -373,7 +373,22 @@ document.addEventListener('DOMContentLoaded', () => {
     initPwa();
 });
 
-document.addEventListener('livewire:navigated', () => labelPanelTables());
+document.addEventListener('livewire:navigated', () => {
+    labelPanelTables();
+
+    const themeStore = window.Alpine?.store?.('theme');
+    if (themeStore) {
+        applyThemeToDocument(themeStore.preference, themeStore.systemDark);
+    }
+
+    try {
+        document.documentElement.dataset.panelSidebar = window.localStorage.getItem('panelSidebarCollapsed') === '1'
+            ? 'collapsed'
+            : 'expanded';
+    } catch {
+        // Ignore storage errors on restricted contexts.
+    }
+});
 
 document.addEventListener('livewire:init', () => {
     if (window.Alpine) {
