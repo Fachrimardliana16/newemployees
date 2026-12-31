@@ -46,7 +46,17 @@
             </div>
         </x-panel.filter>
 
-        <div class="panel-card overflow-hidden">
+        <x-panel.table-skeleton
+            rows="6"
+            cols="5"
+            targets="perPage,search,resetFilters,gotoPage,nextPage,previousPage"
+        />
+
+        <div
+            wire:loading.delay.short.class="hidden"
+            wire:target="perPage,search,resetFilters,gotoPage,nextPage,previousPage"
+            class="panel-card overflow-hidden"
+        >
             <div class="overflow-x-auto">
                 <table class="panel-table w-full min-w-[640px] text-left text-sm">
                     <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">

@@ -74,6 +74,16 @@
             </div>
         </x-panel.filter>
 
+        <x-panel.table-skeleton
+            rows="6"
+            cols="5"
+            targets="perPage,startDate,endDate,state,status,resetFilters,gotoPage,nextPage,previousPage"
+        />
+
+        <div
+            wire:loading.delay.short.class="hidden"
+            wire:target="perPage,startDate,endDate,state,status,resetFilters,gotoPage,nextPage,previousPage"
+        >
         <div class="space-y-3 lg:hidden">
             @forelse ($records as $record)
                 <div wire:key="attendance-card-{{ $record->id }}" class="panel-card p-4">
@@ -134,6 +144,7 @@
                 <div class="border-t border-slate-100 px-5 py-4">{{ $records->links() }}</div>
             @endif
         </div>
+        </div>
     @endif
 
     @if ($selected)
@@ -150,7 +161,7 @@
 
                 @if ($photo)
                     <a href="{{ \App\Support\PanelFiles::url($photo) }}" target="_blank" class="mt-4 block overflow-hidden rounded-xl border border-slate-200">
-                        <img src="{{ \App\Support\PanelFiles::url($photo) }}" alt="Foto absensi" class="h-56 w-full object-cover">
+                        <img src="{{ \App\Support\PanelFiles::url($photo) }}" alt="Foto absensi" loading="lazy" decoding="async" class="h-56 w-full object-cover">
                     </a>
                 @endif
 

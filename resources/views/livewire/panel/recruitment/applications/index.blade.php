@@ -120,7 +120,17 @@
         <button type="button" wire:click="resetFilters" class="mt-3 panel-action panel-action-primary px-2 py-1">Reset filter</button>
     </x-panel.filter>
 
-    <div class="panel-card overflow-hidden">
+    <x-panel.table-skeleton
+        rows="7"
+        cols="6"
+        targets="perPage,search,status,department,position,trashed,resetFilters,gotoPage,nextPage,previousPage"
+    />
+
+    <div
+        wire:loading.delay.short.class="hidden"
+        wire:target="perPage,search,status,department,position,trashed,resetFilters,gotoPage,nextPage,previousPage"
+        class="panel-card overflow-hidden"
+    >
         <div class="overflow-x-auto">
             <table class="panel-table w-full min-w-[820px] text-left text-sm">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
@@ -151,13 +161,12 @@
                         <tr wire:key="application-{{ $application->id }}" @class(['hover:bg-slate-50/70', 'opacity-70' => $isTrashed])>
                             <td class="px-5 py-3" data-label="Pelamar">
                                 <div class="flex items-center gap-3">
-                                    <div class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-50 text-xs font-bold text-brand-700">
-                                        @if ($application->photo)
-                                            <img src="{{ \App\Support\PanelFiles::url($application->photo) }}" alt="{{ $application->name }}" class="h-full w-full object-cover">
-                                        @else
-                                            {{ \App\Support\PanelFormat::initial($application->name) }}
-                                        @endif
-                                    </div>
+                                    <x-panel.lazy-image
+                                        :src="$application->photo ? \App\Support\PanelFiles::url($application->photo) : null"
+                                        :alt="$application->name"
+                                        wrapper-class="h-10 w-10 rounded-full"
+                                        fallback-class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700"
+                                    />
                                     <div class="min-w-0">
                                         <p class="truncate font-semibold text-slate-900">
                                             {{ $application->name }}

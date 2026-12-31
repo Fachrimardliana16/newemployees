@@ -2,19 +2,13 @@
 
 namespace App\Jobs;
 
-use App\Models\Employee;
-use App\Models\User;
 use App\Services\EmployeeImportService;
-use App\Services\NotificationService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use Throwable;
 
 class ProcessEmployeeAccountProvisionJob implements ShouldQueue
@@ -69,86 +63,42 @@ class ProcessEmployeeAccountProvisionJob implements ShouldQueue
             ]), $this->userId);
         }
 
-        $chunkIds = array_slice($this->employeeIds, $this->offset, $this->chunkSize);
-        if (empty($chunkIds)) {
+        $result = EmployeeImportService::provisionEmployeeAccountsChunk(
+            $this->employeeIds,
+            $this->offset,
+            $this->chunkSize
+        );
+
+        if ($result['chunk_count'] === 0) {
             $this->markCompletedStatus($totalRows);
 
             return;
         }
 
-        $employees = Employee::query()
-            ->whereIn('id', $chunkIds)
-            ->orderBy('id')
-            ->get();
-
-        $hasAccountUserId = Schema::hasColumn('employees', 'account_user_id');
-        $chunkCreated = 0;
-        $chunkSkipped = 0;
-        $chunkFailed = 0;
-
-        foreach ($employees as $employee) {
-            try {
-                if ($hasAccountUserId && ! empty($employee->account_user_id)) {
-                    $chunkSkipped++;
-
-                    continue;
-                }
-
-                [$email, $username] = $this->buildUniqueCredentials($employee);
-
-                $user = User::query()->create([
-                    'name' => (string) $employee->name,
-                    'email' => $email,
-                    'username' => $username,
-                    'password' => Hash::make(Str::password(16)),
-                    'is_verified' => true,
-                    'is_active' => true,
-                ]);
-
-                $user->assignRole('user');
-
-                if ($hasAccountUserId) {
-                    $employee->account_user_id = $user->id;
-                }
-
-                if (empty($employee->users_id)) {
-                    $employee->users_id = $user->id;
-                }
-
-                $employee->save();
-
-                $chunkCreated++;
-            } catch (Throwable $exception) {
-                $chunkFailed++;
-
-                Log::error('Employee account provision row failed', [
-                    'employee_id' => $employee->id,
-                    'message' => $exception->getMessage(),
-                ]);
-            }
-        }
-
         $executionPayload = EmployeeImportService::getEmployeeImportExecutionPayload($this->userId);
-        $processedRows = min($totalRows, $this->offset + count($chunkIds));
-        $created = (int) ($executionPayload['account_provision_created'] ?? 0) + $chunkCreated;
-        $skipped = (int) ($executionPayload['account_provision_skipped'] ?? 0) + $chunkSkipped;
-        $failed = (int) ($executionPayload['account_provision_failed'] ?? 0) + $chunkFailed;
+        $processedRows = $result['processed'];
+        $created = (int) ($executionPayload['account_provision_created'] ?? 0) + $result['created'];
+        $skipped = (int) ($executionPayload['account_provision_skipped'] ?? 0) + $result['skipped'];
+        $failed = (int) ($executionPayload['account_provision_failed'] ?? 0) + $result['failed'];
 
         EmployeeImportService::setEmployeeImportExecutionPayload(array_merge($executionPayload, [
-            'account_provision_status' => $processedRows >= $totalRows ? 'completed' : 'processing',
-            'account_provision_finished_at' => $processedRows >= $totalRows ? now()->toIso8601String() : null,
+            'account_provision_status' => $result['is_done'] ? 'completed' : 'processing',
+            'account_provision_finished_at' => $result['is_done'] ? now()->toIso8601String() : null,
             'account_provision_total' => $totalRows,
             'account_provision_processed' => $processedRows,
+            'account_provision_offset' => $processedRows,
             'account_provision_created' => $created,
             'account_provision_skipped' => $skipped,
             'account_provision_failed' => $failed,
             'pending_account_provision_count' => max(0, $totalRows - ($created + $skipped + $failed)),
         ]), $this->userId);
 
-        if ($processedRows >= $totalRows) {
-            $this->notifyUser(
+        if ($result['is_done']) {
+            EmployeeImportService::notifyImportLifecycle(
+                $this->userId,
                 'Pembuatan Akun Pegawai Selesai',
-                "Pembuatan akun selesai: {$created} berhasil, {$skipped} dilewati, {$failed} gagal."
+                "Pembuatan akun selesai: {$created} berhasil, {$skipped} dilewati, {$failed} gagal.",
+                $failed > 0 && $created === 0 ? 'danger' : 'success'
             );
 
             return;
@@ -177,6 +127,7 @@ class ProcessEmployeeAccountProvisionJob implements ShouldQueue
             'account_provision_finished_at' => now()->toIso8601String(),
             'account_provision_total' => $totalRows,
             'account_provision_processed' => $totalRows,
+            'account_provision_offset' => $totalRows,
             'pending_account_provision_count' => 0,
         ]), $this->userId);
     }
@@ -191,62 +142,11 @@ class ProcessEmployeeAccountProvisionJob implements ShouldQueue
             'account_provision_error_message' => $message,
         ]), $this->userId);
 
-        $this->notifyUser('Pembuatan Akun Pegawai Gagal', $message, 'danger');
-    }
-
-    /**
-     * @return array{0: string, 1: ?string}
-     */
-    private function buildUniqueCredentials(Employee $employee): array
-    {
-        $baseEmail = trim((string) ($employee->email ?: $employee->office_email ?: "pegawai_{$employee->id}@pdam.com"));
-        if ($baseEmail === '') {
-            $baseEmail = "pegawai_{$employee->id}@pdam.com";
-        }
-
-        $email = $baseEmail;
-        $counter = 1;
-        while (User::query()->where('email', $email)->exists()) {
-            $parts = explode('@', $baseEmail);
-            $local = $parts[0] ?? "pegawai_{$employee->id}";
-            $domain = $parts[1] ?? 'pdam.com';
-            $email = "{$local}+{$counter}@{$domain}";
-            $counter++;
-        }
-
-        $baseUsername = trim((string) ($employee->username ?: ''));
-        if ($baseUsername === '') {
-            return [$email, null];
-        }
-
-        $username = $baseUsername;
-        $usernameCounter = 1;
-        while (User::query()->where('username', $username)->exists()) {
-            $username = "{$baseUsername}{$usernameCounter}";
-            $usernameCounter++;
-        }
-
-        return [$email, $username];
-    }
-
-    private function notifyUser(string $title, string $body, string $type = 'success'): void
-    {
-        if ($this->userId <= 0) {
-            return;
-        }
-
-        $user = User::query()->find($this->userId);
-        if (! $user) {
-            return;
-        }
-
-        app(NotificationService::class)->sendToUser(
-            $user,
-            'kepegawaian',
-            $title,
-            $body,
-            route('panel.employee.employees.index'),
-            $type === 'danger' ? 'x' : 'check',
+        EmployeeImportService::notifyImportLifecycle(
+            $this->userId,
+            'Pembuatan Akun Pegawai Gagal',
+            $message,
+            'danger'
         );
     }
 }

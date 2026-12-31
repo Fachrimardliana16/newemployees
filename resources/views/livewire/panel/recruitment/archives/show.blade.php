@@ -31,7 +31,7 @@
             <div class="panel-card p-5 text-center">
                 <div class="mx-auto flex h-32 w-28 items-center justify-center overflow-hidden rounded-2xl border border-brand-200 bg-slate-50">
                     @if ($archive->snapshot_photo)
-                        <img src="{{ \App\Support\PanelFiles::url($archive->snapshot_photo) }}" alt="{{ $archive->snapshot_name }}" class="h-full w-full object-cover">
+                        <img src="{{ \App\Support\PanelFiles::url($archive->snapshot_photo) }}" alt="{{ $archive->snapshot_name }}" loading="lazy" decoding="async" class="h-full w-full object-cover">
                     @else
                         <x-panel.icon name="user" class="h-10 w-10 text-slate-400" />
                     @endif

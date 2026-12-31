@@ -24,7 +24,18 @@
             <input type="search" wire:model.live.debounce.400ms="search" class="panel-input" placeholder="Cari nama dokumen…">
         </x-panel.filter>
 
-        <div class="space-y-3">
+        <x-panel.table-skeleton
+            rows="5"
+            cols="4"
+            targets="perPage,search,gotoPage,nextPage,previousPage"
+            :cards="false"
+        />
+
+        <div
+            wire:loading.delay.short.class="hidden"
+            wire:target="perPage,search,gotoPage,nextPage,previousPage"
+            class="space-y-3"
+        >
             @forelse ($documents as $document)
                 <div class="panel-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
                     <div class="flex min-w-0 flex-1 items-start gap-3">

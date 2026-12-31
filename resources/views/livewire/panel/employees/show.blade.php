@@ -39,7 +39,7 @@
             <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
                 <div class="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white/15 text-2xl font-bold ring-1 ring-white/20">
                     @if ($employee->image)
-                        <img src="{{ \App\Support\PanelContext::route('employees.photo', $employee->id) }}" alt="{{ $employee->name }}" class="h-full w-full object-cover">
+                        <img src="{{ \App\Support\PanelContext::route('employees.photo', $employee->id) }}" alt="{{ $employee->name }}" loading="lazy" decoding="async" class="h-full w-full object-cover">
                     @else
                         {{ \App\Support\PanelFormat::initial($employee->name) }}
                     @endif

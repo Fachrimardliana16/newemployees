@@ -6,6 +6,8 @@ use Livewire\Attributes\Url;
 
 trait HasPerPage
 {
+    public const MAX_ALL_PER_PAGE = 500;
+
     #[Url(except: '10')]
     public string $perPage = '10';
 
@@ -18,8 +20,15 @@ trait HasPerPage
         $this->resetPage();
     }
 
+    public function perPageCap(): int
+    {
+        return self::MAX_ALL_PER_PAGE;
+    }
+
     protected function perPageCount(): int
     {
-        return $this->perPage === 'all' ? 100000 : max(1, (int) $this->perPage);
+        return $this->perPage === 'all'
+            ? self::MAX_ALL_PER_PAGE
+            : max(1, min(self::MAX_ALL_PER_PAGE, (int) $this->perPage));
     }
 }

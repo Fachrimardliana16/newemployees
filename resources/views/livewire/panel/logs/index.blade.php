@@ -96,7 +96,17 @@
         </div>
     </x-panel.filter>
 
-    <div class="panel-card overflow-hidden">
+    <x-panel.table-skeleton
+        rows="7"
+        cols="5"
+        targets="perPage,search,event,dateFrom,dateTo,causerId,level,resetFilters,gotoPage,nextPage,previousPage"
+    />
+
+    <div
+        wire:loading.delay.short.class="hidden"
+        wire:target="perPage,search,event,dateFrom,dateTo,causerId,level,resetFilters,gotoPage,nextPage,previousPage"
+        class="panel-card overflow-hidden"
+    >
         <div class="overflow-x-auto">
             @if ($system)
                 <table class="panel-table w-full min-w-[720px] text-left text-sm">

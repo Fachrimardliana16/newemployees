@@ -40,7 +40,7 @@
                 <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
                     @if ($application->photo)
                         <div class="h-24 w-20 shrink-0 overflow-hidden rounded-2xl border border-brand-200 bg-slate-50">
-                            <img src="{{ \App\Support\PanelFiles::url($application->photo) }}" alt="{{ $application->name }}" class="h-full w-full object-cover">
+                            <img src="{{ \App\Support\PanelFiles::url($application->photo) }}" alt="{{ $application->name }}" loading="lazy" decoding="async" class="h-full w-full object-cover">
                         </div>
                     @endif
                     <div class="min-w-0 flex-1">
