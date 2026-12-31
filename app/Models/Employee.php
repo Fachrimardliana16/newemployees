@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\SafeEncrypted;
 use App\Traits\LogsActivityTrait;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -95,15 +96,15 @@ class Employee extends Model
         'retirement' => 'date',
         'next_kgb_date' => 'date',
         'next_promotion_date' => 'date',
-        'id_number' => 'encrypted',
-        'familycard_number' => 'encrypted',
-        'npwp_number' => 'encrypted',
-        'bank_account_number' => 'encrypted',
-        'bpjs_tk_number' => 'encrypted',
-        'bpjs_kes_number' => 'encrypted',
-        'rek_dplk_pribadi' => 'encrypted',
-        'rek_dplk_bersama' => 'encrypted',
-        'dapenma_number' => 'encrypted',
+        'id_number' => SafeEncrypted::class,
+        'familycard_number' => SafeEncrypted::class,
+        'npwp_number' => SafeEncrypted::class,
+        'bank_account_number' => SafeEncrypted::class,
+        'bpjs_tk_number' => SafeEncrypted::class,
+        'bpjs_kes_number' => SafeEncrypted::class,
+        'rek_dplk_pribadi' => SafeEncrypted::class,
+        'rek_dplk_bersama' => SafeEncrypted::class,
+        'dapenma_number' => SafeEncrypted::class,
         'dapenma_phdp' => 'float',
         'password' => 'hashed',
     ];
@@ -520,9 +521,35 @@ class Employee extends Model
     }
 
     /**
+     * Ekspresi SQL untuk mengecek apakah pegawai memiliki data penting yang belum lengkap.
+     * Menjaga kompatibilitas MySQL strict mode (DATE/INT/DECIMAL hanya dicek IS NULL).
+     * Menghindari dekripsi massal pada kolom encrypted saat menampilkan tabel list.
+     */
+    public static function incompleteDataSqlExpression(): string
+    {
+        return '(CASE WHEN '
+            ."(id_number IS NULL OR id_number = '') "
+            ."OR (familycard_number IS NULL OR familycard_number = '') "
+            ."OR (bank_account_number IS NULL OR bank_account_number = '') "
+            ."OR (bpjs_kes_number IS NULL OR bpjs_kes_number = '') "
+            ."OR (bpjs_kes_status IS NULL OR bpjs_kes_status = '') "
+            ."OR (bpjs_kes_class IS NULL OR bpjs_kes_class = '') "
+            ."OR (bpjs_tk_number IS NULL OR bpjs_tk_number = '') "
+            ."OR (bpjs_tk_status IS NULL OR bpjs_tk_status = '') "
+            ."OR (rek_dplk_pribadi IS NULL OR rek_dplk_pribadi = '') "
+            ."OR (rek_dplk_bersama IS NULL OR rek_dplk_bersama = '') "
+            ."OR (dapenma_number IS NULL OR dapenma_number = '') "
+            .'OR dapenma_phdp IS NULL '
+            ."OR (dapenma_status IS NULL OR dapenma_status = '') "
+            .'OR employee_education_id IS NULL '
+            .'OR probation_appointment_date IS NULL '
+            ."OR (pin IS NULL OR pin = '') "
+            .'THEN 1 ELSE 0 END)';
+    }
+
+    /**
      * Hitung kelengkapan data sekali per instance dan cache hasilnya.
-     * Mencegah dekripsi berulang pada 5 field encrypted (id_number, familycard_number,
-     * bank_account_number, bpjs_tk_number, bpjs_kes_number) untuk setiap baris tabel.
+     * Aman dari DecryptException ketika terdapat data lama/berbeda APP_KEY.
      */
     private function resolveDataCompleteness(): void
     {
@@ -554,7 +581,13 @@ class Employee extends Model
         $missing = [];
         $completed = 0;
         foreach ($importantFields as $field => $label) {
-            if (empty($this->$field)) {
+            try {
+                $value = $this->$field;
+            } catch (\Illuminate\Contracts\Encryption\DecryptException) {
+                $value = $this->getRawOriginal($field);
+            }
+
+            if (empty($value)) {
                 $missing[] = $label;
             } else {
                 $completed++;
@@ -572,6 +605,10 @@ class Employee extends Model
      */
     public function hasIncompleteData(): bool
     {
+        if (array_key_exists('has_incomplete_data', $this->attributes)) {
+            return (bool) $this->attributes['has_incomplete_data'];
+        }
+
         $this->resolveDataCompleteness();
 
         return $this->_computedCache['has_incomplete'];

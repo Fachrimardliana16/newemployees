@@ -76,6 +76,16 @@
         <div class="rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm font-semibold text-brand-800">{{ $selectionMessage }}</div>
     @endif
 
+    <x-panel.table-skeleton
+        rows="7"
+        cols="5"
+        targets="perPage,search,role,status,verified,resetFilters,gotoPage,nextPage,previousPage"
+    />
+
+    <div
+        wire:loading.delay.short.class="hidden"
+        wire:target="perPage,search,role,status,verified,resetFilters,gotoPage,nextPage,previousPage"
+    >
     <div class="space-y-3 lg:hidden">
         @forelse ($users as $user)
             <div wire:key="user-card-{{ $user->id }}" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -191,6 +201,7 @@
         @if ($users->hasPages())
             <div class="border-t border-slate-100 px-5 py-4">{{ $users->links() }}</div>
         @endif
+    </div>
     </div>
 
     @if ($showForm)

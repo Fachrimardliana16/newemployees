@@ -10,6 +10,8 @@ class AppCache
 
     public const EMPLOYEE_STATUS_TAB_COUNTS = 'employee_status_tab_counts';
 
+    public const EMPLOYEE_FILTER_OPTIONS = 'panel:employee_filter_options';
+
     public const MASTER_BASIC_SALARY_LOOKUP = 'master_basic_salary_lookup';
 
     public const EMPLOYEE_IMPORT_MASTER_LOOKUPS = 'employee_import_master_lookups';
@@ -34,6 +36,7 @@ class AppCache
     {
         Cache::forget(self::EMPLOYEE_STATS_OVERVIEW);
         Cache::forget(self::EMPLOYEE_STATUS_TAB_COUNTS);
+        Cache::forget(self::EMPLOYEE_FILTER_OPTIONS);
         self::forgetDashboard();
     }
 

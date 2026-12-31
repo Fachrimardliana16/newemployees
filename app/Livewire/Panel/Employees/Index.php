@@ -2,7 +2,6 @@
 
 namespace App\Livewire\Panel\Employees;
 
-use App\Jobs\ProcessEmployeeAccountProvisionJob;
 use App\Services\EmployeeImportService;
 use App\Models\Employee;
 use App\Models\EmployeeAgreement;
@@ -34,6 +33,10 @@ class Index extends Component
 {
     use WithFileUploads;
     use WithPagination;
+
+    public const MAX_ALL_PER_PAGE = 500;
+
+    public const ACCOUNT_PROVISION_CHUNK_SIZE = 15;
 
     #[Url(as: 'q', except: '')]
     public string $search = '';
@@ -86,6 +89,16 @@ class Index extends Component
 
     public ?string $accountProvisionStatus = null;
 
+    public int $accountProvisionTotal = 0;
+
+    public int $accountProvisionProcessed = 0;
+
+    public int $accountProvisionCreated = 0;
+
+    public int $accountProvisionSkipped = 0;
+
+    public int $accountProvisionFailed = 0;
+
     public string $accountProvisionMessage = '';
 
     public ?int $deletingEmployeeId = null;
@@ -137,6 +150,7 @@ class Index extends Component
         $execution = EmployeeImportService::getEmployeeImportExecutionPayload((int) $user->id);
         $this->pendingAccountProvisionCount = (int) ($execution['pending_account_provision_count'] ?? 0);
         $this->accountProvisionStatus = $execution['account_provision_status'] ?? null;
+        $this->syncAccountProvisionMetrics($execution);
 
         if (in_array($execution['status'] ?? null, ['queued', 'processing'], true)
             || in_array($this->accountProvisionStatus, ['queued', 'processing'], true)) {
@@ -514,10 +528,17 @@ class Index extends Component
 
     public function pollImportProgress(): void
     {
-        $execution = EmployeeImportService::getEmployeeImportExecutionPayload((int) Auth::id());
+        $userId = (int) Auth::id();
+        $execution = EmployeeImportService::getEmployeeImportExecutionPayload($userId);
 
         if (($execution['driver'] ?? null) === 'livewire' && in_array($execution['status'] ?? null, ['queued', 'processing'], true)) {
             $this->processImportChunk();
+
+            return;
+        }
+
+        if (in_array($execution['account_provision_status'] ?? null, ['queued', 'processing'], true)) {
+            $this->processAccountProvisionChunk();
 
             return;
         }
@@ -550,6 +571,14 @@ class Index extends Component
         $chunk = array_slice($processedData, $offset, 25);
 
         if ($chunk === []) {
+            $totalCreated = (int) ($execution['created'] ?? 0);
+            $totalUpdated = (int) ($execution['updated'] ?? 0);
+            $existingCreatedIds = array_values(array_unique(array_filter(
+                array_map('intval', (array) ($execution['created_employee_ids'] ?? [])),
+                fn (int $id): bool => $id > 0
+            )));
+            $pendingCount = count($existingCreatedIds);
+
             EmployeeImportService::setEmployeeImportExecutionPayload([
                 'status' => 'completed',
                 'driver' => 'livewire',
@@ -558,13 +587,17 @@ class Index extends Component
                 'finished_at' => now()->toIso8601String(),
                 'total_rows' => $totalRows,
                 'processed_rows' => $totalRows,
-                'created' => (int) ($execution['created'] ?? 0),
-                'updated' => (int) ($execution['updated'] ?? 0),
+                'created' => $totalCreated,
+                'updated' => $totalUpdated,
                 'offset' => $totalRows,
                 'warning_count' => count($previewPayload['warnings'] ?? []),
+                'created_employee_ids' => $existingCreatedIds,
+                'pending_account_provision_count' => $pendingCount,
+                'account_provision_status' => $execution['account_provision_status'] ?? null,
             ], $userId);
 
             Cache::forget(EmployeeImportService::getEmployeeImportPreviewCacheKey($userId));
+            $this->notifyImportCompleted($userId, $totalCreated, $totalUpdated, $pendingCount);
             $this->refreshImportStatus();
 
             return;
@@ -592,6 +625,10 @@ class Index extends Component
         $newCreatedIds = array_map('intval', (array) ($meta['stats']['created_employee_ids'] ?? []));
         $allCreatedIds = array_values(array_unique(array_filter(array_merge($existingCreatedIds, $newCreatedIds), fn (int $id): bool => $id > 0)));
 
+        $totalCreated = (int) ($execution['created'] ?? 0) + (int) ($meta['stats']['created'] ?? 0);
+        $totalUpdated = (int) ($execution['updated'] ?? 0) + (int) ($meta['stats']['updated'] ?? 0);
+        $pendingCount = count($allCreatedIds);
+
         EmployeeImportService::setEmployeeImportExecutionPayload([
             'status' => $isDone ? 'completed' : 'processing',
             'driver' => 'livewire',
@@ -600,17 +637,18 @@ class Index extends Component
             'finished_at' => $isDone ? now()->toIso8601String() : null,
             'total_rows' => $totalRows,
             'processed_rows' => $processedRows,
-            'created' => (int) ($execution['created'] ?? 0) + (int) ($meta['stats']['created'] ?? 0),
-            'updated' => (int) ($execution['updated'] ?? 0) + (int) ($meta['stats']['updated'] ?? 0),
+            'created' => $totalCreated,
+            'updated' => $totalUpdated,
             'offset' => $processedRows,
             'warning_count' => count($previewPayload['warnings'] ?? []),
             'created_employee_ids' => $allCreatedIds,
-            'pending_account_provision_count' => count($allCreatedIds),
+            'pending_account_provision_count' => $pendingCount,
             'account_provision_status' => $execution['account_provision_status'] ?? null,
         ], $userId);
 
         if ($isDone) {
             Cache::forget(EmployeeImportService::getEmployeeImportPreviewCacheKey($userId));
+            $this->notifyImportCompleted($userId, $totalCreated, $totalUpdated, $pendingCount);
         }
 
         $this->refreshImportStatus();
@@ -633,17 +671,22 @@ class Index extends Component
             return;
         }
 
-        if (in_array($execution['account_provision_status'] ?? null, ['queued', 'processing'], true)) {
+        if (($execution['account_provision_status'] ?? null) === 'processing') {
             $this->accountProvisionMessage = 'Pembuatan akun sedang diproses.';
 
             return;
         }
 
         EmployeeImportService::setEmployeeImportExecutionPayload(array_merge($execution, [
-            'account_provision_status' => 'queued',
+            'account_provision_status' => 'processing',
+            'account_provision_driver' => 'livewire',
             'account_provision_queued_at' => now()->toIso8601String(),
+            'account_provision_started_at' => now()->toIso8601String(),
+            'account_provision_finished_at' => null,
             'account_provision_total' => count($employeeIds),
             'account_provision_processed' => 0,
+            'account_provision_offset' => 0,
+            'account_provision_chunk_size' => self::ACCOUNT_PROVISION_CHUNK_SIZE,
             'account_provision_created' => 0,
             'account_provision_skipped' => 0,
             'account_provision_failed' => 0,
@@ -651,13 +694,140 @@ class Index extends Component
             'pending_account_provision_count' => count($employeeIds),
         ]), $userId);
 
-        ProcessEmployeeAccountProvisionJob::dispatch($userId, $employeeIds, 0, 25);
+        $this->showImportProgress = true;
+        $this->processAccountProvisionChunk();
+    }
+
+    public function processAccountProvisionChunk(): void
+    {
+        $userId = (int) Auth::id();
+        $execution = EmployeeImportService::getEmployeeImportExecutionPayload($userId);
+        $status = $execution['account_provision_status'] ?? null;
+
+        if (! in_array($status, ['queued', 'processing'], true)) {
+            $this->refreshImportStatus();
+
+            return;
+        }
+
+        $employeeIds = array_values(array_unique(array_filter(
+            array_map('intval', (array) ($execution['created_employee_ids'] ?? [])),
+            fn (int $id): bool => $id > 0
+        )));
+
+        if ($employeeIds === []) {
+            EmployeeImportService::setEmployeeImportExecutionPayload(array_merge($execution, [
+                'account_provision_status' => 'failed',
+                'account_provision_driver' => 'livewire',
+                'account_provision_finished_at' => now()->toIso8601String(),
+                'account_provision_error_message' => 'Daftar pegawai untuk pembuatan akun tidak ditemukan.',
+            ]), $userId);
+
+            EmployeeImportService::notifyImportLifecycle(
+                $userId,
+                'Pembuatan Akun Pegawai Gagal',
+                'Daftar pegawai untuk pembuatan akun tidak ditemukan.',
+                'danger'
+            );
+
+            $this->dispatch(
+                'panel-toast',
+                type: 'error',
+                title: 'Pembuatan Akun Gagal',
+                message: 'Daftar pegawai untuk pembuatan akun tidak ditemukan.'
+            );
+
+            $this->refreshImportStatus();
+
+            return;
+        }
+
+        @set_time_limit(120);
+
+        $offset = max(0, (int) ($execution['account_provision_offset'] ?? $execution['account_provision_processed'] ?? 0));
+        $chunkSize = max(1, min(50, (int) ($execution['account_provision_chunk_size'] ?? self::ACCOUNT_PROVISION_CHUNK_SIZE)));
+
+        $result = EmployeeImportService::provisionEmployeeAccountsChunk($employeeIds, $offset, $chunkSize);
+
+        $totalCreated = (int) ($execution['account_provision_created'] ?? 0) + $result['created'];
+        $totalSkipped = (int) ($execution['account_provision_skipped'] ?? 0) + $result['skipped'];
+        $totalFailed = (int) ($execution['account_provision_failed'] ?? 0) + $result['failed'];
+        $totalProcessed = $result['processed'];
+        $totalRows = $result['total'];
+        $isDone = $result['is_done'];
+
+        EmployeeImportService::setEmployeeImportExecutionPayload(array_merge($execution, [
+            'account_provision_status' => $isDone ? 'completed' : 'processing',
+            'account_provision_driver' => 'livewire',
+            'account_provision_started_at' => $execution['account_provision_started_at'] ?? now()->toIso8601String(),
+            'account_provision_finished_at' => $isDone ? now()->toIso8601String() : null,
+            'account_provision_total' => $totalRows,
+            'account_provision_processed' => $totalProcessed,
+            'account_provision_offset' => $totalProcessed,
+            'account_provision_chunk_size' => $chunkSize,
+            'account_provision_created' => $totalCreated,
+            'account_provision_skipped' => $totalSkipped,
+            'account_provision_failed' => $totalFailed,
+            'pending_account_provision_count' => $isDone ? 0 : max(0, $totalRows - $totalProcessed),
+            'account_provision_error_message' => null,
+        ]), $userId);
+
+        if ($isDone) {
+            $summary = "Pembuatan akun selesai: {$totalCreated} dibuat, {$totalSkipped} dilewati, {$totalFailed} gagal.";
+            $toastType = ($totalFailed > 0 && $totalCreated === 0) ? 'error' : 'success';
+
+            EmployeeImportService::notifyImportLifecycle(
+                $userId,
+                'Pembuatan Akun Pegawai Selesai',
+                $summary,
+                $toastType === 'error' ? 'danger' : 'success'
+            );
+
+            $this->dispatch(
+                'panel-toast',
+                type: $toastType,
+                title: 'Pembuatan Akun Selesai',
+                message: $summary
+            );
+
+            AppCache::forgetEmployeeStats();
+        }
 
         $this->refreshImportStatus();
-        $this->showImportProgress = true;
-        $this->accountProvisionMessage = $this->accountProvisionStatus === 'completed'
-            ? 'Pembuatan akun pegawai berhasil diproses.'
-            : 'Pembuatan akun pegawai berhasil dijadwalkan di background.';
+    }
+
+    private function notifyImportCompleted(int $userId, int $created, int $updated, int $pendingAccountCount): void
+    {
+        $summary = "Import selesai: {$created} pegawai baru, {$updated} diperbarui.";
+        if ($pendingAccountCount > 0) {
+            $summary .= " {$pendingAccountCount} pegawai siap dibuatkan akun user.";
+        }
+
+        EmployeeImportService::notifyImportLifecycle(
+            $userId,
+            'Import Data Pegawai Selesai',
+            $summary,
+            'success'
+        );
+
+        $this->dispatch(
+            'panel-toast',
+            type: 'success',
+            title: 'Import Pegawai Selesai',
+            message: $summary
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $execution
+     */
+    private function syncAccountProvisionMetrics(array $execution): void
+    {
+        $this->accountProvisionTotal = (int) ($execution['account_provision_total'] ?? 0);
+        $this->accountProvisionProcessed = (int) ($execution['account_provision_processed'] ?? 0);
+        $this->accountProvisionCreated = (int) ($execution['account_provision_created'] ?? 0);
+        $this->accountProvisionSkipped = (int) ($execution['account_provision_skipped'] ?? 0);
+        $this->accountProvisionFailed = (int) ($execution['account_provision_failed'] ?? 0);
     }
 
     private function failImport(string $message): void
@@ -687,17 +857,20 @@ class Index extends Component
         $this->importExecutionMessage = (string) ($execution['error'] ?? '');
         $this->pendingAccountProvisionCount = (int) ($execution['pending_account_provision_count'] ?? 0);
         $this->accountProvisionStatus = $execution['account_provision_status'] ?? null;
+        $this->syncAccountProvisionMetrics($execution);
 
-        if ($this->accountProvisionStatus === 'completed') {
-            $created = (int) ($execution['account_provision_created'] ?? 0);
-            $skipped = (int) ($execution['account_provision_skipped'] ?? 0);
-            $failed = (int) ($execution['account_provision_failed'] ?? 0);
-            $this->accountProvisionMessage = "Pembuatan akun selesai: {$created} dibuat, {$skipped} dilewati, {$failed} gagal.";
+        if ($this->accountProvisionStatus === 'processing') {
+            $this->accountProvisionMessage = "Membuat akun user: {$this->accountProvisionProcessed} dari {$this->accountProvisionTotal} pegawai...";
+        } elseif ($this->accountProvisionStatus === 'queued') {
+            $this->accountProvisionMessage = 'Menyiapkan proses pembuatan akun pegawai...';
+        } elseif ($this->accountProvisionStatus === 'completed') {
+            $this->accountProvisionMessage = "Pembuatan akun selesai: {$this->accountProvisionCreated} dibuat, {$this->accountProvisionSkipped} dilewati, {$this->accountProvisionFailed} gagal.";
         } elseif ($this->accountProvisionStatus === 'failed') {
             $this->accountProvisionMessage = (string) ($execution['account_provision_error_message'] ?? 'Pembuatan akun gagal diproses.');
         }
 
-        if (in_array($this->importStatus, ['queued', 'processing'], true)) {
+        if (in_array($this->importStatus, ['queued', 'processing'], true)
+            || in_array($this->accountProvisionStatus, ['queued', 'processing'], true)) {
             $this->showImportProgress = true;
         }
 
@@ -744,6 +917,13 @@ class Index extends Component
             'importCreated',
             'importUpdated',
             'importExecutionMessage',
+            'accountProvisionStatus',
+            'accountProvisionTotal',
+            'accountProvisionProcessed',
+            'accountProvisionCreated',
+            'accountProvisionSkipped',
+            'accountProvisionFailed',
+            'accountProvisionMessage',
         ]);
     }
 
@@ -754,13 +934,8 @@ class Index extends Component
             ->select([
                 'id', 'name', 'nippam', 'pin', 'email',
                 'departments_id', 'employee_position_id', 'employment_status_id', 'image',
-                'id_number', 'familycard_number', 'bank_account_number',
-                'bpjs_kes_number', 'bpjs_kes_status', 'bpjs_kes_class',
-                'bpjs_tk_number', 'bpjs_tk_status',
-                'rek_dplk_pribadi', 'rek_dplk_bersama',
-                'dapenma_number', 'dapenma_phdp', 'dapenma_status',
-                'employee_education_id', 'probation_appointment_date',
             ])
+            ->selectRaw(Employee::incompleteDataSqlExpression().' AS has_incomplete_data')
             ->with([
                 'department:id,name',
                 'position:id,name',
@@ -812,8 +987,8 @@ class Index extends Component
         $query = $this->filteredQuery();
 
         $perPage = $this->perPage === 'all'
-            ? max(1, (clone $query)->count())
-            : max(1, (int) $this->perPage);
+            ? self::MAX_ALL_PER_PAGE
+            : max(1, min(self::MAX_ALL_PER_PAGE, (int) $this->perPage));
 
         $importPreview = $this->showImportPreview
             ? EmployeeImportService::getEmployeeImportPreviewViewData((int) Auth::id())
@@ -877,16 +1052,27 @@ class Index extends Component
                 ->all();
         });
 
+        $filterOptions = Cache::remember(AppCache::EMPLOYEE_FILTER_OPTIONS, now()->addMinutes(10), static function (): array {
+            return [
+                'departments' => MasterDepartment::query()->orderBy('name')->get(['id', 'name']),
+                'positions' => MasterEmployeePosition::query()->orderBy('name')->get(['id', 'name']),
+                'statuses' => MasterEmployeeStatusEmployment::query()->orderBy('name')->get(['id', 'name']),
+                'educations' => MasterEmployeeEducation::query()->orderBy('name')->get(['id', 'name']),
+                'grades' => MasterEmployeeGrade::query()->orderBy('name')->get(['id', 'name']),
+            ];
+        });
+
         return view('livewire.panel.employees.index', [
             'employees' => $query->paginate($perPage),
-            'departments' => MasterDepartment::query()->orderBy('name')->get(['id', 'name']),
-            'positions' => MasterEmployeePosition::query()->orderBy('name')->get(['id', 'name']),
-            'statuses' => MasterEmployeeStatusEmployment::query()->orderBy('name')->get(['id', 'name']),
-            'educations' => MasterEmployeeEducation::query()->orderBy('name')->get(['id', 'name']),
-            'grades' => MasterEmployeeGrade::query()->orderBy('name')->get(['id', 'name']),
+            'departments' => $filterOptions['departments'],
+            'positions' => $filterOptions['positions'],
+            'statuses' => $filterOptions['statuses'],
+            'educations' => $filterOptions['educations'],
+            'grades' => $filterOptions['grades'],
             'statusCounts' => $statusCounts,
-            'totalEmployees' => Employee::count(),
+            'totalEmployees' => $stats['totalEmployees'],
             'stats' => $stats,
+            'perPageCap' => self::MAX_ALL_PER_PAGE,
             'importPreview' => $importPreview,
             'canCreateEmployees' => PanelContext::allows(Auth::user(), 'create_employee'),
             'canUpdateEmployees' => PanelContext::allows(Auth::user(), 'update_employee'),

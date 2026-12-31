@@ -143,7 +143,17 @@
         <div class="rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm font-semibold text-brand-800">{{ $selectionMessage }}</div>
     @endif
 
-    <div class="panel-card overflow-hidden">
+    <x-panel.table-skeleton
+        rows="7"
+        cols="6"
+        targets="perPage,search,state,status,source,dateFrom,dateTo,trashed,resetFilters,gotoPage,nextPage,previousPage"
+    />
+
+    <div
+        wire:loading.delay.short.class="hidden"
+        wire:target="perPage,search,state,status,source,dateFrom,dateTo,trashed,resetFilters,gotoPage,nextPage,previousPage"
+        class="panel-card overflow-hidden"
+    >
         <div class="overflow-x-auto">
             <table class="panel-table w-full min-w-[920px] text-left text-sm">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
@@ -176,7 +186,12 @@
                             <td class="px-5 py-3" data-label="Pegawai">
                                 <div class="flex items-center gap-3">
                                     @if ($photoPath)
-                                        <img src="{{ \App\Support\PanelFiles::url($photoPath) }}" alt="" class="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-slate-200">
+                                        <x-panel.lazy-image
+                                            :src="\App\Support\PanelFiles::url($photoPath)"
+                                            :alt="$record->employee_name"
+                                            wrapper-class="h-9 w-9 rounded-full ring-1 ring-slate-200 dark:ring-slate-700"
+                                            fallback-class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700"
+                                        />
                                     @endif
                                     <div>
                                         <p class="font-semibold text-slate-900">
@@ -372,7 +387,7 @@
                 <div class="mt-4 space-y-4">
                     @if ($viewPhoto)
                         <div class="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
-                            <img src="{{ \App\Support\PanelFiles::url($viewPhoto) }}" alt="Foto kehadiran" class="max-h-64 w-full object-contain">
+                            <img src="{{ \App\Support\PanelFiles::url($viewPhoto) }}" alt="Foto kehadiran" loading="lazy" decoding="async" class="max-h-64 w-full object-contain">
                         </div>
                     @endif
                     <dl class="space-y-2 text-sm">

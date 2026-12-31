@@ -63,7 +63,17 @@
         <div class="rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm font-semibold text-brand-800">{{ $selectionMessage }}</div>
     @endif
 
-    <div class="panel-card overflow-hidden">
+    <x-panel.table-skeleton
+        rows="6"
+        cols="5"
+        targets="perPage,search,decision,trashed,resetFilters,gotoPage,nextPage,previousPage"
+    />
+
+    <div
+        wire:loading.delay.short.class="hidden"
+        wire:target="perPage,search,decision,trashed,resetFilters,gotoPage,nextPage,previousPage"
+        class="panel-card overflow-hidden"
+    >
         <div class="overflow-x-auto">
             <table class="panel-table w-full min-w-[780px] text-left text-sm">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">

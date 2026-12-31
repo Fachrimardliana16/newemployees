@@ -55,7 +55,17 @@
         <button type="button" wire:click="resetFilters" class="mt-3 panel-action panel-action-primary px-2 py-1">Reset filter</button>
     </x-panel.filter>
 
-    <div class="panel-card overflow-hidden">
+    <x-panel.table-skeleton
+        rows="6"
+        cols="5"
+        targets="perPage,search,status,year,month,trashed,resetFilters,gotoPage,nextPage,previousPage"
+    />
+
+    <div
+        wire:loading.delay.short.class="hidden"
+        wire:target="perPage,search,status,year,month,trashed,resetFilters,gotoPage,nextPage,previousPage"
+        class="panel-card overflow-hidden"
+    >
         <div class="overflow-x-auto">
             <table class="panel-table w-full {{ $type === 'dinas' ? 'min-w-[860px]' : 'min-w-[740px]' }} text-left text-sm">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">

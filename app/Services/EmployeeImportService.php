@@ -20,8 +20,10 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date as SpreadsheetDate;
@@ -1827,5 +1829,170 @@ class EmployeeImportService
         $spreadsheet->disconnectWorksheets();
 
         return $rows;
+    }
+
+    /**
+     * Provision user accounts for a slice of imported employees.
+     * Shared by both Livewire interactive chunking (shared-hosting-safe) and ProcessEmployeeAccountProvisionJob.
+     *
+     * @param  array<int>  $employeeIds
+     * @return array{processed: int, total: int, created: int, skipped: int, failed: int, is_done: bool, chunk_count: int}
+     */
+    public static function provisionEmployeeAccountsChunk(array $employeeIds, int $offset = 0, int $chunkSize = 15): array
+    {
+        $employeeIds = array_values(array_unique(array_filter(
+            array_map(static fn ($value): int => (int) $value, $employeeIds),
+            static fn (int $value): bool => $value > 0
+        )));
+
+        $totalRows = count($employeeIds);
+        $offset = max(0, $offset);
+        $chunkSize = max(1, min(100, $chunkSize));
+        $chunkIds = array_slice($employeeIds, $offset, $chunkSize);
+
+        if ($chunkIds === []) {
+            return [
+                'processed' => $totalRows,
+                'total' => $totalRows,
+                'created' => 0,
+                'skipped' => 0,
+                'failed' => 0,
+                'is_done' => true,
+                'chunk_count' => 0,
+            ];
+        }
+
+        $employees = Employee::query()
+            ->whereIn('id', $chunkIds)
+            ->orderBy('id')
+            ->get();
+
+        $hasAccountUserId = self::$hasAccountUserIdColumn ??= Schema::hasColumn('employees', 'account_user_id');
+        $chunkCreated = 0;
+        $chunkSkipped = 0;
+        $chunkFailed = 0;
+
+        foreach ($employees as $employee) {
+            try {
+                if ($hasAccountUserId && ! empty($employee->account_user_id)) {
+                    $chunkSkipped++;
+
+                    continue;
+                }
+
+                [$email, $username] = self::buildUniqueEmployeeAccountCredentials($employee);
+
+                $user = User::query()->create([
+                    'name' => (string) $employee->name,
+                    'email' => $email,
+                    'username' => $username,
+                    'password' => Hash::make(Str::password(16)),
+                    'is_verified' => true,
+                    'is_active' => true,
+                ]);
+
+                $user->assignRole('user');
+
+                if ($hasAccountUserId) {
+                    $employee->account_user_id = $user->id;
+                }
+
+                if (empty($employee->users_id)) {
+                    $employee->users_id = $user->id;
+                }
+
+                $employee->save();
+
+                $chunkCreated++;
+            } catch (Throwable $exception) {
+                $chunkFailed++;
+
+                Log::error('Employee account provision row failed', [
+                    'employee_id' => $employee->id,
+                    'message' => $exception->getMessage(),
+                ]);
+            }
+        }
+
+        $processedRows = min($totalRows, $offset + count($chunkIds));
+
+        return [
+            'processed' => $processedRows,
+            'total' => $totalRows,
+            'created' => $chunkCreated,
+            'skipped' => $chunkSkipped,
+            'failed' => $chunkFailed,
+            'is_done' => $processedRows >= $totalRows,
+            'chunk_count' => count($chunkIds),
+        ];
+    }
+
+    /**
+     * Build unique email & username credentials for a newly provisioned employee user account.
+     *
+     * @return array{0: string, 1: ?string}
+     */
+    public static function buildUniqueEmployeeAccountCredentials(Employee $employee): array
+    {
+        $baseEmail = trim((string) ($employee->email ?: $employee->office_email ?: "pegawai_{$employee->id}@pdam.com"));
+        if ($baseEmail === '') {
+            $baseEmail = "pegawai_{$employee->id}@pdam.com";
+        }
+
+        $email = $baseEmail;
+        $counter = 1;
+        while (User::query()->where('email', $email)->exists()) {
+            $parts = explode('@', $baseEmail);
+            $local = $parts[0] ?? "pegawai_{$employee->id}";
+            $domain = $parts[1] ?? 'pdam.com';
+            $email = "{$local}+{$counter}@{$domain}";
+            $counter++;
+        }
+
+        $baseUsername = trim((string) ($employee->username ?: ''));
+        if ($baseUsername === '') {
+            return [$email, null];
+        }
+
+        $username = $baseUsername;
+        $usernameCounter = 1;
+        while (User::query()->where('username', $username)->exists()) {
+            $username = "{$baseUsername}{$usernameCounter}";
+            $usernameCounter++;
+        }
+
+        return [$email, $username];
+    }
+
+    /**
+     * Send an in-app bell notification for import or account provisioning lifecycle events.
+     */
+    public static function notifyImportLifecycle(int $userId, string $title, string $body, string $type = 'success'): void
+    {
+        if ($userId <= 0) {
+            return;
+        }
+
+        $user = User::query()->find($userId);
+        if (! $user) {
+            return;
+        }
+
+        try {
+            app(NotificationService::class)->sendToUser(
+                $user,
+                'kepegawaian',
+                $title,
+                $body,
+                route('panel.employee.employees.index'),
+                $type === 'danger' ? 'x' : 'check',
+            );
+        } catch (Throwable $exception) {
+            Log::warning('Failed sending import lifecycle notification', [
+                'user_id' => $userId,
+                'title' => $title,
+                'message' => $exception->getMessage(),
+            ]);
+        }
     }
 }

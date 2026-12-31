@@ -235,12 +235,23 @@
                 Baris
                 <x-panel.search-select
                     model="perPage"
-                    :options="['15' => '15', '25' => '25', '50' => '50', '100' => '100', 'all' => 'Semua']"
+                    :options="['15' => '15', '25' => '25', '50' => '50', '100' => '100', 'all' => 'Semua (maks. 500)']"
                     :selected="$perPage"
                     :searchable="false"
-                    class="w-24"
+                    class="w-48"
                     live
                 />
+                <span
+                    wire:loading.inline-flex
+                    wire:target="perPage"
+                    class="hidden items-center text-brand-600 dark:text-brand-400"
+                    aria-hidden="true"
+                >
+                    <svg class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                        <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+                    </svg>
+                </span>
             </span>
         </x-slot:actions>
 
@@ -335,52 +346,182 @@
     @endif
 
     @if ($showImportProgress)
-        <div class="panel-card border-brand-200 bg-brand-50/60 p-4 sm:p-5" @if (in_array($importStatus, ['queued', 'processing'], true)) wire:poll.1s="pollImportProgress" @endif>
+        @php
+            $importActive = in_array($importStatus, ['queued', 'processing'], true);
+            $provisionActive = in_array($accountProvisionStatus, ['queued', 'processing'], true);
+            $importPercent = $importTotal > 0 ? min(100, (int) round($importProcessed / $importTotal * 100)) : ($importStatus === 'completed' ? 100 : 0);
+            $provisionTargetTotal = $accountProvisionTotal > 0 ? $accountProvisionTotal : $pendingAccountProvisionCount;
+            $provisionPercent = $provisionTargetTotal > 0 ? min(100, (int) round($accountProvisionProcessed / $provisionTargetTotal * 100)) : ($accountProvisionStatus === 'completed' ? 100 : 0);
+            $showProvisionSection = $pendingAccountProvisionCount > 0 || $accountProvisionStatus !== null || $accountProvisionTotal > 0;
+        @endphp
+        <div
+            class="panel-card border-brand-200 bg-brand-50/70 p-4 sm:p-5 dark:border-brand-800/70 dark:bg-brand-950/30"
+            @if ($importActive || $provisionActive) wire:poll.1500ms="pollImportProgress" @endif
+        >
             <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <p class="text-sm font-bold text-brand-800">
-                        @if ($importStatus === 'queued')
-                            Import menunggu antrian
-                        @elseif ($importStatus === 'processing')
-                            Import sedang diproses
-                        @elseif ($importStatus === 'completed')
-                            Import selesai
-                        @elseif ($importStatus === 'failed')
-                            Import gagal
-                        @else
-                            Status import
+                <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        @if ($importActive || $provisionActive)
+                            <span class="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+                                <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-500 opacity-75"></span>
+                                <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-brand-600"></span>
+                            </span>
                         @endif
+                        <p class="text-sm font-bold text-brand-900 dark:text-brand-100">
+                            @if ($importStatus === 'queued')
+                                Tahap 1/2: Import menunggu antrian
+                            @elseif ($importStatus === 'processing')
+                                Tahap 1/2: Import data pegawai sedang diproses ({{ $importPercent }}%)
+                            @elseif ($provisionActive)
+                                Tahap 2/2: Pembuatan akun pegawai sedang diproses ({{ $provisionPercent }}%)
+                            @elseif ($importStatus === 'completed' && $accountProvisionStatus === 'completed')
+                                Import &amp; pembuatan akun pegawai selesai
+                            @elseif ($importStatus === 'completed')
+                                Import data pegawai selesai
+                            @elseif ($importStatus === 'failed')
+                                Import gagal diproses
+                            @else
+                                Status import pegawai
+                            @endif
+                        </p>
+                        @if ($importStatus === 'completed')
+                            <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200">
+                                Selesai
+                            </span>
+                        @elseif ($importStatus === 'failed')
+                            <span class="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700 dark:bg-rose-900/50 dark:text-rose-200">
+                                Gagal
+                            </span>
+                        @elseif ($importActive)
+                            <span class="rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-bold text-brand-700 dark:bg-brand-900/60 dark:text-brand-200">
+                                Berjalan
+                            </span>
+                        @endif
+                    </div>
+
+                    <p class="mt-1.5 text-xs text-brand-700 dark:text-brand-300">
+                        {{ number_format($importProcessed, 0, ',', '.') }} / {{ number_format($importTotal, 0, ',', '.') }} baris
+                        · <span class="font-semibold text-emerald-700 dark:text-emerald-300">+{{ number_format($importCreated, 0, ',', '.') }} baru</span>
+                        · <span class="font-semibold">{{ number_format($importUpdated, 0, ',', '.') }} diperbarui</span>
                     </p>
-                    <p class="mt-1 text-xs text-brand-700">
-                        {{ number_format($importProcessed, 0, ',', '.') }} dari {{ number_format($importTotal, 0, ',', '.') }} baris
-                        · {{ number_format($importCreated, 0, ',', '.') }} baru
-                        · {{ number_format($importUpdated, 0, ',', '.') }} diperbarui
-                    </p>
-                    @if (in_array($importStatus, ['queued', 'processing'], true))
-                        <p class="mt-1 text-xs text-brand-600">Proses berjalan bertahap di background. Tetap di halaman ini sampai selesai.</p>
+
+                    @if ($importActive || $provisionActive)
+                        <p class="mt-1 text-xs text-brand-600 dark:text-brand-300/90">
+                            Proses berjalan bertahap otomatis (aman untuk shared hosting). Tetap di halaman ini sampai progress mencapai 100%.
+                        </p>
                     @endif
                     @if ($importExecutionMessage !== '')
-                        <p class="mt-1 text-xs font-semibold text-rose-700">{{ $importExecutionMessage }}</p>
+                        <p class="mt-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300">{{ $importExecutionMessage }}</p>
                     @endif
                 </div>
-                <div class="flex flex-wrap gap-2">
-                    @if ($importStatus === 'completed' && $pendingAccountProvisionCount > 0 && ! in_array($accountProvisionStatus, ['queued', 'processing'], true) && $canImportEmployees)
-                        <button type="button" wire:click="provisionImportedAccounts" class="panel-btn-primary panel-btn-sm" wire:loading.attr="disabled">
-                            Buat Akun Pegawai ({{ $pendingAccountProvisionCount }})
-                        </button>
-                    @endif
+
+                <div class="flex flex-wrap items-center gap-2">
                     <button type="button" wire:click="refreshImportStatus" class="panel-btn-secondary text-xs">Cek status</button>
                     <button type="button" wire:click="dismissImportProgress" class="panel-btn-secondary text-xs">Tutup</button>
                 </div>
             </div>
 
-            @if ($accountProvisionMessage !== '')
-                <p class="mt-2 rounded-xl bg-white/80 px-3 py-2 text-xs font-semibold text-brand-800">{{ $accountProvisionMessage }}</p>
-            @endif
-
-            <div class="mt-3 h-2 overflow-hidden rounded-full bg-white">
-                <div class="h-full rounded-full bg-brand-600 transition-all" style="width: {{ $importTotal > 0 ? min(100, round($importProcessed / $importTotal * 100)) : 0 }}%"></div>
+            {{-- Step 1 Progress Bar: Import Data Pegawai --}}
+            <div class="mt-3">
+                <div class="mb-1 flex items-center justify-between text-[11px] font-semibold text-brand-800 dark:text-brand-200">
+                    <span>1. Import Data Pegawai</span>
+                    <span>{{ $importPercent }}%</span>
+                </div>
+                <div class="h-2.5 overflow-hidden rounded-full bg-white/90 shadow-inner dark:bg-slate-800">
+                    <div
+                        @class([
+                            'h-full rounded-full transition-all duration-300',
+                            'bg-brand-600' => $importStatus !== 'completed' && $importStatus !== 'failed',
+                            'bg-emerald-500' => $importStatus === 'completed',
+                            'bg-rose-500' => $importStatus === 'failed',
+                            'animate-pulse' => $importActive,
+                        ])
+                        style="width: {{ $importPercent }}%"
+                    ></div>
+                </div>
             </div>
+
+            {{-- Step 2 Progress Bar: Pembuatan Akun User Pegawai --}}
+            @if ($showProvisionSection)
+                <div class="mt-4 rounded-xl border border-brand-200/70 bg-white/85 p-3.5 dark:border-slate-700 dark:bg-slate-900/60">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="text-xs font-bold text-slate-900 dark:text-slate-100">2. Pembuatan Akun User Pegawai</span>
+                                @if ($accountProvisionStatus === 'completed')
+                                    <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200">Selesai</span>
+                                @elseif ($provisionActive)
+                                    <span class="rounded-full bg-brand-100 px-2 py-0.5 text-[10px] font-bold text-brand-700 dark:bg-brand-900/60 dark:text-brand-200">Membuat akun...</span>
+                                @elseif ($accountProvisionStatus === 'failed')
+                                    <span class="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-900/50 dark:text-rose-200">Gagal</span>
+                                @elseif ($pendingAccountProvisionCount > 0)
+                                    <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-900/50 dark:text-amber-200">Menunggu</span>
+                                @endif
+                            </div>
+                            <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                                {{ number_format($accountProvisionProcessed, 0, ',', '.') }} / {{ number_format($provisionTargetTotal, 0, ',', '.') }} akun
+                                @if ($accountProvisionStatus !== null)
+                                    · <span class="font-semibold text-emerald-700 dark:text-emerald-300">{{ number_format($accountProvisionCreated, 0, ',', '.') }} dibuat</span>
+                                    · <span>{{ number_format($accountProvisionSkipped, 0, ',', '.') }} dilewati</span>
+                                    @if ($accountProvisionFailed > 0)
+                                        · <span class="font-semibold text-rose-700 dark:text-rose-300">{{ number_format($accountProvisionFailed, 0, ',', '.') }} gagal</span>
+                                    @endif
+                                @else
+                                    · {{ number_format($pendingAccountProvisionCount, 0, ',', '.') }} pegawai baru siap dibuatkan akun login.
+                                @endif
+                            </p>
+                        </div>
+
+                        @if ($importStatus === 'completed' && $pendingAccountProvisionCount > 0 && ! $provisionActive && $canImportEmployees)
+                            <button
+                                type="button"
+                                wire:click="provisionImportedAccounts"
+                                wire:loading.attr="disabled"
+                                wire:target="provisionImportedAccounts"
+                                class="panel-btn-primary panel-btn-sm"
+                            >
+                                <span wire:loading.remove wire:target="provisionImportedAccounts">
+                                    Buat Akun Pegawai ({{ number_format($pendingAccountProvisionCount, 0, ',', '.') }})
+                                </span>
+                                <span wire:loading.inline-flex wire:target="provisionImportedAccounts" class="hidden items-center gap-1.5">
+                                    <svg class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                        <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+                                    </svg>
+                                    Memproses...
+                                </span>
+                            </button>
+                        @endif
+                    </div>
+
+                    @if ($accountProvisionMessage !== '')
+                        <p @class([
+                            'mt-2 rounded-lg px-2.5 py-1.5 text-xs font-medium',
+                            'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200' => $accountProvisionStatus === 'completed',
+                            'bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-200' => $accountProvisionStatus === 'failed',
+                            'bg-brand-50 text-brand-800 dark:bg-brand-950/50 dark:text-brand-200' => ! in_array($accountProvisionStatus, ['completed', 'failed'], true),
+                        ])>{{ $accountProvisionMessage }}</p>
+                    @endif
+
+                    <div class="mt-2.5">
+                        <div class="mb-1 flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                            <span>Progres Pembuatan Akun</span>
+                            <span>{{ $provisionPercent }}%</span>
+                        </div>
+                        <div class="h-2.5 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                            <div
+                                @class([
+                                    'h-full rounded-full transition-all duration-300',
+                                    'bg-emerald-500' => $accountProvisionStatus !== 'failed',
+                                    'bg-rose-500' => $accountProvisionStatus === 'failed',
+                                    'animate-pulse' => $provisionActive,
+                                ])
+                                style="width: {{ $provisionPercent }}%"
+                            ></div>
+                        </div>
+                    </div>
+                </div>
+            @endif
         </div>
     @endif
 
@@ -408,13 +549,33 @@
         </div>
     @endif
 
+    @if ($perPage === 'all' && $employees->total() > $perPageCap)
+        <div role="status" class="flex items-center gap-2.5 rounded-2xl border border-brand-200 bg-brand-50/70 px-4 py-2.5 text-xs text-brand-800 dark:border-brand-800/60 dark:bg-brand-950/30 dark:text-brand-200">
+            <x-panel.icon name="information-circle" class="h-4 w-4 shrink-0" />
+            <span>Menampilkan maksimal <strong>{{ number_format($perPageCap, 0, ',', '.') }}</strong> baris per halaman dari total <strong>{{ number_format($employees->total(), 0, ',', '.') }}</strong> data agar server tetap ringan. Gunakan navigasi halaman di bawah untuk melihat sisa data.</span>
+        </div>
+    @endif
+
+    <x-panel.table-skeleton
+        rows="8"
+        cols="6"
+        targets="perPage,search,department,position,status,completeness,showArchived,resetFilters,setStatusTab,gotoPage,nextPage,previousPage"
+    />
+
+    <div
+        wire:loading.delay.short.class="hidden"
+        wire:target="perPage,search,department,position,status,completeness,showArchived,resetFilters,setStatusTab,gotoPage,nextPage,previousPage"
+    >
     <div class="space-y-3 lg:hidden">
         @forelse ($employees as $employee)
             <div wire:key="employee-card-{{ $employee->id }}" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div class="flex items-start gap-3">
-                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-bold text-brand-700">
-                        {{ \App\Support\PanelFormat::initial($employee->name) }}
-                    </div>
+                    <x-panel.lazy-image
+                        :src="$employee->image ? \App\Support\PanelContext::route('employees.photo', $employee->id) : null"
+                        :alt="$employee->name"
+                        wrapper-class="h-11 w-11 rounded-full"
+                        fallback-class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-bold text-brand-700"
+                    />
                     <div class="min-w-0 flex-1">
                         <p class="truncate text-sm font-bold text-slate-900">{{ $employee->name }}</p>
                         <p class="truncate text-xs text-slate-500">{{ $employee->email ?: '—' }}</p>
@@ -506,7 +667,7 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($employees as $employee)
-                        <tr class="hover:bg-slate-50/70">
+                        <tr wire:key="employee-row-{{ $employee->id }}" class="hover:bg-slate-50/70">
                             @if (! $showArchived)
                                 <td class="px-3 py-3">
                                     <input
@@ -520,9 +681,12 @@
                             @endif
                             <td class="px-5 py-3" data-label="Pegawai">
                                 <div class="flex items-center gap-3">
-                                    <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700">
-                                        {{ \App\Support\PanelFormat::initial($employee->name) }}
-                                    </div>
+                                    <x-panel.lazy-image
+                                        :src="$employee->image ? \App\Support\PanelContext::route('employees.photo', $employee->id) : null"
+                                        :alt="$employee->name"
+                                        wrapper-class="h-9 w-9 rounded-full"
+                                        fallback-class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700"
+                                    />
                                     <div class="min-w-0">
                                         <p class="truncate font-semibold text-slate-900">{{ $employee->name }}</p>
                                         <p class="truncate text-xs text-slate-500">{{ $employee->email }}</p>
@@ -586,6 +750,7 @@
                 {{ $employees->links() }}
             </div>
         @endif
+    </div>
     </div>
 
     @if ($showDeleteModal)
@@ -875,4 +1040,56 @@
     @if ($canImportEmployees)
         <livewire:panel.employees.family-import />
     @endif
+
+    {{-- Interactive Toast Notification for Import & Account Provisioning --}}
+    <div
+        x-data="{
+            toasts: [],
+            push(detail) {
+                const id = Date.now() + Math.random();
+                const toast = {
+                    id,
+                    type: detail.type || 'success',
+                    title: detail.title || 'Notifikasi',
+                    message: detail.message || '',
+                };
+                this.toasts.push(toast);
+                setTimeout(() => this.remove(id), 7000);
+            },
+            remove(id) {
+                this.toasts = this.toasts.filter((t) => t.id !== id);
+            },
+        }"
+        x-on:panel-toast.window="push($event.detail)"
+        class="pointer-events-none fixed bottom-4 right-4 z-[90] flex w-full max-w-sm flex-col gap-2 px-4 sm:px-0"
+        aria-live="polite"
+    >
+        <template x-for="toast in toasts" :key="toast.id">
+            <div
+                x-transition:enter="transition ease-out duration-200"
+                x-transition:enter-start="opacity-0 translate-y-2 scale-95"
+                x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                x-transition:leave="transition ease-in duration-150"
+                x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+                x-transition:leave-end="opacity-0 translate-y-2 scale-95"
+                class="pointer-events-auto flex items-start gap-3 rounded-2xl border p-4 shadow-xl"
+                :class="toast.type === 'error'
+                    ? 'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/95 dark:text-rose-100'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/95 dark:text-emerald-100'"
+            >
+                <div class="min-w-0 flex-1">
+                    <p class="text-sm font-bold" x-text="toast.title"></p>
+                    <p class="mt-0.5 text-xs opacity-90" x-text="toast.message"></p>
+                </div>
+                <button
+                    type="button"
+                    x-on:click="remove(toast.id)"
+                    class="rounded-lg p-1 text-current opacity-60 transition hover:opacity-100"
+                    aria-label="Tutup notifikasi"
+                >
+                    <x-panel.icon name="x" class="h-4 w-4" />
+                </button>
+            </div>
+        </template>
+    </div>
 </div>

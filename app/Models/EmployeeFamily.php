@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\SafeEncrypted;
 use App\Traits\HasUserTracking;
 use App\Traits\LogsActivityTrait;
 use Illuminate\Database\Eloquent\Model;
@@ -27,7 +28,7 @@ class EmployeeFamily extends Model
     ];
 
     protected $casts = [
-        'family_id_number' => 'encrypted',
+        'family_id_number' => SafeEncrypted::class,
         'family_date_birth' => 'date',
         'is_emergency_contact' => 'boolean',
     ];
