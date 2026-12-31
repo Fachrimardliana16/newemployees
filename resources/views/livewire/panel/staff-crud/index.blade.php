@@ -166,12 +166,12 @@
     <x-panel.table-skeleton
         rows="6"
         cols="6"
-        targets="perPage,search,status,year,month,department,employeeId,trashed,resetFilters,gotoPage,nextPage,previousPage"
+        targets="perPage,search,status,year,month,department,employeeId,trashed,resetFilters,sortBy,gotoPage,nextPage,previousPage"
     />
 
     <div
         wire:loading.delay.short.class="hidden"
-        wire:target="perPage,search,status,year,month,department,employeeId,trashed,resetFilters,gotoPage,nextPage,previousPage"
+        wire:target="perPage,search,status,year,month,department,employeeId,trashed,resetFilters,sortBy,gotoPage,nextPage,previousPage"
         class="panel-card overflow-hidden"
     >
         <div class="overflow-x-auto">
@@ -184,7 +184,13 @@
                             </th>
                         @endif
                         @foreach ($meta['columns'] as $column)
-                            <th class="px-5 py-3 font-semibold">{{ $column['label'] }}</th>
+                            <th class="px-5 py-3">
+                                @if (in_array($column['field'], $sortableColumns ?? [], true))
+                                    <x-panel.sort-header :field="$column['field']" :label="$column['label']" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                                @else
+                                    <span class="font-semibold">{{ $column['label'] }}</span>
+                                @endif
+                            </th>
                         @endforeach
                         <th class="px-5 py-3 text-right font-semibold">Aksi</th>
                     </tr>

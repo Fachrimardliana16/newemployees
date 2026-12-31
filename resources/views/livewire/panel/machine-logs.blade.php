@@ -71,24 +71,34 @@
     <x-panel.table-skeleton
         rows="7"
         cols="6"
-        targets="perPage,search,machine,state,dateFrom,dateTo,resetFilters,gotoPage,nextPage,previousPage"
+        targets="perPage,search,machineId,employeeId,fromDate,toDate,trashed,resetFilters,sortBy,gotoPage,nextPage,previousPage"
     />
 
     <div
         wire:loading.delay.short.class="hidden"
-        wire:target="perPage,search,machine,state,dateFrom,dateTo,resetFilters,gotoPage,nextPage,previousPage"
+        wire:target="perPage,search,machineId,employeeId,fromDate,toDate,trashed,resetFilters,sortBy,gotoPage,nextPage,previousPage"
         class="panel-card overflow-hidden"
     >
         <div class="overflow-x-auto">
             <table class="panel-table w-full min-w-[960px] text-left text-sm">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                     <tr>
-                        <th class="px-5 py-3 font-semibold">Waktu</th>
-                        <th class="px-5 py-3 font-semibold">Mesin</th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="timestamp" label="Waktu" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="machine" label="Mesin" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
                         <th class="px-5 py-3 font-semibold">Lokasi</th>
-                        <th class="px-5 py-3 font-semibold">Pegawai</th>
-                        <th class="px-5 py-3 font-semibold">PIN</th>
-                        <th class="px-5 py-3 font-semibold">Tipe</th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="employee" label="Pegawai" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="pin" label="PIN" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="type" label="Tipe" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
                         <th class="px-5 py-3 text-right font-semibold">Aksi</th>
                     </tr>
                 </thead>

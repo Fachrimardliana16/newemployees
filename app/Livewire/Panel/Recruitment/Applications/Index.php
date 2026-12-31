@@ -18,6 +18,7 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use App\Livewire\Concerns\HasPerPage;
+use App\Livewire\Concerns\HasTableSort;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -26,6 +27,7 @@ use Livewire\WithPagination;
 class Index extends Component
 {
     use HasPerPage;
+    use HasTableSort;
     use WithPagination;
 
     #[Url(as: 'q', except: '')]
@@ -344,6 +346,16 @@ class Index extends Component
         session()->flash('success', 'Lamaran beserta berkasnya berhasil dihapus permanen.');
     }
 
+    protected function sortableColumns(): array
+    {
+        return ['name', 'status', 'submitted_at'];
+    }
+
+    protected function defaultSortDirection(string $field): string
+    {
+        return $field === 'submitted_at' ? 'desc' : 'asc';
+    }
+
     public function render(): View
     {
         abort_unless(PanelContext::allows(Auth::user(), 'view_any_job_application'), 403);
@@ -393,7 +405,11 @@ class Index extends Component
             ->when($this->fromDate !== '', fn (Builder $query) => $query->where('submitted_at', '>=', Carbon::parse($this->fromDate)->startOfDay()))
             ->when($this->toDate !== '', fn (Builder $query) => $query->where('submitted_at', '<=', Carbon::parse($this->toDate)->endOfDay()))
             ->when($this->archived !== '', fn (Builder $query) => $query->whereHas('archive'))
-            ->latest('submitted_at');
+            ->when(
+                $this->resolveSortField(),
+                fn (Builder $query, string $field) => $query->orderBy($field, $this->normalizedSortDirection($this->defaultSortDirection($field))),
+                fn (Builder $query) => $query->latest('submitted_at')
+            );
 
         $statusCounts = JobApplication::query()
             ->selectRaw('status, count(*) as total')

@@ -77,12 +77,12 @@
         <x-panel.table-skeleton
             rows="6"
             cols="5"
-            targets="perPage,startDate,endDate,state,status,resetFilters,gotoPage,nextPage,previousPage"
+            targets="perPage,startDate,endDate,state,status,resetFilters,sortBy,gotoPage,nextPage,previousPage"
         />
 
         <div
             wire:loading.delay.short.class="hidden"
-            wire:target="perPage,startDate,endDate,state,status,resetFilters,gotoPage,nextPage,previousPage"
+            wire:target="perPage,startDate,endDate,state,status,resetFilters,sortBy,gotoPage,nextPage,previousPage"
         >
         <div class="space-y-3 lg:hidden">
             @forelse ($records as $record)
@@ -113,9 +113,15 @@
                 <table class="panel-table w-full min-w-[760px] text-left text-sm">
                     <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                         <tr>
-                            <th class="px-5 py-3 font-semibold">Tanggal</th>
-                            <th class="px-5 py-3 font-semibold">Jenis</th>
-                            <th class="px-5 py-3 font-semibold">Status</th>
+                            <th class="px-5 py-3">
+                                <x-panel.sort-header field="attendance_time" label="Tanggal" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                            </th>
+                            <th class="px-5 py-3">
+                                <x-panel.sort-header field="state" label="Jenis" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                            </th>
+                            <th class="px-5 py-3">
+                                <x-panel.sort-header field="attendance_status" label="Status" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                            </th>
                             <th class="px-5 py-3 font-semibold">Lokasi</th>
                             <th class="px-5 py-3 text-right font-semibold">Aksi</th>
                         </tr>

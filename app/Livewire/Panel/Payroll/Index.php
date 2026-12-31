@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use App\Livewire\Concerns\HasPerPage;
+use App\Livewire\Concerns\HasTableSort;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -21,6 +22,7 @@ use Livewire\WithPagination;
 class Index extends Component
 {
     use HasPerPage;
+    use HasTableSort;
     use WithPagination;
 
     public string $period = '';
@@ -145,6 +147,16 @@ class Index extends Component
         session()->flash('success', 'Payroll ditandai sudah dibayar.');
     }
 
+    protected function sortableColumns(): array
+    {
+        return ['employee', 'payroll_period', 'base_salary', 'net_salary', 'payment_status'];
+    }
+
+    protected function defaultSortDirection(string $field): string
+    {
+        return $field === 'payroll_period' ? 'desc' : 'asc';
+    }
+
     public function render(): View
     {
         abort_unless(PanelContext::allows(Auth::user(), 'view_any_employee_payroll'), 403);
@@ -161,7 +173,21 @@ class Index extends Component
                 $term = '%'.$this->search.'%';
                 $query->whereHas('employee', fn (Builder $query) => $query->where('name', 'like', $term)->orWhere('nippam', 'like', $term));
             })
-            ->latest('payroll_period');
+            ->when($this->resolveSortField(), function (Builder $query, string $field): void {
+                $direction = $this->normalizedSortDirection($this->defaultSortDirection($field));
+
+                if ($field === 'employee') {
+                    $query->orderBy(
+                        Employee::query()
+                            ->select('name')
+                            ->whereColumn('employees.id', 'employee_payrolls.employee_id')
+                            ->limit(1),
+                        $direction
+                    );
+                } else {
+                    $query->orderBy($field, $direction);
+                }
+            }, fn (Builder $query) => $query->latest('payroll_period'));
 
         $viewing = $this->viewingId !== null
             ? EmployeePayroll::query()->with(['employee:id,name,nippam', 'details', 'approver:id,name'])->find($this->viewingId)

@@ -123,23 +123,29 @@
     <x-panel.table-skeleton
         rows="7"
         cols="6"
-        targets="perPage,search,status,department,position,trashed,resetFilters,gotoPage,nextPage,previousPage"
+        targets="perPage,search,status,department,position,trashed,resetFilters,sortBy,gotoPage,nextPage,previousPage"
     />
 
     <div
         wire:loading.delay.short.class="hidden"
-        wire:target="perPage,search,status,department,position,trashed,resetFilters,gotoPage,nextPage,previousPage"
+        wire:target="perPage,search,status,department,position,trashed,resetFilters,sortBy,gotoPage,nextPage,previousPage"
         class="panel-card overflow-hidden"
     >
         <div class="overflow-x-auto">
             <table class="panel-table w-full min-w-[820px] text-left text-sm">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                     <tr>
-                        <th class="px-5 py-3 font-semibold">Pelamar</th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="name" label="Pelamar" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
                         <th class="px-5 py-3 font-semibold">Posisi &amp; Bagian</th>
                         <th class="px-5 py-3 font-semibold">Interview</th>
-                        <th class="px-5 py-3 font-semibold">Status</th>
-                        <th class="px-5 py-3 font-semibold">Tanggal</th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="status" label="Status" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="submitted_at" label="Tanggal" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
                         <th class="px-5 py-3 text-right font-semibold">Aksi</th>
                     </tr>
                 </thead>

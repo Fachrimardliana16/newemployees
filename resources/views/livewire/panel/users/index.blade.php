@@ -79,12 +79,12 @@
     <x-panel.table-skeleton
         rows="7"
         cols="5"
-        targets="perPage,search,role,status,verified,resetFilters,gotoPage,nextPage,previousPage"
+        targets="perPage,search,role,status,verified,resetFilters,sortBy,gotoPage,nextPage,previousPage"
     />
 
     <div
         wire:loading.delay.short.class="hidden"
-        wire:target="perPage,search,role,status,verified,resetFilters,gotoPage,nextPage,previousPage"
+        wire:target="perPage,search,role,status,verified,resetFilters,sortBy,gotoPage,nextPage,previousPage"
     >
     <div class="space-y-3 lg:hidden">
         @forelse ($users as $user)
@@ -144,10 +144,16 @@
                                 <input type="checkbox" wire:click="selectAllVisible" class="h-4 w-4 rounded border-slate-300 text-brand-700 focus:ring-brand-500" aria-label="Pilih semua pengguna di halaman ini">
                             </th>
                         @endif
-                        <th class="px-5 py-3 font-semibold">Pengguna</th>
-                        <th class="px-5 py-3 font-semibold">Username</th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="name" label="Pengguna" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="username" label="Username" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
                         <th class="px-5 py-3 font-semibold">Role</th>
-                        <th class="px-5 py-3 font-semibold">Status</th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="is_active" label="Status" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
                         <th class="px-5 py-3 text-right font-semibold">Aksi</th>
                     </tr>
                 </thead>

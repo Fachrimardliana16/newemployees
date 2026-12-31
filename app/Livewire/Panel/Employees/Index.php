@@ -2,6 +2,9 @@
 
 namespace App\Livewire\Panel\Employees;
 
+use App\Livewire\Concerns\HasTableSort;
+use App\Models\AttendanceMachine;
+use App\Services\AttendanceLogExportService;
 use App\Services\EmployeeImportService;
 use App\Models\Employee;
 use App\Models\EmployeeAgreement;
@@ -31,6 +34,7 @@ use Livewire\WithPagination;
 #[Title('Data Pegawai')]
 class Index extends Component
 {
+    use HasTableSort;
     use WithFileUploads;
     use WithPagination;
 
@@ -84,6 +88,14 @@ class Index extends Component
     public bool $showScheduleModal = false;
 
     public int $scheduleYear = 0;
+
+    public bool $showAttendanceExportModal = false;
+
+    public string $attendanceExportFrom = '';
+
+    public string $attendanceExportTo = '';
+
+    public string $attendanceExportMachineId = '';
 
     public int $pendingAccountProvisionCount = 0;
 
@@ -146,6 +158,8 @@ class Index extends Component
         abort_unless(PanelContext::allows($user, 'view_any_employee'), 403);
 
         $this->scheduleYear = (int) now()->year;
+        $this->attendanceExportFrom = now()->startOfMonth()->toDateString();
+        $this->attendanceExportTo = now()->toDateString();
 
         $execution = EmployeeImportService::getEmployeeImportExecutionPayload((int) $user->id);
         $this->pendingAccountProvisionCount = (int) ($execution['pending_account_provision_count'] ?? 0);
@@ -205,12 +219,103 @@ class Index extends Component
         $this->resetPage();
     }
 
+    protected function sortableColumns(): array
+    {
+        return ['name', 'nippam', 'department', 'position', 'status'];
+    }
+
     public function selectAllVisible(): void
     {
-        $this->selectedEmployeeIds = $this->filteredQuery()
+        $perPage = $this->perPage === 'all'
+            ? self::MAX_ALL_PER_PAGE
+            : max(1, min(self::MAX_ALL_PER_PAGE, (int) $this->perPage));
+
+        $visibleIds = $this->filteredQuery()
+            ->forPage($this->getPage(), $perPage)
             ->pluck('id')
             ->map(fn ($id) => (string) $id)
             ->all();
+
+        $this->selectedEmployeeIds = array_values(array_unique(array_merge($this->selectedEmployeeIds, $visibleIds)));
+        $this->selectionMessage = '';
+    }
+
+    public function openAttendanceExportModal(): void
+    {
+        abort_unless($this->canExportAttendanceLogs(), 403);
+
+        $ids = array_values(array_filter(array_map('intval', $this->selectedEmployeeIds)));
+        if ($ids === []) {
+            $this->selectionMessage = 'Pilih minimal satu pegawai untuk export data absensi.';
+
+            return;
+        }
+
+        $this->selectionMessage = '';
+        $this->attendanceExportFrom = $this->attendanceExportFrom ?: now()->startOfMonth()->toDateString();
+        $this->attendanceExportTo = $this->attendanceExportTo ?: now()->toDateString();
+        $this->showAttendanceExportModal = true;
+    }
+
+    public function closeAttendanceExportModal(): void
+    {
+        $this->showAttendanceExportModal = false;
+    }
+
+    public function exportSelectedAttendanceExcel()
+    {
+        abort_unless($this->canExportAttendanceLogs(), 403);
+
+        $ids = array_values(array_filter(array_map('intval', $this->selectedEmployeeIds)));
+        if ($ids === []) {
+            $this->selectionMessage = 'Pilih minimal satu pegawai untuk export data absensi.';
+            $this->showAttendanceExportModal = false;
+
+            return null;
+        }
+
+        $this->selectionMessage = '';
+
+        return AttendanceLogExportService::exportExcel([
+            'from_date' => $this->attendanceExportFrom,
+            'to_date' => $this->attendanceExportTo,
+            'employee_ids' => $ids,
+            'attendance_machine_id' => $this->attendanceExportMachineId !== '' ? (int) $this->attendanceExportMachineId : null,
+        ], 'Log_Absensi_Pegawai_Terpilih');
+    }
+
+    public function restoreSelected(): void
+    {
+        abort_unless(PanelContext::allows(Auth::user(), 'restore_employee'), 403);
+
+        $ids = array_values(array_filter(array_map('intval', $this->selectedEmployeeIds)));
+        if ($ids === []) {
+            $this->selectionMessage = 'Pilih minimal satu pegawai arsip untuk dipulihkan.';
+
+            return;
+        }
+
+        $employees = Employee::onlyTrashed()->whereIn('id', $ids)->get();
+        foreach ($employees as $employee) {
+            abort_unless(Auth::user()->can('restore', $employee), 403);
+            $employee->restore();
+        }
+
+        AppCache::forgetEmployeeStats();
+        $this->selectedEmployeeIds = [];
+        $this->selectionMessage = '';
+        $this->actionError = '';
+        $this->actionMessage = number_format($employees->count(), 0, ',', '.').' pegawai berhasil dipulihkan.';
+    }
+
+    private function canExportAttendanceLogs(): bool
+    {
+        return PanelContext::allows(
+            Auth::user(),
+            'view_any_attendance_machine_log',
+            'view_any_employee_attendance_record',
+            'export_employee_data',
+        );
     }
 
     public function clearSelection(): void
@@ -288,6 +393,8 @@ class Index extends Component
         abort_unless(PanelContext::allows(Auth::user(), 'report_employee_data'), 403);
 
         $this->scheduleYear = (int) now()->year;
+        $this->attendanceExportFrom = now()->startOfMonth()->toDateString();
+        $this->attendanceExportTo = now()->toDateString();
         $this->showScheduleModal = true;
     }
 
@@ -977,7 +1084,35 @@ class Index extends Component
                     ->whereNotNull('probation_appointment_date')
                     ->whereNotNull('pin');
             }))
-            ->orderBy('name');
+            ->when($this->resolveSortField(), function (Builder $query, string $field): void {
+                $direction = $this->normalizedSortDirection();
+
+                match ($field) {
+                    'nippam' => $query->orderBy('nippam', $direction)->orderBy('name'),
+                    'department' => $query->orderBy(
+                        MasterDepartment::query()
+                            ->select('name')
+                            ->whereColumn('master_departments.id', 'employees.departments_id')
+                            ->limit(1),
+                        $direction
+                    )->orderBy('name'),
+                    'position' => $query->orderBy(
+                        MasterEmployeePosition::query()
+                            ->select('name')
+                            ->whereColumn('master_employee_positions.id', 'employees.employee_position_id')
+                            ->limit(1),
+                        $direction
+                    )->orderBy('name'),
+                    'status' => $query->orderBy(
+                        MasterEmployeeStatusEmployment::query()
+                            ->select('name')
+                            ->whereColumn('master_employee_status_employments.id', 'employees.employment_status_id')
+                            ->limit(1),
+                        $direction
+                    )->orderBy('name'),
+                    default => $query->orderBy('name', $direction),
+                };
+            }, fn (Builder $query) => $query->orderBy('name'));
     }
 
     public function render(): View
@@ -1062,6 +1197,14 @@ class Index extends Component
             ];
         });
 
+        $selectedIdsInt = array_values(array_unique(array_filter(array_map('intval', $this->selectedEmployeeIds))));
+        $attendanceMachines = $this->showAttendanceExportModal
+            ? AttendanceMachine::query()->orderBy('name')->pluck('name', 'id')->all()
+            : [];
+        $selectedAttendanceEmployees = ($this->showAttendanceExportModal && $selectedIdsInt !== [])
+            ? Employee::query()->whereIn('id', $selectedIdsInt)->orderBy('name')->get(['id', 'name', 'pin'])
+            : collect();
+
         return view('livewire.panel.employees.index', [
             'employees' => $query->paginate($perPage),
             'departments' => $filterOptions['departments'],
@@ -1074,12 +1217,16 @@ class Index extends Component
             'stats' => $stats,
             'perPageCap' => self::MAX_ALL_PER_PAGE,
             'importPreview' => $importPreview,
+            'attendanceMachines' => $attendanceMachines,
+            'selectedAttendanceEmployees' => $selectedAttendanceEmployees,
+            'selectedEmployeeIdsInt' => $selectedIdsInt,
             'canCreateEmployees' => PanelContext::allows(Auth::user(), 'create_employee'),
             'canUpdateEmployees' => PanelContext::allows(Auth::user(), 'update_employee'),
             'canDeleteEmployees' => PanelContext::allows(Auth::user(), 'delete_employee'),
             'canViewEmployees' => PanelContext::allows(Auth::user(), 'view_employee'),
             'canImportEmployees' => PanelContext::allows(Auth::user(), 'import_employee_data'),
             'canExportEmployees' => PanelContext::allows(Auth::user(), 'export_employee_data'),
+            'canExportAttendanceLogs' => $this->canExportAttendanceLogs(),
             'canReportEmployees' => PanelContext::allows(Auth::user(), 'report_employee_data'),
             'canRestoreEmployees' => PanelContext::allows(Auth::user(), 'restore_employee'),
         ]);

@@ -146,12 +146,12 @@
     <x-panel.table-skeleton
         rows="7"
         cols="6"
-        targets="perPage,search,state,status,source,dateFrom,dateTo,trashed,resetFilters,gotoPage,nextPage,previousPage"
+        targets="perPage,search,state,status,source,dateFrom,dateTo,trashed,resetFilters,sortBy,gotoPage,nextPage,previousPage"
     />
 
     <div
         wire:loading.delay.short.class="hidden"
-        wire:target="perPage,search,state,status,source,dateFrom,dateTo,trashed,resetFilters,gotoPage,nextPage,previousPage"
+        wire:target="perPage,search,state,status,source,dateFrom,dateTo,trashed,resetFilters,sortBy,gotoPage,nextPage,previousPage"
         class="panel-card overflow-hidden"
     >
         <div class="overflow-x-auto">
@@ -163,10 +163,18 @@
                                 <input type="checkbox" wire:click="selectAllVisible" class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" aria-label="Pilih semua">
                             </th>
                         @endif
-                        <th class="px-5 py-3 font-semibold">Pegawai</th>
-                        <th class="px-5 py-3 font-semibold">Waktu</th>
-                        <th class="px-5 py-3 font-semibold">Jenis</th>
-                        <th class="px-5 py-3 font-semibold">Status</th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="employee_name" label="Pegawai" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="attendance_time" label="Waktu" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="state" label="Jenis" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
+                        <th class="px-5 py-3">
+                            <x-panel.sort-header field="attendance_status" label="Status" :sort-field="$sortField" :sort-direction="$sortDirection" />
+                        </th>
                         <th class="px-5 py-3 font-semibold">Lokasi & Radius</th>
                         <th class="px-5 py-3 text-right font-semibold">Aksi</th>
                     </tr>

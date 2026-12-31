@@ -14,6 +14,7 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use App\Livewire\Concerns\HasPerPage;
+use App\Livewire\Concerns\HasTableSort;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -24,6 +25,7 @@ class Index extends Component
 {
     use WithFileUploads;
     use HasPerPage;
+    use HasTableSort;
     use WithPagination;
 
     #[Url(as: 'from', except: '')]
@@ -354,7 +356,21 @@ class Index extends Component
             ->when($this->status !== '', fn (Builder $query) => $query->where('attendance_status', $this->status))
             ->when($this->officeLocationId !== '', fn (Builder $query) => $query->where('office_location_id', (int) $this->officeLocationId))
             ->when($this->withinRadius !== '', fn (Builder $query) => $query->where('is_within_radius', $this->withinRadius === '1'))
-            ->latest('attendance_time');
+            ->when(
+                $this->resolveSortField(),
+                fn (Builder $query, string $field) => $query->orderBy($field, $this->normalizedSortDirection($this->defaultSortDirection($field))),
+                fn (Builder $query) => $query->latest('attendance_time')
+            );
+    }
+
+    protected function sortableColumns(): array
+    {
+        return ['employee_name', 'attendance_time', 'state', 'attendance_status'];
+    }
+
+    protected function defaultSortDirection(string $field): string
+    {
+        return $field === 'attendance_time' ? 'desc' : 'asc';
     }
 
     public function render(): View
